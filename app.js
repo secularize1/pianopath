@@ -2873,6 +2873,15 @@
   const PIANO_SAMPLE_SOURCES = PIANO_SAMPLE_ZONES.flatMap(([name, file, midi]) => (
     PIANO_VELOCITY_LAYERS.map((layer) => [name, `assets/audio/piano/${file}v${layer}.mp3`, midi, layer])
   ));
+  const pianoSourceIndex = new Map(PIANO_SAMPLE_SOURCES.map(source => [pianoSampleKey(source[2], source[3]), source]));
+  const PIANO_VOICE_LIMIT = 32;
+  const pianoVoices = new Set();
+  let pianoClickBuffer = null;
+  let lastPianoMidi = null;
+  let freeInstrument = 'grand';
+  let pianoVolume = Number(localStorage.getItem('pianopath-piano-volume') ?? 80);
+  if (!Number.isFinite(pianoVolume) || pianoVolume < 0 || pianoVolume > 100) pianoVolume = 80;
+
   const PIANO_SAMPLE_SOURCE_NAME = 'Salamander Grand Piano V3';
   const PIANO_ROOM_NAME = 'subtle-concert-room';
   const PIANO_SAMPLE_CACHE_BYTES = 150 * 1024 * 1024;
@@ -2908,19 +2917,21 @@
   function pianoVelocityFromPointer(event) {
     const pointerType = event?.pointerType || 'mouse';
     const pressure = Number(event?.pressure);
-    if ((pointerType === 'touch' || pointerType === 'pen') && Number.isFinite(pressure) && pressure > .02 && pressure < .995) {
-      return clampPianoVelocity(.24 + pressure * .72 + (Math.random() - .5) * .025);
+    if ((pointerType === 'touch' || pointerType === 'pen') && Number.isFinite(pressure) && pressure > .02 && pressure <= 1 && (pointerType === 'pen' || pressure !== .5)) {
+      return clampPianoVelocity(.1 + pressure * .9);
     }
     if (pointerType === 'touch') {
-      const key = event?.target?.closest?.('.rhythm-key, .keyboard-guide-key');
+      const key = document.elementFromPoint(event.clientX, event.clientY)?.closest('.rhythm-key, .keyboard-guide-key');
       const rect = key?.getBoundingClientRect?.();
       if (rect?.height) {
-        const depth = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+        const position = key.closest('.piano-force-landscape')
+          ? (rect.right - event.clientX) / rect.width : (event.clientY - rect.top) / rect.height;
+        const depth = Math.max(0, Math.min(1, position));
         return clampPianoVelocity(.38 + depth * .52);
       }
       return .62;
     }
-    return clampPianoVelocity(.66 + (Math.random() - .5) * .04);
+    return .66;
   }
 
   function createPianoRoomImpulse(context) {
@@ -2946,7 +2957,7 @@
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
-      pianoAudioContext = new AudioCtx();
+      pianoAudioContext = new AudioCtx({ latencyHint: 'interactive' });
       const body = pianoAudioContext.createBiquadFilter();
       body.type = 'lowshelf';
       body.frequency.value = 190;
@@ -2966,7 +2977,7 @@
       compressor.attack.value = .012;
       compressor.release.value = .32;
       pianoMasterGain = pianoAudioContext.createGain();
-      pianoMasterGain.gain.value = .72;
+      pianoMasterGain.gain.value = pianoVolume * .009;
       const dry = pianoAudioContext.createGain();
       dry.gain.value = .96;
       const wet = pianoAudioContext.createGain();
@@ -2978,6 +2989,8 @@
       compressor.connect(wet).connect(convolver).connect(pianoAudioContext.destination);
       return pianoAudioContext;
     } catch (error) {
+      pianoAudioContext?.close?.().catch(() => {});
+      pianoAudioContext = pianoMasterGain = null;
       return null;
     }
   }
@@ -3061,6 +3074,7 @@
         pianoSampleBytes += pianoBufferBytes(trimmed);
         touchPianoSample(key);
         evictPianoSamples();
+        if (pianoSampleBuffers.size === 1) refreshPianoSoundHint();
         return trimmed;
       })
       .catch(() => null)
@@ -3084,7 +3098,9 @@
   }
 
   function pianoCoreSources() {
-    const base = PIANO_SAMPLE_SOURCES.filter((source) => source[3] === PIANO_PRELOAD_LAYER);
+    const center = 60 + freePlayOctaveOffset * 12;
+    const base = PIANO_SAMPLE_SOURCES.filter((source) => source[3] === PIANO_PRELOAD_LAYER)
+      .sort((a, b) => Math.abs(a[2] - center) - Math.abs(b[2] - center));
     const detail = PIANO_SAMPLE_SOURCES.filter((source) => PIANO_DETAIL_ZONES.has(source[2]));
     return [...new Map([...base, ...detail].map((source) => [pianoSampleKey(source[2], source[3]), source])).values()];
   }
@@ -3092,12 +3108,9 @@
   function preloadPianoSamples() {
     if (pianoSamplesPreloadPromise) return pianoSamplesPreloadPromise;
     pianoSamplesPreloadPromise = preloadPianoSources(pianoCoreSources(), 4)
-      .then((buffers) => {
-        refreshPianoSoundHint();
-        return buffers;
-      })
       .finally(() => {
         pianoSamplesPreloadPromise = null;
+        refreshPianoSoundHint();
       });
     return pianoSamplesPreloadPromise;
   }
@@ -3110,7 +3123,7 @@
 
   function pianoSourceFor(midi, layer) {
     const zone = nearestPianoZone(midi);
-    return PIANO_SAMPLE_SOURCES.find((source) => source[2] === zone[2] && source[3] === layer) || null;
+    return pianoSourceIndex.get(pianoSampleKey(zone[2], layer)) || null;
   }
 
   function preloadPianoRange(midis = [], layers = [PIANO_DEFAULT_VELOCITY_LAYER]) {
@@ -3121,37 +3134,72 @@
     return preloadPianoSources(pending, 3);
   }
 
-  function resolveLoadedPianoSample(midi, layer) {
-    const zone = nearestPianoZone(midi);
-    const candidates = [
-      PIANO_SAMPLE_SOURCES.find((source) => source[2] === zone[2] && source[3] === layer),
-      ...PIANO_VELOCITY_LAYERS
-        .filter((candidate) => candidate !== layer)
-        .sort((a, b) => Math.abs(a - layer) - Math.abs(b - layer))
-        .map((candidate) => pianoSourceFor(midi, candidate)),
-      ...PIANO_SAMPLE_SOURCES
-        .filter((source) => source[3] === layer && source[2] !== zone[2])
-        .sort((a, b) => Math.abs(a[2] - midi) - Math.abs(b[2] - midi)),
-      ...PIANO_SAMPLE_SOURCES
-        .filter((source) => source[2] !== zone[2] || source[3] !== layer)
-        .sort((a, b) => Math.abs(a[2] - midi) - Math.abs(b[2] - midi) || Math.abs(a[3] - layer) - Math.abs(b[3] - layer))
-    ].filter(Boolean);
-    for (const source of candidates) {
-      const key = pianoSampleKey(source[2], source[3]);
-      const buffer = pianoSampleBuffers.get(key);
-      if (buffer) {
-        touchPianoSample(key);
-        return { source, buffer };
+  function resolveLoadedPianoSample(midi, target) {
+    let source = target;
+    let key = pianoSampleKey(target[2], target[3]);
+    if (!pianoSampleBuffers.has(key)) {
+      // Prefer a nearby recorded pitch. Distant samples play at unnatural speeds.
+      let best = Infinity;
+      for (const loaded of pianoSampleBuffers.keys()) {
+        const candidate = pianoSourceIndex.get(loaded);
+        const distance = Math.abs(candidate[2] - midi);
+        const cost = distance * 16 + Math.abs(candidate[3] - target[3]);
+        if (distance <= 3 && cost < best) {
+          best = cost;
+          source = candidate;
+          key = loaded;
+        }
       }
+      if (best === Infinity) return null;
     }
-    return null;
+    touchPianoSample(key);
+    return { source, buffer: pianoSampleBuffers.get(key) };
+  }
+
+  // A separate output gate preserves each instrument's attack and decay on key-up.
+  function startPianoVoice(output, sources, duration, release = .16) {
+    const ctx = pianoAudioContext;
+    const gate = ctx.createGain();
+    output.connect(gate).connect(pianoMasterGain);
+    const voice = {
+      state: 'held',
+      release(seconds = release) {
+        voice.state = 'released';
+        const now = ctx.currentTime;
+        if (gate.gain.cancelAndHoldAtTime) gate.gain.cancelAndHoldAtTime(now);
+        else gate.gain.cancelScheduledValues(now);
+        gate.gain.setTargetAtTime(0, now, seconds / 5);
+        for (const node of sources) node.stop(now + seconds);
+      }
+    };
+    // Steal released tails first, then pedal notes, and held keys last.
+    if (pianoVoices.size >= PIANO_VOICE_LIMIT) {
+      const voices = Array.from(pianoVoices);
+      const oldest = voices.find(v => v.state === 'released') || voices.find(v => v.state === 'pedal') || voices[0];
+      oldest.release(.018);
+      pianoVoices.delete(oldest);
+    }
+    pianoVoices.add(voice);
+    sources[0].onended = () => {
+      voice.state = 'ended';
+      pianoVoices.delete(voice);
+      gate.disconnect();
+    };
+    if (duration != null) {
+      const end = ctx.currentTime + duration;
+      gate.gain.setTargetAtTime(0, end, release / 5);
+      for (const node of sources) node.stop(end + release);
+      voice.state = 'released';
+    }
+    return voice;
   }
 
   function refreshPianoSoundHint() {
     const hint = document.querySelector('#freePlayHint');
     if (!hint) return;
-    const sampled = pianoSampleBuffers.size > 0;
-    hint.textContent = sampled ? '三角钢琴 · 5 层力度 · 触屏或键盘' : '合成钢琴 · 触屏或键盘';
+    if (freeInstrument === 'electric') hint.textContent = '电钢琴 · 调频合成';
+    else if (pianoSampleBuffers.size) hint.textContent = '三角钢琴 · 5 层力度';
+    else hint.textContent = pianoSamplesPreloadPromise ? '采样加载中 · 可直接弹奏' : '合成钢琴 · 可直接弹奏';
   }
 
   function playSampledPiano(midi, duration, velocity = .68) {
@@ -3160,37 +3208,31 @@
     const value = clampPianoVelocity(velocity);
     const layer = pianoVelocityLayer(value);
     const target = pianoSourceFor(midi, layer);
-    const exactLoaded = target && pianoSampleBuffers.has(pianoSampleKey(target[2], target[3]));
-    if (target && !exactLoaded) loadPianoSample(target);
-    const resolved = resolveLoadedPianoSample(midi, layer);
+    if (!pianoSampleBuffers.has(pianoSampleKey(target[2], layer))) loadPianoSample(target);
+    const resolved = resolveLoadedPianoSample(midi, target);
     if (!resolved) return false;
-    ctx.resume?.().catch?.(() => {});
     const source = ctx.createBufferSource();
     const gain = ctx.createGain();
     const now = ctx.currentTime;
     source.buffer = resolved.buffer;
     source.playbackRate.value = Math.pow(2, (midi - resolved.source[2]) / 12);
-    const audibleDuration = (Number(resolved.buffer.duration) || 2.5) / source.playbackRate.value;
-    const tail = Math.max(1.1, Math.min(8, audibleDuration));
-    const releaseStart = now + Math.max(.3, tail - .24);
-    const velocityTrim = layer === 16 ? .9 : layer === 3 ? 1.05 : 1;
-    gain.gain.setValueAtTime(.8 * velocityTrim, now);
-    gain.gain.setValueAtTime(.8 * velocityTrim, releaseStart);
-    gain.gain.exponentialRampToValueAtTime(.0008, now + tail);
-    source.connect(gain).connect(pianoMasterGain);
+    const trim = layer === 16 ? .9 : layer === 3 ? 1.05 : 1;
+    // Keep touch dynamics even while a different velocity layer is loading.
+    const compensation = Math.min(1.4, Math.max(.35, layer / resolved.source[3]));
+    gain.gain.value = .8 * trim * compensation * (.76 + .36 * value);
+    source.connect(gain);
     source.start(now);
-    source.stop(now + tail + .03);
+    const voice = startPianoVoice(gain, [source], duration, midi < 48 ? .26 : .16);
     sampledPlaybackCount += 1;
     lastPlaybackEngine = 'sample';
     lastVelocity = value;
     lastVelocityLayer = resolved.source[3];
-    return true;
+    return voice;
   }
 
   function playSynthPiano(freq, duration, velocity = .68) {
     const ctx = getPianoAudioContext();
     if (!ctx) return;
-    ctx.resume?.().catch?.(() => {});
     const value = clampPianoVelocity(velocity);
     const now = ctx.currentTime;
     const envelope = ctx.createGain();
@@ -3202,8 +3244,10 @@
     envelope.gain.setValueAtTime(.0001, now);
     envelope.gain.exponentialRampToValueAtTime(peak, now + .009);
     envelope.gain.exponentialRampToValueAtTime(peak * .42, now + .105);
-    envelope.gain.exponentialRampToValueAtTime(.001, now + Math.max(duration, .42));
-    envelope.connect(filter).connect(pianoMasterGain);
+    const decay = duration == null ? 3.6 : Math.max(duration, .42);
+    envelope.gain.exponentialRampToValueAtTime(.0001, now + decay);
+    envelope.connect(filter);
+    const sources = [];
     [
       { type: 'triangle', ratio: 1, level: .6, detune: 0 },
       { type: 'sine', ratio: 2, level: .23, detune: 1.5 },
@@ -3218,40 +3262,76 @@
       voiceGain.gain.value = voice.level * (.7 + value * .3);
       osc.connect(voiceGain).connect(envelope);
       osc.start(now);
-      osc.stop(now + Math.max(duration, .46));
+      osc.stop(now + decay + .02);
+      sources.push(osc);
     });
-    const clickBuffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * .04), ctx.sampleRate);
-    const clickData = clickBuffer.getChannelData(0);
-    for (let index = 0; index < clickData.length; index += 1) {
-      clickData[index] = (Math.random() * 2 - 1) * (1 - index / clickData.length) * value;
+    if (!pianoClickBuffer) {
+      pianoClickBuffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * .04), ctx.sampleRate);
+      const data = pianoClickBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
     }
     const click = ctx.createBufferSource();
     const clickGain = ctx.createGain();
-    click.buffer = clickBuffer;
-    clickGain.gain.setValueAtTime(.04, now);
+    click.buffer = pianoClickBuffer;
+    clickGain.gain.setValueAtTime(.04 * value, now);
     clickGain.gain.exponentialRampToValueAtTime(.001, now + .04);
-    click.connect(clickGain).connect(pianoMasterGain);
+    click.connect(clickGain).connect(filter);
     click.start(now);
     synthPlaybackCount += 1;
     lastPlaybackEngine = 'synth';
     lastVelocity = value;
     lastVelocityLayer = null;
+    return startPianoVoice(filter, sources, duration);
+  }
+
+  function playElectricPiano(freq, velocity) {
+    const ctx = pianoAudioContext;
+    const now = ctx.currentTime;
+    const carrier = ctx.createOscillator();
+    const modulator = ctx.createOscillator();
+    const depth = ctx.createGain();
+    const amp = ctx.createGain();
+    carrier.frequency.value = freq;
+    modulator.frequency.value = freq * 2.003;
+    // Faster decay on the modulator gives the attack a bright, bell-like edge.
+    depth.gain.setValueAtTime(freq * (.35 + 3.2 * velocity ** 2), now);
+    depth.gain.exponentialRampToValueAtTime(freq * .1, now + .55);
+    modulator.connect(depth).connect(carrier.frequency);
+    amp.gain.setValueAtTime(0, now);
+    amp.gain.linearRampToValueAtTime(.19 * velocity, now + .005);
+    amp.gain.exponentialRampToValueAtTime(.095 * velocity, now + .28);
+    amp.gain.exponentialRampToValueAtTime(.0001, now + 5);
+    carrier.connect(amp);
+    for (const node of [carrier, modulator]) {
+      node.start(now);
+      node.stop(now + 5);
+    }
+    lastPlaybackEngine = 'electric';
+    lastVelocity = velocity;
+    lastVelocityLayer = null;
+    return startPianoVoice(amp, [carrier, modulator], null, .22);
+  }
+
+  function wakePianoAudio() {
+    const ctx = getPianoAudioContext();
+    if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+    return ctx;
   }
 
   function playTone(freq = 440, duration = .24, midiOverride = null, velocity = .68) {
-    try {
-      const midi = Number.isFinite(Number(midiOverride)) ? Number(midiOverride) : Math.round(69 + 12 * Math.log2(freq / 440));
-      const value = clampPianoVelocity(velocity);
-      const target = pianoSourceFor(midi, pianoVelocityLayer(value));
-      if (target && !pianoSampleBuffers.has(pianoSampleKey(target[2], target[3]))) loadPianoSample(target);
-      if (!playSampledPiano(midi, duration, value)) playSynthPiano(freq, duration, value);
-    } catch (error) {}
+    if (!wakePianoAudio()) return null;
+    const midi = midiOverride ?? Math.round(69 + 12 * Math.log2(freq / 440));
+    if (!Number.isFinite(midi) || midi < 0 || midi > 127) return null;
+    lastPianoMidi = midi;
+    const value = clampPianoVelocity(velocity);
+    if (duration == null && freeInstrument === 'electric') return playElectricPiano(freq, value);
+    return playSampledPiano(midi, duration, value) || playSynthPiano(freq, duration, value);
   }
 
   function ensurePianoSamplesLoaded() {
-    const hint = document.querySelector('#freePlayHint');
-    if (hint && pianoSampleBuffers.size === 0) hint.textContent = '三角钢琴音色加载中…';
+    wakePianoAudio();
     preloadPianoSamples();
+    refreshPianoSoundHint();
   }
 
   function updateNoteGame() {
@@ -3488,6 +3568,12 @@
   let rhythmJudgementTimer = null;
   let rhythmCountdownTimer = null;
   let rhythmPausedAt = 0;
+  const freeInputs = new Map();
+  const freePointers = new Set();
+  const freeKeys = new Map();
+  const freeKeyBindings = new Map();
+  let pedalLatched = false;
+  let pedalHeld = false;
   let freePlayActive = false;
   let freePlayOctaveOffset = 0;
   let freePlayStartedAt = 0;
@@ -3497,6 +3583,8 @@
   let freeMetronomeActive = false;
   let freeMetronomeTimer = null;
   let freeMetronomeAudio = null;
+  let freeMetronomeGeneration = 0;
+  const freeClicks = new Set();
   let freeMetronomeStep = 0;
   let freeMetronomeNextTime = 0;
   let freeTempo = Math.max(40, Math.min(208, Number(localStorage.getItem('pianopath-free-tempo')) || 80));
@@ -3670,6 +3758,15 @@
     if (!keyboard) return;
     const keys = rhythmKeysForOffset(freePlayOctaveOffset);
     keyboard.innerHTML = pianoKeyboardMarkup(keys.white, keys.black);
+    freeKeys.clear();
+    freeKeyBindings.clear();
+    const elements = keyboard.querySelectorAll('.rhythm-key');
+    [...keys.white, ...keys.black].forEach((key, index) => {
+      freeKeyBindings.set(key.code, key);
+      freeKeyBindings.set(key.key.toLowerCase(), key);
+      freeKeys.set(key.note, { ...key, element: elements[index] });
+    });
+    if (freeInstrument === 'grand') preloadPianoRange([...freeKeys.keys()], [11, 13]);
     const label = document.querySelector('#freePlayOctaveLabel');
     if (label) label.textContent = freePlayRangeLabel();
     const down = document.querySelector('#freeOctaveDown');
@@ -3678,25 +3775,143 @@
     if (up) up.disabled = freePlayOctaveOffset >= FREE_PLAY_MAX_OFFSET;
   }
 
-  function playFreePianoNote(note, velocity = .68) {
-    const keys = rhythmKeysForOffset(freePlayOctaveOffset);
-    const key = [...keys.white, ...keys.black].find((candidate) => candidate.note === note);
+  const CHORD_NAMES = new Map([
+    ['0,4,7', '大三和弦'], ['0,3,7', '小三和弦'], ['0,3,6', '减三和弦'],
+    ['0,4,8', '增三和弦'], ['0,4,7,10', '属七和弦'], ['0,4,7,11', '大七和弦'],
+    ['0,3,7,10', '小七和弦'], ['0,3,6,10', '半减七和弦'], ['0,3,6,9', '减七和弦']
+  ]);
+
+  function updateFreeChord() {
+    const notes = [...new Set(Array.from(freeInputs.values(), input => input.note))].sort((a,b) => a-b);
+    const pitches = [...new Set(notes.map(note => note % 12))];
+    let label = '';
+    if (pitches.length === 3 || pitches.length === 4) {
+      for (const root of pitches) {
+        const pattern = pitches.map(pc => (pc + 12 - root) % 12).sort((a,b) => a-b).join(',');
+        if (CHORD_NAMES.has(pattern)) {
+          label = RHYTHM_NOTE_NAMES[root] + ' ' + CHORD_NAMES.get(pattern);
+          if (root !== pitches[0]) label += ' / ' + RHYTHM_NOTE_NAMES[pitches[0]];
+          break;
+        }
+      }
+    }
+    $('#freeChord').textContent = label || (notes.length > 1 ? notes.map(n => freeKeys.get(n).name).join(' · ') : '');
+  }
+
+  function pedalDown() {
+    return pedalHeld || pedalLatched;
+  }
+
+  function syncPedal() {
+    $('#freeSustain').setAttribute('aria-pressed', String(pedalDown()));
+    if (!pedalDown()) {
+      for (const voice of pianoVoices) if (voice.state === 'pedal') voice.release();
+    }
+  }
+
+  function releaseFreeInput(id) {
+    const input = freeInputs.get(id);
+    if (!input) return;
+    freeInputs.delete(id);
+    const { note, voice } = input;
+    if (voice?.state === 'held') {
+      if (pedalDown()) voice.state = 'pedal';
+      else voice.release();
+    }
+    // A finger and a keyboard key may own the same pitch independently.
+    if (![...freeInputs.values()].some(other => other.note === note)) {
+      freeKeys.get(note)?.element.classList.remove('pressed');
+    }
+    updateFreeChord();
+  }
+
+  function resetFreeInputs() {
+    freePointers.clear();
+    pedalHeld = pedalLatched = false;
+    syncPedal();
+    for (const id of freeInputs.keys()) releaseFreeInput(id);
+  }
+
+  function playFreePianoNote(id, note, velocity = .66) {
+    if (!freePlayActive || freeInputs.get(id)?.note === note) return;
+    releaseFreeInput(id);
+    const key = freeKeys.get(note);
     if (!key) return;
-    playTone(261.63 * Math.pow(2, (note - 60) / 12), .34, note, velocity);
-    preloadPianoRange([note], [pianoVelocityLayer(velocity)]);
+    const voice = playTone(440 * 2 ** ((note - 69) / 12), null, note, velocity);
+    freeInputs.set(id, { note, voice });
+    key.element.classList.add('pressed');
     freePlayKeyCount += 1;
     freePlayNotes.add(note);
-    const keyCountLabel = document.querySelector('#freePlayKeyCount');
-    const uniqueCountLabel = document.querySelector('#freePlayUniqueCount');
-    if (keyCountLabel) keyCountLabel.textContent = `${freePlayKeyCount} 次触键`;
-    if (uniqueCountLabel) uniqueCountLabel.textContent = `${freePlayNotes.size} 个音`;
-    const keyElement = document.querySelector(`#freePlayKeyboard .rhythm-key[data-note="${note}"]`);
-    keyElement?.classList.add('pressed');
-    setTimeout(() => keyElement?.classList.remove('pressed'), 130);
-    const noteLabel = document.querySelector('#freePlayNote');
-    const lastLabel = document.querySelector('#freePlayLastNote');
-    if (noteLabel) noteLabel.textContent = key.name;
-    if (lastLabel) lastLabel.textContent = `刚刚弹了 ${key.name}`;
+    $('#freePlayKeyCount').textContent = freePlayKeyCount + ' 次触键';
+    $('#freePlayUniqueCount').textContent = freePlayNotes.size + ' 个音';
+    $('#freePlayNote').textContent = key.name;
+    $('#freePlayLastNote').textContent = '刚刚弹了 ' + key.name;
+    updateFreeChord();
+  }
+
+  function bindFreePerformance() {
+    const keyboard = $('#freePlayKeyboard');
+    keyboard.addEventListener('pointerdown', event => {
+      const key = event.target.closest('.rhythm-key');
+      if (!key || event.button !== 0 || !freePlayActive) return;
+      event.preventDefault();
+      keyboard.setPointerCapture(event.pointerId);
+      freePointers.add(event.pointerId);
+      playFreePianoNote(event.pointerId, Number(key.dataset.note), pianoVelocityFromPointer(event));
+    });
+    keyboard.addEventListener('pointermove', event => {
+      if (!freePointers.has(event.pointerId)) return;
+      const key = document.elementFromPoint(event.clientX, event.clientY)?.closest('#freePlayKeyboard .rhythm-key');
+      if (!key) return releaseFreeInput(event.pointerId);
+      const note = Number(key.dataset.note);
+      if (freeInputs.get(event.pointerId)?.note !== note) {
+        playFreePianoNote(event.pointerId, note, pianoVelocityFromPointer(event));
+      }
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      keyboard.addEventListener(type, event => {
+        freePointers.delete(event.pointerId);
+        releaseFreeInput(event.pointerId);
+      });
+    }
+    keyboard.addEventListener('contextmenu', event => event.preventDefault());
+    keyboard.addEventListener('click', event => {
+      const key = event.target.closest('.rhythm-key');
+      if (event.detail !== 0 || !key) return;
+      playFreePianoNote('accessible', Number(key.dataset.note));
+      releaseFreeInput('accessible');
+    });
+    document.addEventListener('keyup', event => {
+      if (event.code === 'Space' && pedalHeld) {
+        pedalHeld = false;
+        syncPedal();
+      }
+      releaseFreeInput(event.code || event.key.toLowerCase());
+    });
+    window.addEventListener('blur', resetFreeInputs);
+    window.addEventListener('pagehide', resetFreeInputs);
+    $('#freeSustain').addEventListener('click', () => {
+      pedalLatched = !pedalLatched;
+      syncPedal();
+    });
+    for (const button of $$('[data-instrument]')) {
+      button.addEventListener('click', () => {
+        if (freeInstrument === button.dataset.instrument) return;
+        resetFreeInputs();
+        freeInstrument = button.dataset.instrument;
+        for (const choice of $$('[data-instrument]')) {
+          choice.setAttribute('aria-pressed', String(choice === button));
+        }
+        refreshPianoSoundHint();
+      });
+    }
+    const volume = $('#freeVolume');
+    volume.value = pianoVolume;
+    volume.addEventListener('input', () => {
+      pianoVolume = volume.valueAsNumber;
+      pianoMasterGain?.gain.setTargetAtTime(pianoVolume * .009, pianoAudioContext.currentTime, .012);
+    });
+    volume.addEventListener('change', () => localStorage.setItem('pianopath-piano-volume', String(pianoVolume)));
   }
 
   function pianoIsLandscape() {
@@ -3709,8 +3924,8 @@
     if (!modal || !button) return;
     if (pianoLandscapeRequested && !window.matchMedia?.('(orientation: landscape)').matches) modal.classList.add('piano-force-landscape');
     else modal.classList.remove('piano-force-landscape');
-    const active = pianoLandscapeRequested || pianoIsLandscape();
-    button.textContent = active ? '退出横屏' : '横屏弹奏';
+    const active = pianoLandscapeRequested;
+    button.textContent = active ? '退出横屏' : pianoIsLandscape() ? '锁定横屏' : '横屏弹奏';
     button.setAttribute('aria-pressed', String(active));
   }
 
@@ -3789,6 +4004,8 @@
     gain.gain.setValueAtTime(beat === 0 ? .055 : .032, time);
     gain.gain.exponentialRampToValueAtTime(.001, time + .045);
     oscillator.connect(gain).connect(context.destination);
+    freeClicks.add(oscillator);
+    oscillator.onended = () => freeClicks.delete(oscillator);
     oscillator.start(time);
     oscillator.stop(time + .05);
   }
@@ -3796,11 +4013,19 @@
   function freeMetronomeScheduler() {
     if (!freeMetronomeActive || !freeMetronomeAudio) return;
     const context = freeMetronomeAudio;
+    const generation = freeMetronomeGeneration;
+    // Skip missed beats after a stall instead of playing a burst of clicks.
+    const interval = 60 / freeTempo;
+    if (context.currentTime > freeMetronomeNextTime + interval) {
+      const missed = Math.ceil((context.currentTime - freeMetronomeNextTime) / interval);
+      freeMetronomeNextTime += missed * interval;
+      freeMetronomeStep += missed;
+    }
     while (freeMetronomeNextTime < context.currentTime + .12) {
       const beat = freeMetronomeStep % 4;
       const delay = Math.max(0, (freeMetronomeNextTime - context.currentTime) * 1000);
       setTimeout(() => {
-        if (freeMetronomeActive) flashFreeMetronomeBeat(beat);
+        if (freeMetronomeActive && generation === freeMetronomeGeneration) flashFreeMetronomeBeat(beat);
       }, delay);
       scheduleFreeMetronomeClick(freeMetronomeNextTime, beat);
       freeMetronomeNextTime += 60 / freeTempo;
@@ -3814,8 +4039,10 @@
       return;
     }
     try {
-      freeMetronomeAudio = freeMetronomeAudio || new (window.AudioContext || window.webkitAudioContext)();
+      const generation = ++freeMetronomeGeneration;
+      freeMetronomeAudio = getPianoAudioContext();
       await freeMetronomeAudio.resume();
+      if (generation !== freeMetronomeGeneration || !freePlayActive) return;
       freeMetronomeActive = true;
       freeMetronomeStep = 0;
       freeMetronomeNextTime = freeMetronomeAudio.currentTime + .08;
@@ -3833,6 +4060,9 @@
   }
 
   function stopFreeMetronome() {
+    freeMetronomeGeneration += 1;
+    for (const click of freeClicks) click.stop();
+    freeClicks.clear();
     clearInterval(freeMetronomeTimer);
     freeMetronomeTimer = null;
     freeMetronomeActive = false;
@@ -3848,6 +4078,7 @@
   }
 
   function openKeyboardGuide(origin = 'general') {
+    if (freePlayActive) resetFreeInputs();
     const modal = document.querySelector('#keyboardGuideModal');
     const rows = document.querySelector('#keyboardGuideRows');
     if (!modal || !rows) return;
@@ -3881,6 +4112,7 @@
     stopRhythmPiano();
     stopFreePlay();
     freePlayActive = true;
+    $('#rhythmPianoTitle').textContent = '自由弹电子琴';
     freePlayStartedAt = performance.now();
     freePlayKeyCount = 0;
     freePlayNotes = new Set();
@@ -3902,6 +4134,7 @@
     syncPianoLandscapeState();
     const guideShown = showGuide && localStorage.getItem('pianopath-keyboard-guide-seen') !== '1';
     if (guideShown) openKeyboardGuide('freeplay');
+    else $('#freePlayKeyboard').focus({ preventScroll: true });
     return guideShown;
   }
 
@@ -3954,15 +4187,17 @@
   }
 
   function stopFreePlay() {
+    resetFreeInputs();
+    $('#rhythmPianoTitle').textContent = '节奏钢琴';
     freePlayActive = false;
     freePlayStartedAt = 0;
     stopFreeMetronome();
-    document.querySelectorAll('#freePlayKeyboard .rhythm-key.pressed').forEach((key) => key.classList.remove('pressed'));
   }
 
   function changeFreePlayOctave(delta) {
     const next = Math.max(FREE_PLAY_MIN_OFFSET, Math.min(FREE_PLAY_MAX_OFFSET, freePlayOctaveOffset + delta));
     if (next === freePlayOctaveOffset) return;
+    resetFreeInputs();
     freePlayOctaveOffset = next;
     renderFreePlayKeyboard();
     const noteLabel = document.querySelector('#freePlayNote');
@@ -4130,8 +4365,7 @@
       }
     }
     playTone(261.63 * Math.pow(2, (note - 60) / 12), .22, note, velocity);
-    preloadPianoRange([note], [pianoVelocityLayer(velocity)]);
-    const keyElement = document.querySelector(`.rhythm-key[data-note="${note}"]`);
+    const keyElement = document.querySelector(`#rhythmKeyboard .rhythm-key[data-note="${note}"]`);
     keyElement?.classList.add('pressed');
     setTimeout(() => keyElement?.classList.remove('pressed'), 130);
     if (!target) {
@@ -4207,14 +4441,20 @@
     const modal = document.querySelector('#rhythmPianoModal');
     if (!freePlayActive || !modal || modal.classList.contains('hidden')) return;
     if (document.querySelector('#keyboardGuideModal:not(.hidden)')) return;
-    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
-    const keys = rhythmKeysForOffset(freePlayOctaveOffset);
-    const key = event.key.toLowerCase();
-    const candidates = [...keys.white, ...keys.black];
-    const target = candidates.find((candidate) => candidate.code === event.code) || candidates.find((candidate) => candidate.key.toLowerCase() === key);
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === 'Space') {
+      event.preventDefault();
+      if (event.repeat) return;
+      pedalHeld = true;
+      syncPedal();
+      return;
+    }
+    if (event.code === 'Enter' && event.target.closest?.('#rhythmPianoModal button:focus-visible')) return;
+    const id = event.code || event.key.toLowerCase();
+    const target = freeKeyBindings.get(event.code) || freeKeyBindings.get(event.key.toLowerCase());
     if (!target) return;
     event.preventDefault();
-    playFreePianoNote(target.note, .68);
+    if (!event.repeat) playFreePianoNote(id, target.note, event.shiftKey ? .91 : .66);
   }
 
   function toggleRhythmPause() {
@@ -4234,10 +4474,8 @@
     document.querySelector('#startRhythmPianoHome')?.addEventListener('click', openRhythmPiano);
     document.querySelector('#startFreePianoHome')?.addEventListener('click', () => {
       openRhythmPiano();
-      setTimeout(() => {
-        const guideShown = openFreePiano();
-        if (!guideShown && window.matchMedia?.('(pointer: coarse)').matches && !window.matchMedia?.('(orientation: landscape)').matches) enterPianoLandscape();
-      }, 80);
+      const guideShown = openFreePiano();
+      if (!guideShown && window.matchMedia?.('(pointer: coarse)').matches && !window.matchMedia?.('(orientation: landscape)').matches) enterPianoLandscape();
     });
     document.querySelector('#closeRhythmPiano')?.addEventListener('click', closeRhythmPiano);
     document.querySelector('#startFreePiano')?.addEventListener('click', () => {
@@ -4247,12 +4485,7 @@
     document.querySelector('#freePlayBack')?.addEventListener('click', closeFreePiano);
     document.querySelector('#freePlayBackBottom')?.addEventListener('click', closeFreePiano);
     document.querySelector('#freePlayLandscape')?.addEventListener('click', enterPianoLandscape);
-    document.querySelector('#freePlayKeyboard')?.addEventListener('pointerdown', (event) => {
-      const key = event.target.closest('.rhythm-key');
-      if (!key) return;
-      event.preventDefault();
-      playFreePianoNote(Number(key.dataset.note), pianoVelocityFromPointer(event));
-    });
+    bindFreePerformance();
     document.querySelector('#freeOctaveDown')?.addEventListener('click', () => changeFreePlayOctave(-1));
     document.querySelector('#freeOctaveUp')?.addEventListener('click', () => changeFreePlayOctave(1));
     document.querySelector('#freeTempoDown')?.addEventListener('click', () => setFreeTempo(freeTempo - 4));
@@ -4307,7 +4540,10 @@
     window.addEventListener('orientationchange', syncPianoLandscapeState);
     window.addEventListener('resize', syncPianoLandscapeState);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') stopFreeMetronome();
+      if (document.visibilityState === 'hidden') {
+        resetFreeInputs();
+        stopFreeMetronome();
+      }
     });
     document.addEventListener('fullscreenchange', () => {
       if (!document.fullscreenElement) pianoFullscreenOwned = false;
@@ -5263,8 +5499,14 @@
     if (!target) return false;
     const buffer = await loadPianoSample(target);
     if (!buffer) return false;
-    return playSampledPiano(Number(midi), .45, value);
+    return Boolean(playTone(440 * 2 ** ((Number(midi) - 69) / 12), .45, Number(midi), value));
   };
+  APP.getPerformanceSnapshot = () => ({
+    instrument: freeInstrument, volume: pianoVolume, lastPianoMidi,
+    activeVoices: pianoVoices.size, maxVoices: PIANO_VOICE_LIMIT,
+    held: [...freeInputs.values()].map(input => input.note),
+    sustain: pedalDown(), sustainedVoices: [...pianoVoices].filter(v => v.state === 'pedal').length
+  });
   APP.getAudioSnapshot = () => ({ engine: 'sampled-grand-piano', samples: PIANO_SAMPLE_ZONES.length, loadedZones: new Set([...pianoSampleBuffers.keys()].map((key) => Number(key.split(':')[0]))).size, loaded: pianoSampleBuffers.size, totalSamples: PIANO_SAMPLE_SOURCES.length, sampleSource: PIANO_SAMPLE_SOURCE_NAME, velocityLayers: PIANO_VELOCITY_LAYERS.slice(), velocityLayer: lastVelocityLayer || PIANO_DEFAULT_VELOCITY_LAYER, lastVelocity, sampleRange: 'A0–C8', sampledPlaybackCount, synthPlaybackCount, lastPlaybackEngine, room: PIANO_ROOM_NAME, fallback: 'multi-layer-synth' });
   APP.preloadPianoRange = preloadPianoRange;
   APP.getPianoCacheSnapshot = () => ({ entries: pianoSampleBuffers.size, zones: new Set([...pianoSampleBuffers.keys()].map((key) => Number(key.split(':')[0]))).size, bytes: pianoSampleBytes, limitBytes: PIANO_SAMPLE_CACHE_BYTES, velocityLayers: PIANO_VELOCITY_LAYERS.slice() });

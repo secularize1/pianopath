@@ -254,7 +254,15 @@ def public_path(path: str) -> bool:
 
 
 class Handler(SimpleHTTPRequestHandler):
-    server_version = "PianoPath/1.41.13"
+    server_version = "PianoPath/1.42.0"
+    # Some Windows registries classify .js as text/plain. Keep nosniff enabled.
+    extensions_map = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        ".js": "text/javascript",
+        ".css": "text/css",
+        ".webmanifest": "application/manifest+json",
+        ".mp3": "audio/mpeg",
+    }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)

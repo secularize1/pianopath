@@ -60,6 +60,10 @@ def main():
             time.sleep(.1)
         else:
             raise RuntimeError("server did not start")
+        for script in ("app.js", "data.js", "sw.js"):
+            with urllib.request.urlopen(f"{base}/{script}", timeout=10) as response:
+                assert response.headers.get_content_type() == "text/javascript"
+                assert response.headers["X-Content-Type-Options"] == "nosniff"
         assert health["accounts"] is True
         assert health["legalVersion"] == "2026-11-08"
         privacy_status, privacy_html = request_html(base, "/privacy.html")

@@ -90,7 +90,7 @@ def main() -> None:
     if 'src="data.js"' in html or 'href="styles.css"' in html or 'src="app.js"' in html:
         raise SystemExit("Standalone build still contains external app-shell files.")
 
-    OUTPUT.write_text(html, encoding="utf-8")
+    OUTPUT.write_bytes(html.encode("utf-8"))
     print(f"Built {OUTPUT.name}: {OUTPUT.stat().st_size:,} bytes")
 
 

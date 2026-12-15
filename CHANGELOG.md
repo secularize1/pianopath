@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.42.0 — 2026-12-16
+
+- Added an FM electric piano, sustain, touch glissando, independent keyboard and pointer releases, chord recognition and a responsive keybed.
+- Prioritised samples around the playing range, indexed sample lookups and limited active voices to 32 with short fades on voice stealing.
+- Fixed frequency-only note playback in ear training, metronome catch-up bursts and Windows JavaScript MIME handling.
+- Added signal-level, multi-touch, repeated-note and server regression tests. Standalone builds now use consistent line endings across platforms.
+
 ## 1.41.13 — 2026-11-10
 
 - Personalised every lesson's setup, orientation, technique, sight-reading, ear and reflection steps from that week's and that day's curriculum.

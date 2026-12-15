@@ -154,7 +154,7 @@
           <div class="game-lab-grid">
             <button class="game-tile free-piano-game-tile" id="startFreePianoHome" type="button">
               <span class="game-tile-icon">♬</span>
-              <span><small>自由弹电子琴</small><strong>两八度钢琴 · 手机可横屏 · 电脑键辅助</strong></span>
+              <span><small>自由弹电子琴</small><strong>三角钢琴与电钢琴 · 滑奏、延音与和弦识别</strong></span>
               <span class="game-tile-best">立即弹</span>
             </button>
             <button class="game-tile rhythm-game-tile" id="startRhythmPianoHome" type="button">
@@ -538,7 +538,7 @@
         </div>
         <div class="playalong-sequence" id="playAlongSequence" aria-label="本组音符"></div>
         <div class="playalong-target-box">
-          <small>现在弹</small>
+          <small>音高</small>
           <strong id="playAlongTarget" data-pc="0" aria-live="polite">C</strong>
           <span>任意八度</span>
         </div>
@@ -575,7 +575,7 @@
         </div>
         <button class="rhythm-free-play-entry" id="startFreePiano" type="button">
           <span class="rhythm-free-play-icon">♬</span>
-          <span class="rhythm-free-play-copy"><strong>自由弹</strong><small>两八度钢琴 · 可切换音域</small></span>
+          <span class="rhythm-free-play-copy"><strong>自由弹</strong><small>双音色 · 延音踏板 · 实时和弦识别</small></span>
           <span class="rhythm-free-play-arrow">→</span>
         </button>
         <div class="rhythm-song-filters" aria-label="曲目分类">
@@ -591,19 +591,25 @@
       <section class="rhythm-free-play hidden" id="rhythmFreePlay">
         <div class="rhythm-free-play-head">
           <button class="text-button" id="freePlayBack" type="button">← 曲目</button>
-          <span class="rhythm-mini-label">FREE PLAY</span>
+          <div class="free-instruments" role="group" aria-label="自由弹音色">
+            <button type="button" data-instrument="grand" aria-pressed="true">三角钢琴</button>
+            <button type="button" data-instrument="electric" aria-pressed="false">电钢琴</button>
+          </div>
           <button class="rhythm-top-button free-play-landscape" id="freePlayLandscape" type="button" aria-pressed="false">横屏弹奏</button>
         </div>
         <div class="rhythm-free-play-display">
-          <small>现在弹</small>
+          <small>音高</small>
           <strong id="freePlayNote">—</strong>
           <span id="freePlayLastNote">按下琴键开始</span>
+          <b id="freeChord"></b>
+          <label class="free-volume">音量 <input id="freeVolume" type="range" min="0" max="100" value="80"></label>
         </div>
         <div class="rhythm-free-play-controls">
           <button class="rhythm-top-button" id="freeOctaveDown" type="button" aria-label="降低一个八度">−</button>
           <strong id="freePlayOctaveLabel">C3–D5</strong>
           <button class="rhythm-top-button" id="freeOctaveUp" type="button" aria-label="升高一个八度">+</button>
           <span>八度</span>
+          <button id="freeSustain" class="rhythm-top-button" type="button" aria-pressed="false" aria-keyshortcuts="Space" title="点击锁定延音，也可以按住空格键">延音 <kbd>空格</kbd></button>
         </div>
         <div class="rhythm-free-play-metronome">
           <button class="rhythm-top-button free-metronome-toggle" id="freeMetronomeToggle" type="button" aria-label="开启节拍器" aria-pressed="false"><span>♩</span> 节拍器</button>
@@ -617,9 +623,10 @@
           </div>
         </div>
         <div class="rhythm-free-play-session"><span id="freePlayKeyCount">0 次触键</span><span id="freePlayUniqueCount">0 个音</span></div>
-        <div class="rhythm-keyboard free-play-keyboard" id="freePlayKeyboard" aria-label="自由弹钢琴键盘"></div>
+        <div class="rhythm-keyboard free-play-keyboard" id="freePlayKeyboard" data-autofocus role="group" tabindex="-1" aria-label="自由弹钢琴键盘"></div>
         <div class="rhythm-stage-footer">
-          <span id="freePlayHint">触屏点击，或用电脑双排键演奏</span>
+          <span id="freePlayHint">按下琴键开始</span>
+          <span class="free-tips">按住空格延音　·　Shift 加重力度　·　按住琴键可滑奏</span>
           <button class="rhythm-stage-button" id="freePlayKeyboardGuide" type="button">键位</button>
           <button class="rhythm-stage-button" id="freePlayBackBottom" type="button">回到曲目</button>
         </div>
@@ -726,7 +733,7 @@
         <div class="form-actions"><button type="submit" class="btn btn-primary">保存计划</button></div>
       </form>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 1.41.13 · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
+      <div class="app-version">琴阶 1.42.0 · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -846,7 +853,7 @@
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const status = document.querySelector('#storageStatus');
-      const expectedCache = 'pianopath-v1.41.13';
+      const expectedCache = 'pianopath-v1.42.0';
       let refreshing = false;
       const hadController = Boolean(navigator.serviceWorker.controller);
       const setStatus = (text, state = '') => {

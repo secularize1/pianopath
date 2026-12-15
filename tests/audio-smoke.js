@@ -47,12 +47,28 @@ async function waitForServer(base) {
     await waitForServer(base);
 
     browser = await chromium.launch({ executablePath, headless: true });
-    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'zh-CN' });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, hasTouch: true, locale: 'zh-CN' });
     await context.addInitScript(() => {
+      // Observe actual signal before the room effect without recording the system output.
+      const connect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (destination, ...args) {
+        if (this instanceof GainNode && destination instanceof BiquadFilterNode && destination.type === 'lowshelf') {
+          const meter = this.context.createAnalyser();
+          connect.call(this, meter);
+          window.pianoPeak = () => {
+            const samples = new Float32Array(meter.fftSize);
+            meter.getFloatTimeDomainData(samples);
+            return samples.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+          };
+        }
+        return connect.call(this, destination, ...args);
+      };
       localStorage.setItem('pianopath-onboarded', '1');
       localStorage.setItem('pianopath-keyboard-guide-seen', '1');
     });
     const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', err => errors.push(err.message));
     await page.goto(`${base}/index.html`, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForFunction(() => Boolean(window.PIANO_APP), null, { timeout: 15000 });
     await page.evaluate(() => window.PIANO_APP.openRhythmPiano());
@@ -70,6 +86,73 @@ async function waitForServer(base) {
     assert.equal(audio.room, 'subtle-concert-room', 'unexpected piano room treatment');
     assert.ok(audio.sampledPlaybackCount >= 1, 'sampled piano should play at least once');
     assert.equal(audio.lastPlaybackEngine, 'sample', 'last piano note should use a sample');
+    const performanceState = () => page.evaluate(() => window.PIANO_APP.getPerformanceSnapshot());
+    const waitForSilence = () => page.waitForFunction(() =>
+      window.PIANO_APP.getPerformanceSnapshot().activeVoices === 0 && window.pianoPeak() < .0001,
+      null, { timeout: 2500 });
+    await waitForSilence();
+    await page.keyboard.press('Enter');
+    assert.equal((await performanceState()).lastPianoMidi, 70, 'Enter plays A#4 without closing the piano');
+    await waitForSilence();
+    await page.keyboard.down('Space');
+    for (const key of ['z', 'c', 'b']) await page.keyboard.down(key);
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('#freeChord').innerText(), 'C 大三和弦');
+    assert.equal(await page.locator('#freePlayKeyboard .pressed').count(), 3);
+    for (const key of ['z', 'c', 'b']) await page.keyboard.up(key);
+    assert.equal((await performanceState()).sustainedVoices, 3);
+    assert.equal(await page.locator('#freePlayKeyboard .pressed').count(), 0);
+    await page.waitForTimeout(260);
+    assert.ok(await page.evaluate(() => window.pianoPeak() > .0001), 'pedal must keep audio sounding');
+    await page.keyboard.up('Space');
+    await waitForSilence();
+
+    const cdp = await context.newCDPSession(page);
+    const point = async (note, id) => {
+      const key = await page.locator('#freePlayKeyboard [data-note="' + note + '"]').boundingBox();
+      return { id, x: key.x + key.width / 2, y: key.y + key.height * .8 };
+    };
+    const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const left = await point(48, 1);
+    const right = await point(55, 2);
+    await page.keyboard.down('z');
+    await touch('touchStart', [left, right]);
+    assert.deepEqual((await performanceState()).held.sort(), [48, 48, 55]);
+    await touch('touchMove', [await point(52, 1), right]);
+    assert.deepEqual((await performanceState()).held.sort(), [48, 52, 55]);
+    assert.equal(await page.locator('#freePlayKeyboard .pressed').count(), 3);
+    await touch('touchCancel', []);
+    assert.deepEqual((await performanceState()).held, [48]);
+    await page.keyboard.up('z');
+    await waitForSilence();
+
+    await page.locator('[data-instrument="electric"]').click();
+    await page.keyboard.down('x');
+    assert.equal(await page.evaluate(() => window.PIANO_APP.getAudioSnapshot().lastPlaybackEngine), 'electric');
+    await page.waitForFunction(() => window.pianoPeak() > .001, null, { timeout: 1500 });
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    assert.deepEqual((await performanceState()).held, []);
+    await page.keyboard.up('x');
+    await waitForSilence();
+    await page.locator('[data-instrument="grand"]').click();
+    await page.locator('#freeSustain').click();
+    const burst = await page.evaluate(() => {
+      for (let i = 0; i < 96; i++) {
+        for (const type of ['keydown', 'keyup']) {
+          document.dispatchEvent(new KeyboardEvent(type, { code: 'Comma', key: ',', bubbles: true }));
+        }
+      }
+      return window.PIANO_APP.getPerformanceSnapshot();
+    });
+    assert.equal(burst.sustainedVoices, burst.maxVoices);
+    assert.equal(burst.activeVoices, 32);
+    await page.locator('#freeOctaveUp').click();
+    assert.equal((await performanceState()).sustain, false);
+    await waitForSilence();
+    await page.locator('#freeOctaveDown').click();
+    await page.evaluate(() => document.querySelector('#noteReplay').click());
+    assert.equal((await performanceState()).lastPianoMidi, 60, 'frequency-only C4 should not be interpreted as MIDI 0');
+    assert.deepEqual(errors, []);
     const rangePlayback = [];
     for (const midi of [21, 24, 36, 48, 72, 84, 96, 108]) {
       const before = await page.evaluate(() => window.PIANO_APP.getAudioSnapshot().sampledPlaybackCount);

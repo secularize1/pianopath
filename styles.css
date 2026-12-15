@@ -1859,3 +1859,111 @@ button, input, select, textarea { font-family: inherit; }
 :root[data-theme="dark"] .keyboard-guide-example > span,
 :root[data-theme="dark"] .keyboard-guide-example small { color:#d4d39d; }
 :root[data-theme="dark"] .keyboard-guide-example kbd { border-color:#686b48; background:#25291b; color:#f1edbd; }
+
+/* Free play — keep the keybed flexible in both real and rotated landscape. */
+#rhythmFreePlay {
+  display:grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto auto auto minmax(96px,1fr) auto;
+  gap:14px 24px;
+  padding:22px 28px 18px;
+  overflow:auto;
+  container-type:inline-size;
+  background:linear-gradient(180deg,#202f28,#111c18);
+}
+#rhythmFreePlay.hidden { display:none; }
+#rhythmFreePlay > * { grid-column:1/-1; min-width:0; margin:0; }
+#rhythmFreePlay .rhythm-free-play-controls { grid-column:1; }
+#rhythmFreePlay .rhythm-free-play-metronome { grid-column:2; border:0; background:none; padding:0; justify-content:end; }
+#rhythmFreePlay .free-beat-dots { margin-left:6px; }
+#rhythmFreePlay .rhythm-top-button, #rhythmFreePlay .rhythm-stage-button {
+  min-height:36px; font-size:12px; border-radius:9px; padding:5px 12px;
+}
+#rhythmFreePlay .free-play-landscape { margin:0; }
+.free-instruments { display:flex; padding:4px; border-radius:12px; background:#0f1b16; box-shadow:0 1px 0 #ffffff1c; }
+.free-instruments button { color:#c2d2c9; font-size:13px; font-weight:700; padding:8px 18px; border:0; background:none; border-radius:9px; }
+.free-instruments [aria-pressed=true], #freeSustain[aria-pressed=true] { background:#d7efab; color:#1c3224; }
+#freeSustain { margin-left:12px; }
+#freeSustain kbd { font:inherit; opacity:.75; margin-left:5px; border:1px solid currentColor; border-radius:4px; padding:0 4px; }
+#rhythmFreePlay .rhythm-free-play-display {
+  display:flex; align-items:center; gap:14px; min-height:96px; padding:12px 22px;
+  background:linear-gradient(105deg,#0d1915,#14241f);
+  border:1px solid #ffffff14; border-radius:14px; box-shadow:inset 0 2px 7px #0003;
+}
+#freePlayNote { font-size:42px; min-width:2.3em; font-variant-numeric:tabular-nums; }
+#freePlayLastNote, #rhythmFreePlay .rhythm-free-play-display small, .free-volume { color:#b0c6b9; font-size:12px; }
+#freeChord { font-size:20px; color:#e6edce; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#freeChord:not(:empty) + .free-volume { flex-shrink:0; }
+.rhythm-free-play-display:has(#freeChord:not(:empty)) #freePlayLastNote { display:none; }
+.free-volume { display:flex; align-items:center; gap:9px; margin-left:auto; }
+#freeVolume { accent-color:#cce7a3; width:110px; height:26px; padding:0; margin:0; cursor:pointer; }
+#rhythmFreePlay .rhythm-free-play-session { font-size:12px; }
+#rhythmFreePlay #freePlayKeyboard {
+  height:auto; min-height:96px; padding:9px 6px 11px; border-radius:12px;
+  background:linear-gradient(#0b110e 0 5px,#98473d 5px 10px,#101613 10px);
+  box-shadow:0 10px 22px #0004; touch-action:none; user-select:none; -webkit-touch-callout:none;
+}
+#freePlayKeyboard:focus { outline:none; }
+#freePlayKeyboard .rhythm-key { padding:0; transition:none; -webkit-tap-highlight-color:transparent; }
+#freePlayKeyboard .rhythm-key.white {
+  background:linear-gradient(#c3c5bf,#faf9f2 9%,#f7f7ed 90%,#e6e5db);
+  border-inline:1px solid #535954; box-shadow:0 5px 0 #b2b6ae,inset 0 -2px 0 #fcfcf4;
+}
+#rhythmFreePlay #freePlayKeyboard .black {
+  height:60%; background:linear-gradient(90deg,#101914,#3b413e 9%,#242826 18%,#161c19 86%,#060908);
+  border:1px solid #080e0b; border-bottom:6px solid #060a08;
+  box-shadow:0 5px 6px #0006, inset 0 -2px 0 #535a55;
+}
+#freePlayKeyboard .white[data-note="60"] span { color:#28704a; }
+#freePlayKeyboard .white span { bottom:max(16%,32px); font-size:14px; }
+#freePlayKeyboard .black span { bottom:max(24%,30px); }
+#freePlayKeyboard .rhythm-key small { left:12%; right:12%; bottom:6px; }
+#freePlayKeyboard .white.pressed { box-shadow:0 2px 0 #80ad6b,inset 0 5px 10px #39663755; }
+#rhythmFreePlay .rhythm-stage-footer { padding:0; }
+#rhythmFreePlay .rhythm-stage-footer span { text-align:left; color:#b9cbbd; font-size:12px; flex:0 0 auto; }
+#rhythmFreePlay .rhythm-stage-footer .free-tips { flex:1; text-align:center; }
+#freePlayKeyboardGuide { margin-left:auto; }
+@container (max-width:850px) {
+  #rhythmFreePlay .rhythm-stage-footer .free-tips { display:none; }
+  #rhythmFreePlay .rhythm-top-button, #rhythmFreePlay .rhythm-stage-button { min-height:29px; font-size:11px; padding:4px 7px; }
+  #freeSustain kbd { display:none; }
+  #freePlayKeyboard .rhythm-key small { bottom:3px; min-height:16px; font-size:9px; left:2px; right:2px; }
+  #freePlayKeyboard .white span { bottom:23px; font-size:11px; }
+  #freePlayKeyboard .black span { display:none; }
+}
+@media (max-width:650px) and (orientation:portrait) {
+  #rhythmPianoModal:not(.piano-force-landscape) #rhythmFreePlay {
+    grid-template-columns:1fr; grid-template-rows:auto auto auto auto auto minmax(102px,1fr) auto;
+    gap:12px; padding:14px 10px;
+  }
+  #rhythmPianoModal:not(.piano-force-landscape) #rhythmFreePlay .rhythm-free-play-metronome { grid-column:1; justify-content:space-between; }
+  #rhythmPianoModal:not(.piano-force-landscape) #freeSustain { margin-left:auto; }
+}
+@container (max-width:610px) {
+  #rhythmFreePlay .rhythm-free-play-head { gap:3px; }
+  .free-instruments button { padding:7px; font-size:11px; }
+  #rhythmFreePlay .rhythm-free-play-display { padding:10px; gap:8px; min-height:68px; }
+  #freePlayNote { font-size:26px; min-width:0; }
+  #freeChord { font-size:13px; }
+  #rhythmFreePlay .rhythm-free-play-display small, #freePlayKeyboard .rhythm-key small { display:none; }
+  #freeVolume { width:60px; }
+  #rhythmFreePlay .rhythm-stage-footer span { font-size:10px; }
+  #freePlayKeyboard .white span { bottom:12px; font-size:9px; }
+}
+
+#rhythmPianoCard:has(#rhythmFreePlay:not(.hidden)) { container:piano / size; }
+@container piano (max-height:650px) and (orientation:landscape) {
+  #rhythmPianoModal #rhythmFreePlay {
+    padding:5px 12px; gap:5px 12px;
+    grid-template-rows:auto auto auto minmax(100px,1fr) auto;
+  }
+  #rhythmPianoModal #rhythmFreePlay .rhythm-free-play-display { min-height:32px; padding:3px 12px; }
+  #rhythmFreePlay .rhythm-free-play-session { display:none; }
+  #freePlayNote { font-size:22px; }
+  #freeChord { font-size:15px; }
+  .free-instruments button { padding:4px 12px; font-size:11px; }
+  #rhythmFreePlay .rhythm-top-button, #rhythmFreePlay .rhythm-stage-button { min-height:26px; font-size:10px; padding:3px 8px; }
+  #freePlayKeyboard .rhythm-key small { bottom:3px; min-height:16px; font-size:9px; left:2px; right:2px; }
+  #freePlayKeyboard .white span { bottom:20px; font-size:11px; }
+  #freePlayKeyboard .black span { display:none; }
+}

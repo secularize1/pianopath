@@ -10,6 +10,7 @@ const ORIGIN = process.env.PIANOPATH_ORIGIN || 'https://secularize1.github.io/pi
 const LOCAL_SERVER = process.env.PIANOPATH_OFFLINE_REMOTE !== '1';
 const executablePath = process.env.CHROME_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const cacheVersion = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/const CACHE = '([^']+)'/)?.[1];
+const sampleSource = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/const SAMPLE_SOURCE = CACHE === '[^']+' \? '([^']+)' : null;/)?.[1] || null;
 if (!cacheVersion) throw new Error('Service worker cache version missing');
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -57,7 +58,7 @@ async function waitForOfflineState(page, expectedCache, { coreReady = false, ful
       };
     }, { expectedCache });
     if (coreReady && last.active === 'activated' && last.hasCore) return last;
-    const migrated = expectedCache !== 'pianopath-v1.43.0' || !last.keys.includes('pianopath-v1.42.0');
+    const migrated = !sampleSource || !last.keys.includes(sampleSource);
     if (fullReady && last.active === 'activated' && last.hasCore && last.samples === 150 && migrated) return last;
     await page.waitForTimeout(500);
   }
@@ -102,16 +103,15 @@ async function waitForOfflineState(page, expectedCache, { coreReady = false, ful
     // Seed Cache Storage before registration, including one genuine recording
     // with a marker to distinguish migration from a fresh download.
     await page.goto(new URL('privacy.html', appOrigin).href);
-    const migrate = cacheVersion === 'pianopath-v1.43.0';
     await page.evaluate(async (migrate) => {
       await caches.open('another-project');
       await caches.open('pianopath-v0.0.1');
       if (!migrate) return;
-      const old = await caches.open('pianopath-v1.42.0');
+      const old = await caches.open(migrate);
       const path = 'assets/audio/piano/C8v11.mp3';
       const response = await fetch(path);
       await old.put(path, new Response(await response.blob(), { headers: { 'X-Sample-Source': 'previous' } }));
-    }, migrate);
+    }, sampleSource);
     const activationStarted = Date.now();
     await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForFunction(() => Boolean(window.PIANO_APP), null, { timeout: 15000 });
@@ -123,7 +123,7 @@ async function waitForOfflineState(page, expectedCache, { coreReady = false, ful
     const cachedUrls = fullState.count;
     assert.ok(fullState.keys.includes('another-project'), 'unrelated cache was deleted');
     assert.ok(!fullState.keys.includes('pianopath-v0.0.1'), 'obsolete version was retained');
-    if (migrate) {
+    if (sampleSource) {
       const marker = await page.evaluate(async (cacheName) => {
         const sample = await caches.match('assets/audio/piano/C8v11.mp3', { cacheName });
         return sample?.headers.get('X-Sample-Source');

@@ -1,10 +1,10 @@
-# PianoPath 1.43.0 — 产品健康检查
+# PianoPath 1.44.0 — 产品健康检查
 
 | 维度 | 当前状态 | 证据 |
 |---|---|---|
 | 课程完整度 | 12 周 / 48 次 / 336 步 / 每次 60 分钟；另有 5 个长期阶段训练 | `tests/content-audit.js` / Playwright |
 | 国内资源 | 48 节课均有国内或官方来源，主路径无 YouTube；资源库只展示经筛选的国内作者与官方教材框架，外部链接由用户自行打开 | `tests/content-audit.js` |
-| 电脑键盘 | 白键 `Z–/` 后接 `N1–N6`，黑键 `A S · F G H · K L · ; ' Enter`；教程内提供可试听电脑键示意图，明确 `D/J` 空位与 7–9 不参与黑键；屏幕黑键 2/3 几何逐一验证 | `tests/e2e-smoke.js` / Playwright |
+| 电脑键盘 | 桌面可为 26 个音自由分配物理键，冲突自动交换，保存在当前浏览器并可恢复默认。自由弹、节奏练习、课程跟弹与琴键图示共用映射；手机保留触屏弹奏 | tests/keymap-smoke.js / Playwright |
 | 首次引导 | 三步选择；首次自由弹进入引导式键位教程；首页单一主入口可恢复中断练习 | Playwright |
 | 掌握门槛 | 2/3 通过才完成课程并解锁下一课；题目随当前环节变化；答错显示纠正点，可只重练错题，错题能力进入档案 | Playwright / `tests/e2e-smoke.js` |
 | 自由弹演奏 | 三角钢琴按力度层对齐起音，分音区控制松键衰减。保留调频电钢琴、32 声部管理、多指滑奏与和弦识别。浏览器测试抽查采样起音和 96 次连续触键，实际设备的听感与输出延迟仍需实测 | `tests/audio-smoke.js` |
@@ -17,7 +17,7 @@
 | 录音复盘 | 60 秒课内录音、按练习类型生成任务说明、本机 IndexedDB、声音体检、两遍对比、回放/下载/删除；权限拒绝与单文件降级；音频不上传，跨设备只显示“原设备录音” | `tests/recording-smoke.js` |
 | 账户系统 | 注册、登录、同步、退出、删除账户与云端进度 | API / UI integration |
 | 跨设备同步 | SQLite + revision 冲突检测 | API integration |
-| 离线能力 | 断网刷新可进入首页、隐私页和条款页。PWA 从 1.42.0 升级至 1.43.0 时复用已有钢琴采样，只补齐缺失文件。单文件版内含 150 个采样 | `tests/offline-smoke.js` / `sw.js` / standalone build |
+| 离线能力 | 断网刷新可进入首页、隐私页和条款页。PWA 从 1.43.0 升级至 1.44.0 时复用已有钢琴采样，只补齐缺失文件。单文件版内含 150 个采样 | tests/offline-smoke.js / sw.js / standalone build |
 | 响应式 | 桌面 / 手机 / 横屏平板无横向溢出 | Playwright |
 | 无障碍 | Keyboard modal regression, DOM audit, named controls | Playwright / `tests/dom-audit.js` |
 | 安全性 | PBKDF2、HttpOnly Cookie、私有 DB、CSP | `server.py` |

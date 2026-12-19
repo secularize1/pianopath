@@ -3557,6 +3557,78 @@
   ];
   const RHYTHM_KEY_BY_NOTE = new Map(RHYTHM_KEYBOARD_ROWS.flatMap((row) => row.notes.map((note, index) => [note, row.keys[index]])));
   const RHYTHM_CODE_BY_NOTE = new Map(RHYTHM_KEYBOARD_ROWS.flatMap((row) => row.notes.map((note, index) => [note, row.codes[index]])));
+  const KEYBOARD_MAP_STORAGE_KEY = 'pianopath-keyboard-map-v1';
+  const KEYMAP_CODE_ROWS = [
+    ['Backquote', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'],
+    ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP', 'BracketLeft', 'BracketRight', 'Backslash'],
+    ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'Semicolon', 'Quote', 'Enter'],
+    ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyM', 'Comma', 'Period', 'Slash'],
+    ['Numpad7', 'Numpad8', 'Numpad9', 'NumpadDivide', 'Numpad4', 'Numpad5', 'Numpad6', 'NumpadMultiply', 'Numpad1', 'Numpad2', 'Numpad3', 'NumpadSubtract', 'Numpad0', 'NumpadDecimal', 'NumpadAdd', 'NumpadEnter']
+  ];
+  const KEYMAP_KEY_VALUES = {
+    Backslash: '\\', Backquote: String.fromCharCode(96), BracketLeft: '[', BracketRight: ']', Comma: ',', Enter: 'Enter', Equal: '=', Minus: '-',
+    Period: '.', Quote: "'", Semicolon: ';', Slash: '/',
+    NumpadAdd: 'N+', NumpadDecimal: 'N.', NumpadDivide: 'N/', NumpadEnter: 'N↵',
+    NumpadMultiply: 'N*', NumpadSubtract: 'N-'
+  };
+  function keyboardKeyValue(code) {
+    if (KEYMAP_KEY_VALUES[code]) return KEYMAP_KEY_VALUES[code];
+    if (code.startsWith('Key')) return code.slice(3).toLowerCase();
+    if (code.startsWith('Digit')) return code.slice(5);
+    if (code.startsWith('Numpad')) return 'N' + code.slice(6);
+    return '';
+  }
+  const KEYMAP_ALLOWED_CODES = new Set([...KEYMAP_CODE_ROWS.flat()]);
+  const KEYMAP_DEFAULT_ASSIGNMENTS = RHYTHM_KEYBOARD_ROWS.flatMap((row) => row.notes.map((note, index) => ({ note, key: row.keys[index], code: row.codes[index] })));
+
+  function keyboardAssignmentsFromRows() {
+    return RHYTHM_KEYBOARD_ROWS.flatMap((row) => row.notes.map((note, index) => ({ note, key: row.keys[index], code: row.codes[index] })));
+  }
+
+  function setKeyboardAssignments(assignments, persist = false) {
+    const byNote = new Map(assignments.map((item) => [Number(item.note), item]));
+    for (const row of RHYTHM_KEYBOARD_ROWS) {
+      row.notes.forEach((note, index) => {
+        const item = byNote.get(note);
+        if (!item) return;
+        row.keys[index] = item.key;
+        row.codes[index] = item.code;
+      });
+    }
+    RHYTHM_KEY_BY_NOTE.clear();
+    RHYTHM_CODE_BY_NOTE.clear();
+    for (const row of RHYTHM_KEYBOARD_ROWS) {
+      row.notes.forEach((note, index) => {
+        RHYTHM_KEY_BY_NOTE.set(note, row.keys[index]);
+        RHYTHM_CODE_BY_NOTE.set(note, row.codes[index]);
+      });
+    }
+    for (const key of [...RHYTHM_WHITE_KEYS, ...RHYTHM_BLACK_KEYS]) {
+      key.key = RHYTHM_KEY_BY_NOTE.get(key.note);
+      key.code = RHYTHM_CODE_BY_NOTE.get(key.note);
+    }
+    if (persist) {
+      try { localStorage.setItem(KEYBOARD_MAP_STORAGE_KEY, JSON.stringify(keyboardAssignmentsFromRows())); } catch (error) {}
+    }
+  }
+
+  function loadKeyboardAssignments() {
+    let stored;
+    try { stored = JSON.parse(localStorage.getItem(KEYBOARD_MAP_STORAGE_KEY) || 'null'); } catch (error) { return; }
+    if (!Array.isArray(stored) || stored.length !== KEYMAP_DEFAULT_ASSIGNMENTS.length) return;
+    const notes = new Set();
+    const codes = new Set();
+    const valid = stored.every((item) => {
+      const note = Number(item?.note);
+      const code = String(item?.code || '');
+      if (!Number.isInteger(note) || !KEYMAP_DEFAULT_ASSIGNMENTS.some((entry) => entry.note === note) || notes.has(note) || !KEYMAP_ALLOWED_CODES.has(code) || codes.has(code)) return false;
+      notes.add(note);
+      codes.add(code);
+      return true;
+    });
+    if (!valid || notes.size !== KEYMAP_DEFAULT_ASSIGNMENTS.length) return;
+    setKeyboardAssignments(stored.map((item) => ({ note: Number(item.note), code: item.code, key: keyboardKeyValue(item.code) })));
+  }
   const RHYTHM_WHITE_KEYS = [
     { note: 48, name: 'C3', pc: 0 }, { note: 50, name: 'D3', pc: 2 }, { note: 52, name: 'E3', pc: 4 },
     { note: 53, name: 'F3', pc: 5 }, { note: 55, name: 'G3', pc: 7 }, { note: 57, name: 'A3', pc: 9 },
@@ -3571,6 +3643,7 @@
     { note: 63, name: 'D#4', pc: 3 }, { note: 66, name: 'F#4', pc: 6 }, { note: 68, name: 'G#4', pc: 8 },
     { note: 70, name: 'A#4', pc: 10 }
   ].map((key) => ({ ...key, key: RHYTHM_KEY_BY_NOTE.get(key.note), code: RHYTHM_CODE_BY_NOTE.get(key.note) }));
+  loadKeyboardAssignments();
   const FREE_PLAY_MIN_OFFSET = -2;
   const FREE_PLAY_MAX_OFFSET = 2;
 
@@ -3678,13 +3751,14 @@
   let pianoFullscreenOwned = false;
   let keyboardGuideOrigin = 'general';
   let keyboardGuideStep = 0;
+  let keymapSelectedNote = null;
   const KEYBOARD_GUIDE_SEQUENCE = [48, 49, 50];
 
   const RHYTHM_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
   function computerKeyLabel(value, code = '') {
     if (code.startsWith('Numpad')) {
-      const suffix = code === 'NumpadEnter' ? '↵' : code === 'NumpadAdd' ? '+' : code === 'NumpadDecimal' ? '.' : code.replace('Numpad', '');
+      const suffix = code === 'NumpadEnter' ? '↵' : code === 'NumpadAdd' ? '+' : code === 'NumpadSubtract' ? '−' : code === 'NumpadMultiply' ? '×' : code === 'NumpadDivide' ? '÷' : code === 'NumpadDecimal' ? '.' : code.replace('Numpad', '');
       return `N${suffix}`;
     }
     return value === 'Enter' ? '↵' : value === '\\' ? '\\' : value.toUpperCase();
@@ -3724,6 +3798,7 @@
     return `<div class="keyboard-guide-piano"><div class="keyboard-guide-keybed"><div class="keyboard-guide-blacks">${black}</div><div class="keyboard-guide-whites">${white}</div></div></div>`;
   }
   function keyboardGuideComputerMapMarkup() {
+    if (!keyboardMapIsDefault()) return keyboardMapComputerLayoutMarkup();
     const blackByNote = new Map(RHYTHM_BLACK_KEYS.map((key) => [key.note, key]));
     const whiteWidth = 100 / Math.max(1, RHYTHM_WHITE_KEYS.length);
     const blackWidth = whiteWidth * .82;
@@ -3746,6 +3821,163 @@
       return `<button type="button" class="keyboard-guide-computer-key${groupStart}" data-computer-code="${key.code}" aria-label="${computerKeyLabel(key.key, key.code)} 键，弹 ${key.name}"><b>${computerKeyLabel(key.key, key.code)}</b><small>${key.name}</small></button>`;
     }).join('');
     return `<div class="keyboard-guide-computer-rows"><div class="keyboard-guide-computer-row top" aria-label="黑键电脑按键：A S，F G H，K L，分号、单引号、回车；D 和 J 是钢琴空位">${top}</div><div class="keyboard-guide-computer-row bottom" aria-label="白键电脑按键：Z 到斜杠，再接小键盘 1 到 6">${white}</div></div>`;
+  }
+
+  function keyboardMapComputerLayoutMarkup() {
+    const byCode = new Map([...RHYTHM_WHITE_KEYS, ...RHYTHM_BLACK_KEYS].map((key) => [key.code, key]));
+    const rows = KEYMAP_CODE_ROWS.map((codes, index) => {
+      const keys = codes.map((code) => {
+        const pianoKey = byCode.get(code);
+        const cap = computerKeyLabel(keyboardKeyValue(code), code);
+        const label = pianoKey ? cap + ' 键，弹 ' + pianoKey.name : cap + ' 键，未分配';
+        return '<button type="button" class="keyboard-guide-computer-key' + (pianoKey && [1, 3, 6, 8, 10].includes(pianoKey.note % 12) ? ' assigned-black' : '') + (pianoKey ? '' : ' gap') + '" data-computer-code="' + code + '" aria-label="' + label + '"><b>' + cap + '</b><small>' + (pianoKey?.name || '·') + '</small></button>';
+      }).join('');
+      return '<div class="keyboard-map-row row-' + (index + 1) + '" aria-label="电脑键盘第 ' + (index + 1) + ' 排">' + keys + '</div>';
+    }).join('');
+    return '<div class="keyboard-guide-computer-rows keyboard-map-layout">' + rows + '</div>';
+  }
+
+  function keyboardMapIsDefault() {
+    const current = keyboardAssignmentsFromRows();
+    return current.every((item) => {
+      const original = KEYMAP_DEFAULT_ASSIGNMENTS.find((entry) => entry.note === item.note);
+      return item.code === original?.code;
+    });
+  }
+
+  function keyboardInputHint() {
+    return keyboardMapIsDefault()
+      ? "白键 Z X C V B N M , . /；黑键 A S · F G H · K L · ; ' Enter"
+      : '电脑键位已自定义，按键标记显示在琴键上';
+  }
+
+  function rhythmKeyboardInputHint() {
+    return keyboardMapIsDefault()
+      ? "白键：Z–/ · N1–N6　黑键：A S · F G H · K L · ; ' Enter"
+      : '键位已自定义，琴键下方显示对应按键。';
+  }
+
+  function keyboardMapMarkup() {
+    return [...RHYTHM_WHITE_KEYS, ...RHYTHM_BLACK_KEYS].sort((a, b) => a.note - b.note).map((key) => {
+      const name = RHYTHM_NOTE_NAMES[key.note % 12] + (Math.floor(key.note / 12) - 1);
+      const black = [1, 3, 6, 8, 10].includes(key.note % 12);
+      return '<button type="button" class="keymap-note' + (black ? ' black' : '') + '" data-keymap-note="' + key.note + '" aria-pressed="false" aria-label="' + name + '，当前 ' + computerKeyLabel(key.key, key.code) + ' 键"><span>' + name + '</span><kbd>' + computerKeyLabel(key.key, key.code) + '</kbd></button>';
+    }).join('');
+  }
+
+  function syncKeyboardMapEditor() {
+    const rows = document.querySelector('#keymapRows');
+    if (rows) rows.innerHTML = keyboardMapMarkup();
+    const selected = keymapSelectedNote == null ? null : [...RHYTHM_WHITE_KEYS, ...RHYTHM_BLACK_KEYS].find((key) => key.note === keymapSelectedNote);
+    const status = document.querySelector('#keymapStatus');
+    if (status) status.textContent = selected
+      ? '已选 ' + selected.name + '。按下一个字母、数字、标点或小键盘键来分配。按 Esc 退出。'
+      : '选择一个音开始调整。';
+    document.querySelectorAll('#keymapRows [data-keymap-note]').forEach((button) => {
+      button.setAttribute('aria-pressed', String(Number(button.dataset.keymapNote) === keymapSelectedNote));
+    });
+    document.querySelector('#keymapModal')?.classList.toggle('capturing', keymapSelectedNote != null);
+  }
+
+  function openKeyboardMapEditor() {
+    if (window.matchMedia?.('(max-width: 820px), (max-width: 1024px) and (pointer: coarse)').matches) return;
+    if (freePlayActive) resetFreeInputs();
+    keymapSelectedNote = null;
+    syncKeyboardMapEditor();
+    const modal = document.querySelector('#keymapModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    modal.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    document.querySelector('#closeKeymapModal')?.focus();
+  }
+
+  function closeKeyboardMapEditor() {
+    const modal = document.querySelector('#keymapModal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    modal.classList.add('hidden');
+    modal.setAttribute('aria-hidden', 'true');
+    keymapSelectedNote = null;
+    document.body.style.overflow = document.querySelector('#keyboardGuideModal:not(.hidden)') || document.querySelector('#rhythmPianoModal:not(.hidden)') ? 'hidden' : '';
+    document.querySelector('#keymapSettingsButton')?.focus();
+  }
+
+  function refreshKeyboardMapViews() {
+    if (freePlayActive) renderFreePlayKeyboard();
+    const rhythmKeyboard = document.querySelector('#rhythmKeyboard');
+    if (rhythmKeyboard) rhythmKeyboard.innerHTML = rhythmKeyboardMarkup();
+    const guide = document.querySelector('#keyboardGuideModal');
+    if (guide && !guide.classList.contains('hidden')) {
+      const rows = document.querySelector('#keyboardGuideRows');
+      if (rows) rows.innerHTML = keyboardGuideMarkup();
+      const computerMap = document.querySelector('#keyboardGuideComputerMap');
+      if (computerMap) computerMap.innerHTML = keyboardGuideComputerMapMarkup();
+      syncKeyboardGuideTarget();
+    }
+    document.querySelectorAll('.playalong-key[data-playalong-midi]').forEach((button) => {
+      const key = [...RHYTHM_WHITE_KEYS, ...RHYTHM_BLACK_KEYS].find((candidate) => candidate.note === Number(button.dataset.playalongMidi));
+      if (!key) return;
+      button.setAttribute('aria-label', key.name + '，键盘 ' + computerKeyLabel(key.key, key.code));
+      const label = button.querySelector('small');
+      if (label) label.textContent = computerKeyLabel(key.key, key.code);
+    });
+    syncKeyboardMapEditor();
+  }
+
+  function assignKeyboardKey(code) {
+    if (keymapSelectedNote == null || !KEYMAP_ALLOWED_CODES.has(code)) return false;
+    const current = keyboardAssignmentsFromRows();
+    const selected = current.find((item) => item.note === keymapSelectedNote);
+    const occupied = current.find((item) => item.code === code);
+    if (!selected) return false;
+    const selectedCode = selected.code;
+    const key = keyboardKeyValue(code);
+    const assignments = current.map((item) => {
+      if (item.note === keymapSelectedNote) return { ...item, code, key };
+      if (occupied && item.note === occupied.note) return { ...item, code: selectedCode, key: keyboardKeyValue(selectedCode) };
+      return item;
+    });
+    if (freePlayActive) resetFreeInputs();
+    setKeyboardAssignments(assignments, true);
+    keymapSelectedNote = null;
+    refreshKeyboardMapViews();
+    return true;
+  }
+
+  function handleKeyboardMapKeydown(event) {
+    const modal = document.querySelector('#keymapModal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (keymapSelectedNote != null) {
+        keymapSelectedNote = null;
+        syncKeyboardMapEditor();
+      } else closeKeyboardMapEditor();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      if (keymapSelectedNote != null) event.preventDefault();
+      event.stopImmediatePropagation();
+      if (keymapSelectedNote != null) {
+        const status = document.querySelector('#keymapStatus');
+        if (status) status.textContent = '修饰键不能单独分配。请按字母、数字、标点或小键盘键。';
+      }
+      return;
+    }
+    if (keymapSelectedNote == null) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.repeat) return;
+    if (event.isComposing) {
+      const status = document.querySelector('#keymapStatus');
+      if (status) status.textContent = '请先结束输入法组合，再按要分配的键。';
+      return;
+    }
+    if (!assignKeyboardKey(event.code)) {
+      const status = document.querySelector('#keymapStatus');
+      if (status) status.textContent = '这个键不能分配。请用字母、数字、标点或小键盘键。';
+    }
   }
 
   function guideKeyForEvent(event) {
@@ -3802,6 +4034,7 @@
   function handleKeyboardGuideKeydown(event) {
     const modal = document.querySelector('#keyboardGuideModal');
     if (!modal || modal.classList.contains('hidden')) return;
+    if (document.querySelector('#keymapModal:not(.hidden)')) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
     const focusedControl = event.target.closest?.('button, a, input, textarea, select');
     const focusedPianoKey = event.target.closest?.('.keyboard-guide-key, .keyboard-guide-computer-key');
@@ -4170,6 +4403,14 @@
     keyboardGuideStep = 0;
     const status = document.querySelector('#keyboardGuideStatus');
     if (status) status.textContent = '按任意琴键试听；手机可直接点。';
+    const example = document.querySelector('.keyboard-guide-example');
+    if (example) {
+      const notes = KEYBOARD_GUIDE_SEQUENCE.map((note) => [...RHYTHM_WHITE_KEYS, ...RHYTHM_BLACK_KEYS].find((key) => key.note === note));
+      const keys = example.querySelector('div');
+      const caption = example.querySelector('small');
+      if (keys) keys.innerHTML = notes.map((key) => '<kbd>' + computerKeyLabel(key.key, key.code) + '</kbd>').join('');
+      if (caption) caption.textContent = notes.map((key) => key.name).join(' · ');
+    }
     const count = document.querySelector('#keyboardGuideCount');
     if (count) count.textContent = '0 / 3';
     document.querySelector('.keyboard-guide-progress')?.classList.remove('complete');
@@ -4349,6 +4590,8 @@
     document.querySelector('#rhythmJudgement').textContent = '';
     const keyboard = document.querySelector('#rhythmKeyboard');
     if (keyboard) keyboard.innerHTML = rhythmKeyboardMarkup();
+    const keyHint = document.querySelector('#rhythmKeyHint');
+    if (keyHint) keyHint.textContent = rhythmKeyboardInputHint();
     const lanes = document.querySelector('#rhythmLanes');
     if (!lanes) return;
     lanes.innerHTML = RHYTHM_WHITE_KEYS.map((key) => `<div class="rhythm-lane" data-lane="${key.note}"><span class="rhythm-lane-key">${key.name.replace(/\d/, '')}</span></div>`).join('');
@@ -4507,6 +4750,7 @@
   function handleRhythmKeydown(event) {
     const modal = document.querySelector('#rhythmPianoModal');
     if (!rhythmActive || !modal || modal.classList.contains('hidden')) return;
+    if (document.querySelector('#keymapModal:not(.hidden)')) return;
     if (document.querySelector('#keyboardGuideModal:not(.hidden)')) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
     if (event.code === 'Space') {
@@ -4529,6 +4773,7 @@
   function handleFreePianoKeydown(event) {
     const modal = document.querySelector('#rhythmPianoModal');
     if (!freePlayActive || !modal || modal.classList.contains('hidden')) return;
+    if (document.querySelector('#keymapModal:not(.hidden)')) return;
     if (document.querySelector('#keyboardGuideModal:not(.hidden)')) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'Space') {
@@ -4585,6 +4830,26 @@
     document.querySelector('#freeMetronomeToggle')?.addEventListener('click', toggleFreeMetronome);
     document.querySelector('#rhythmHowTo')?.addEventListener('click', () => openKeyboardGuide('rhythm'));
     document.querySelector('#freePlayKeyboardGuide')?.addEventListener('click', () => openKeyboardGuide('freeplay'));
+    document.querySelector('#keymapSettingsButton')?.addEventListener('click', openKeyboardMapEditor);
+    document.querySelector('#closeKeymapModal')?.addEventListener('click', closeKeyboardMapEditor);
+    document.querySelector('#keymapRows')?.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-keymap-note]');
+      if (!button) return;
+      keymapSelectedNote = Number(button.dataset.keymapNote);
+      syncKeyboardMapEditor();
+    });
+    document.querySelector('#keymapReset')?.addEventListener('click', () => {
+      if (freePlayActive) resetFreeInputs();
+      setKeyboardAssignments(KEYMAP_DEFAULT_ASSIGNMENTS, true);
+      keymapSelectedNote = null;
+      refreshKeyboardMapViews();
+      const status = document.querySelector('#keymapStatus');
+      if (status) status.textContent = '已恢复默认键位。';
+    });
+    document.querySelector('#keymapModal')?.addEventListener('click', (event) => {
+      if (event.target === event.currentTarget) closeKeyboardMapEditor();
+    });
+    document.addEventListener('keydown', handleKeyboardMapKeydown, true);
     document.querySelector('#closeKeyboardGuide')?.addEventListener('click', closeKeyboardGuide);
     document.querySelector('#keyboardGuideRows')?.addEventListener('click', (event) => {
       const button = event.target.closest('.keyboard-guide-key');
@@ -4822,7 +5087,7 @@
     const input = document.querySelector('#playAlongInputNote');
     if (title) title.textContent = playAlongPattern.title;
     if (cue) cue.textContent = playAlongPattern.cue;
-    if (input) input.textContent = '白键 Z X C V B N M , . /；黑键 A S · F G H · K L · ; \' Enter';
+    if (input) input.textContent = keyboardInputHint() + '；也可直接点琴键。';
     document.querySelector('#playAlongReady')?.classList.remove('hidden');
     document.querySelector('#playAlongPractice')?.classList.add('hidden');
     document.querySelector('#playAlongResult')?.classList.add('hidden');
@@ -4937,6 +5202,7 @@
 
   function handlePlayAlongKeydown(event) {
     if (!playAlongActive || !document.querySelector('#playAlongModal') || document.querySelector('#playAlongModal').classList.contains('hidden')) return;
+    if (document.querySelector('#keymapModal:not(.hidden)')) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const keys = rhythmKeysForOffset(0);
     const target = [...keys.white, ...keys.black].find((key) => key.code === event.code);

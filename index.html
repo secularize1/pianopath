@@ -526,7 +526,7 @@
           <strong id="playAlongPatternTitle">C 五指位</strong>
           <span id="playAlongPatternCue">右手 1–2–3–4–5，慢速弹准每个音</span>
         </div>
-        <div class="playalong-input-note" id="playAlongInputNote">电脑：白键 Z–/，黑键 A S · F G H · K L · ; ' Enter；也可直接点琴键。</div>
+        <div class="playalong-input-note" id="playAlongInputNote">电脑键位显示在每个琴键上；也可直接点琴键。</div>
         <div class="playalong-ready-actions">
           <button class="btn btn-primary" id="playAlongStart" type="button">开始跟弹</button>
         </div>
@@ -637,6 +637,7 @@
         <div class="rhythm-stage-footer">
           <span id="freePlayHint">按下琴键开始</span>
           <span class="free-tips">按住空格延音，轻点踏板锁定　·　Shift 加重力度</span>
+          <button class="rhythm-stage-button desktop-keymap-button" id="keymapSettingsButton" type="button" aria-haspopup="dialog" aria-controls="keymapModal">自定义键位</button>
           <button class="rhythm-stage-button" id="freePlayKeyboardGuide" type="button">键位</button>
           <button class="rhythm-stage-button" id="freePlayBackBottom" type="button">回到曲目</button>
         </div>
@@ -659,7 +660,7 @@
         <div class="rhythm-keyboard" id="rhythmKeyboard" aria-label="节奏钢琴键盘"></div>
         <div class="rhythm-stage-footer">
           <button class="rhythm-stage-button" id="rhythmPause" type="button">暂停</button>
-          <span id="rhythmKeyHint">白键：Z–/ · N1–N6　黑键：A S · F G H · K L · ; ' Enter</span>
+          <span id="rhythmKeyHint">每个琴键下方显示对应的电脑键位。</span>
           <button class="rhythm-stage-button" id="rhythmQuit" type="button">退出本曲</button>
         </div>
       </section>
@@ -696,6 +697,18 @@
       <p class="keyboard-guide-input">电脑直接按物理键；大小写和中文输入法不影响。触屏可点黑白琴键。</p>
       <button class="btn btn-primary full-width" id="keyboardGuideStart" type="button" data-autofocus>开始弹</button>
     </div>
+  </div>
+
+  <div class="modal-backdrop hidden keymap-modal" id="keymapModal" role="dialog" aria-modal="true" aria-hidden="true" tabindex="-1" aria-labelledby="keymapTitle">
+    <section class="keymap-card">
+      <button class="icon-button keymap-close" id="closeKeymapModal" type="button" aria-label="关闭自定义键位"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      <span class="eyebrow">KEY MAP</span>
+      <h2 id="keymapTitle">把琴键换成顺手的位置</h2>
+      <p>先选一个音，再按下想分配的键。键位会保存在这台电脑上，已占用的键会自动交换。</p>
+      <div class="keymap-status" id="keymapStatus" aria-live="polite">选择一个音开始调整。</div>
+      <div class="keymap-rows" id="keymapRows"></div>
+      <div class="keymap-actions"><span>支持字母、数字、标点和小键盘键</span><button class="btn btn-soft" id="keymapReset" type="button">恢复默认键位</button></div>
+    </section>
   </div>
 
   <div class="modal-backdrop hidden" id="completeModal" role="dialog" aria-modal="true" aria-labelledby="completeTitle" aria-hidden="true" tabindex="-1">
@@ -743,7 +756,7 @@
         <div class="form-actions"><button type="submit" class="btn btn-primary">保存计划</button></div>
       </form>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 1.43.0 · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
+      <div class="app-version">琴阶 1.44.0 · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -863,7 +876,7 @@
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const status = document.querySelector('#storageStatus');
-      const expectedCache = 'pianopath-v1.43.0';
+      const expectedCache = 'pianopath-v1.44.0';
       let refreshing = false;
       const hadController = Boolean(navigator.serviceWorker.controller);
       const setStatus = (text, state = '') => {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.44.0 — 2026-12-19
+
+- Added desktop keyboard remapping for all 26 piano notes. Choose a note, press the desired physical key, and occupied keys swap automatically. Mappings persist in this browser and can be restored to defaults.
+- Synced custom mappings across free play, rhythm practice, course play-along and the keyboard guide. The editor stays hidden on phone-sized touch screens, where touch piano controls are unchanged.
+- Upgraded the offline cache and reused the 1.43.0 piano samples, fetching only recordings that are missing.
+
 ## 1.43.0 — 2026-12-19
 
 - Hold the on-screen pedal for temporary sustain or tap to lock it. While locked, tap the circular arrows or press Space to damp released notes and keep held keys ringing. Added a short window to catch a note just after key-up, a lock icon and markers for sustained keys.

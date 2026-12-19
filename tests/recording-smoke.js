@@ -256,6 +256,9 @@ async function openLesson(page, base) {
     filePage.on('pageerror', (error) => fileErrors.push(error.message));
     await filePage.goto('file:///' + path.join(ROOT, '琴阶PianoPath.html').replace(/\\/g, '/'), { waitUntil: 'domcontentloaded', timeout: 60000 });
     await filePage.waitForFunction(() => Boolean(window.PIANO_APP), null, { timeout: 20000 });
+    assert.equal(await filePage.locator('#storageStatus').textContent(), '单文件离线版');
+    assert.ok(await filePage.evaluate(() => window.PIANO_APP.previewPianoLayer(60, .6)), 'embedded piano sample unavailable');
+    assert.equal(await filePage.evaluate(() => window.PIANO_APP.getAudioSnapshot().lastPlaybackEngine), 'sample');
     await filePage.evaluate(() => window.PIANO_APP.openSession(window.PIANO_APP.currentSessionData().id));
     await filePage.locator('#openRecording').click();
     const fileSnapshot = await filePage.evaluate(() => window.PIANO_APP.getRecordingSnapshot());

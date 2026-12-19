@@ -51,12 +51,14 @@ async function waitForOfflineState(page, expectedCache, { coreReady = false, ful
         installing: registration?.installing?.state || null,
         waiting: registration?.waiting?.state || null,
         count: urls.length,
+        samples: urls.filter((url) => url.includes('/assets/audio/piano/')).length,
         hasCore,
         keys
       };
     }, { expectedCache });
     if (coreReady && last.active === 'activated' && last.hasCore) return last;
-    if (fullReady && last.active === 'activated' && last.hasCore && last.count >= 174) return last;
+    const migrated = expectedCache !== 'pianopath-v1.43.0' || !last.keys.includes('pianopath-v1.42.0');
+    if (fullReady && last.active === 'activated' && last.hasCore && last.samples === 150 && migrated) return last;
     await page.waitForTimeout(500);
   }
   throw new Error(`offline state timeout: ${JSON.stringify(last)}`);
@@ -96,6 +98,20 @@ async function waitForOfflineState(page, expectedCache, { coreReady = false, ful
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    const appOrigin = origin.endsWith('/') ? origin : `${origin}/`;
+    // Seed Cache Storage before registration, including one genuine recording
+    // with a marker to distinguish migration from a fresh download.
+    await page.goto(new URL('privacy.html', appOrigin).href);
+    const migrate = cacheVersion === 'pianopath-v1.43.0';
+    await page.evaluate(async (migrate) => {
+      await caches.open('another-project');
+      await caches.open('pianopath-v0.0.1');
+      if (!migrate) return;
+      const old = await caches.open('pianopath-v1.42.0');
+      const path = 'assets/audio/piano/C8v11.mp3';
+      const response = await fetch(path);
+      await old.put(path, new Response(await response.blob(), { headers: { 'X-Sample-Source': 'previous' } }));
+    }, migrate);
     const activationStarted = Date.now();
     await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForFunction(() => Boolean(window.PIANO_APP), null, { timeout: 15000 });
@@ -105,10 +121,27 @@ async function waitForOfflineState(page, expectedCache, { coreReady = false, ful
     const fullState = await waitForOfflineState(page, cacheVersion, { fullReady: true, timeout: 45000 });
     assert.ok(fullState.count >= 174, `offline app shell is incomplete: ${fullState.count} entries`);
     const cachedUrls = fullState.count;
-    const activeWorker = { active: coreState.active, controller: true };
-    assert.equal(activeWorker.active, 'activated', 'offline service worker did not activate');
+    assert.ok(fullState.keys.includes('another-project'), 'unrelated cache was deleted');
+    assert.ok(!fullState.keys.includes('pianopath-v0.0.1'), 'obsolete version was retained');
+    if (migrate) {
+      const marker = await page.evaluate(async (cacheName) => {
+        const sample = await caches.match('assets/audio/piano/C8v11.mp3', { cacheName });
+        return sample?.headers.get('X-Sample-Source');
+      }, cacheVersion);
+      assert.equal(marker, 'previous', 'unchanged sample downloaded again');
+    }
+    assert.ok(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)), 'home not controlled by service worker');
+    const legal = await context.newPage();
+    const pages = [['privacy.html', '隐私政策'], ['terms.html', '服务条款']];
+    for (const [route, title] of pages) {
+      await legal.goto(new URL(route, appOrigin).href);
+      assert.equal(await legal.locator('h1').innerText(), title);
+    }
+    if (LOCAL_SERVER) {
+      const missing = await legal.goto(new URL('missing.html', appOrigin).href);
+      assert.equal(missing.status(), 404);
+    }
     await context.setOffline(true);
-    const appOrigin = origin.endsWith('/') ? origin : `${origin}/`;
     for (const sample of ['assets/audio/piano/C4v3.mp3', 'assets/audio/piano/C4v16.mp3', 'assets/audio/piano/C8v11.mp3']) {
       const sampleUrl = new URL(sample, appOrigin).href;
       const response = await page.evaluate(async (url) => {
@@ -125,6 +158,12 @@ async function waitForOfflineState(page, expectedCache, { coreReady = false, ful
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.waitForTimeout(1000);
     assert.equal(await page.locator('#todayPage').isVisible(), true, 'offline home unavailable');
+    for (const [route, title] of pages) {
+      await legal.goto(new URL(`${route}?source=offline`, appOrigin).href);
+      assert.equal(await legal.locator('h1').innerText({ timeout: 3000 }), title, `wrong offline page: ${route}`);
+    }
+    await legal.goto(new URL('index.html?source=offline', appOrigin).href);
+    assert.ok(await legal.locator('#todayPage').isVisible(), 'offline index unavailable');
     assert.equal(errors.length, 0, `offline errors: ${errors.join('; ')}`);
     console.log(JSON.stringify({ ok: true, cacheVersion, activationMs, offlineHome: true, cachedUrls, mode: LOCAL_SERVER ? 'local' : 'remote' }, null, 2));
   } finally {

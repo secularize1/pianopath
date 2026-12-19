@@ -117,24 +117,42 @@
   }
 
   function reviewSource(sourceId) {
-    const lesson = window.PIANO_APP.findSession(sourceId);
-    const piece = (window.PIANO_APP.DATA.repertoire || []).find((candidate) => candidate.id === sourceId);
-    return lesson || piece || null;
+    const piece = DATA.repertoire?.find((candidate) => candidate.id === sourceId);
+    if (piece) return piece;
+    const stage = DATA.stages?.find((candidate) => `stage-${candidate.id}` === sourceId);
+    if (stage) return { title: stage.label, goal: stage.focus || stage.description };
+
+    // A new weekly schedule can omit the original lesson or its extra practice day.
+    const baseId = String(sourceId).replace(/-p\d+$/, '');
+    for (const week of DATA.weeks) {
+      const index = week.sessions.findIndex((lesson) => lesson.id === baseId);
+      if (index < 0) continue;
+      const lesson = week.sessions[index];
+      return { ...lesson, steps: personalizeLessonSteps(lesson.steps, week, index) };
+    }
+    return null;
   }
 
   function reviewSessionFor(item) {
     if (!item?.sourceId) return null;
+    const pending = state.activeSession;
+    if (pending?.session?.isReview && pending.session.sourceId === item.sourceId) return pending.session;
     const source = reviewSource(item.sourceId);
     if (!source) return null;
     const focus = String(item.focus || '').trim();
     const reviewSummary = focus || String(item.notes || item.reason || '先找到上次最不稳的两小节。').trim();
     return {
-      ...source,
-      id: `${source.id}-review-${Date.now()}`,
-      sourceId: source.id,
+      id: `${item.sourceId}-review-${Date.now()}`,
+      sourceId: item.sourceId,
       title: `复习：${source.title}`,
+      goal: source.goal,
+      week: source.week || 0,
+      day: source.day || 1,
+      sources: source.sources || [],
       duration: 10,
       quick: true,
+      isReview: true,
+      returnSession: pending?.session?.isReview ? pending.session.returnSession : pending,
       reviewFocus: focus,
       reviewSummary,
       steps: [
@@ -992,9 +1010,9 @@
       document.querySelector('#reviewCount').textContent = `${reviewItems.length} 项`;
       reviewList.querySelectorAll('[data-review-id]').forEach((button) => button.addEventListener('click', () => {
         const item = reviewItems.find((candidate) => candidate.sourceId === button.dataset.reviewId);
-        const reviewSession = APP.reviewSessionFor?.(item);
+        const reviewSession = reviewSessionFor(item);
         if (!reviewSession) {
-          APP.showToast('这项复习的原始课程暂时找不到。');
+          showToast('这项复习的原始课程暂时找不到。');
           return;
         }
         window.PIANO_OPEN_SESSION?.(reviewSession);
@@ -1054,7 +1072,7 @@
       $(`#${name}Page`).classList.toggle('hidden', name !== page);
       $$(`[data-nav="${name}"]`).forEach((link) => { link.classList.toggle('active', name === page); if (name === page) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
     });
-    if (location.hash !== `#${page}` && page !== 'today') history.replaceState(null, '', `#${page}`);
+    if ((location.hash || '#today') !== `#${page}`) history.replaceState(null, '', `#${page}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if (page === 'today') renderDashboard();
     if (page === 'path') renderPath();
@@ -1213,11 +1231,9 @@
   let historyRecording = null;
   let recordingDbPromise = null;
   const recordingsThisSession = new Set();
-  let metronomeTimer = null;
-  let metronomeStep = 0;
-  let metronomeBpms = [0, 60, 72, 84, 96];
+  const metronomeBpms = [0, 60, 72, 84, 96];
   let metronomeIndex = 0;
-  let metronomeAudio = null;
+  const lessonMetronome = createMetronome(stopMetronome);
   const NOTE_FREQ = { C: 261.63, D: 293.66, E: 329.63, F: 349.23, G: 392, A: 440, B: 493.88 };
   let noteGameIndex = 0;
   let noteGameScore = 0;
@@ -1805,18 +1821,21 @@
     syncRecordingControls();
   }
 
+  function isReviewSession(item) {
+    return Boolean(item?.isReview || (item?.sourceId && /^复习：/.test(item.title)));
+  }
+
   function recordingTaskFor(type = '') {
     if (!session) return '录当前练习段落，连续弹 15–30 秒。';
     if (session.repertoireId) return `录下 ${session.title.replace('曲目训练：', '')} 当前阶段的 10–20 秒，重点听连接是否连续。`;
     if (session.stageId) return `录下 ${session.stageLabel || '当前阶段'} 的核心片段 20–30 秒，对照晋级标准。`;
+    if (type === 'review' || isReviewSession(session)) return '录下上次卡住的两小节，慢速连续弹 15–30 秒。';
     if (session.quick) return `录下 ${session.title.replace('5 分钟快练：', '')} 的当前小段 10–15 秒，只检查一个动作。`;
-    if (type === 'review') return '录下上次卡住的两小节，慢速连续弹 15–30 秒。';
     return '录下当前练习段落 15–30 秒，连续弹到下一个落点，不停下来修正。';
   }
 
   function syncRecordingTask() {
-    const type = session?.sourceId && /^复习：/.test(session.title || '') ? 'review' : '';
-    const task = recordingTaskFor(type);
+    const task = recordingTaskFor();
     const label = document.querySelector('#recordingTask');
     if (label) label.textContent = task;
     return task;
@@ -2065,7 +2084,7 @@
     const passStandard = document.querySelector('#lessonPassStandard strong');
     if (passStandard) passStandard.textContent = APP.sessionPassStandard(session);
     syncRecordingTask();
-    const firstSource = session.sources.map((id) => DATA.resources.videos.find((item) => item.id === id)).find(Boolean);
+    const firstSource = (session.sources || []).map((id) => DATA.resources.videos.find((item) => item.id === id)).find(Boolean);
     $('#lessonSource').innerHTML = firstSource ? `对应来源：<a href="${firstSource.url}" target="_blank" rel="noreferrer noopener">${firstSource.creator} · ${firstSource.title}</a>` : '';
     const checkpoint = APP.state.mastery?.[session.id];
     const checkpointButton = document.querySelector('#openCheckpoint');
@@ -2423,11 +2442,15 @@
     stepIndex = saved ? Math.max(0, Math.min(session.steps.length - 1, Number(saved.stepIndex) || 0)) : 0;
     paused = false;
     startedAt = Date.now();
-    $('#lessonKicker').textContent = `第 ${session.week} 周 · 第 ${session.day} 次`;
+    const reviewing = isReviewSession(session);
+    $('#lessonKicker').textContent = reviewing ? '到期复习' : `第 ${session.week} 周 · 第 ${session.day} 次`;
     $('#lessonTitle').textContent = session.title;
     $('#lessonGoal').textContent = session.goal;
     const planLength = document.querySelector('#lessonPlanLength');
-    if (planLength) planLength.textContent = session.repertoireId ? `曲目训练 · ${session.duration} 分钟` : session.stageId ? `阶段训练 · ${session.duration} 分钟` : session.quick ? '5 分钟快练' : `今天的 ${session.duration} 分钟`;
+    if (planLength) {
+      const kind = reviewing ? '定向复习' : session.repertoireId ? '曲目训练' : session.stageId ? '阶段训练' : '';
+      planLength.textContent = kind ? `${kind} · ${session.duration} 分钟` : session.quick ? '5 分钟快练' : `今天的 ${session.duration} 分钟`;
+    }
     $('#lessonSteps').innerHTML = session.steps.map((step, index) => `<div class="lesson-step" data-step="${index}"><span class="lesson-step-num">${String(index + 1).padStart(2, '0')}</span><span><strong>${step.title}</strong><small>${step.start}–${step.end} 分 · ${step.minutes} 分钟</small></span></div>`).join('');
     clearRecordingView();
     $('#lessonModal').classList.remove('hidden');
@@ -2474,7 +2497,10 @@
     const passed = !isNormalLesson(session) || masteryPassed(session.id);
     completionPreview = { session: { ...session }, elapsed, masteryPassed: passed };
     $('#lessonModal').classList.add('hidden');
-    if (session.repertoireId) {
+    const reviewing = isReviewSession(session);
+    if (reviewing) {
+      $('#completeSummary').textContent = `${session.duration} 分钟复习完成 · ${session.title.replace(/^复习：/, '')}`;
+    } else if (session.repertoireId) {
       $('#completeSummary').textContent = `曲目阶段完成 · ${session.title.replace('曲目训练：','')}`;
     } else if (session.stageId) {
       $('#completeSummary').textContent = `阶段训练完成 · ${session.stageLabel || session.title.replace('阶段训练：','')}`;
@@ -2506,7 +2532,13 @@
     })();
     $('#completeXp').textContent = session.repertoireId ? '+15' : session.stageId ? '+15' : session.quick ? '+5' : passed ? '+20' : '+0';
     const saveButton = document.querySelector('#saveCompletion');
-    if (saveButton) saveButton.textContent = !passed ? '保存练习，继续巩固' : session.repertoireId ? '保存阶段并返回曲目' : session.stageId ? '保存阶段训练' : session.quick ? '保存快练' : '保存，继续下一课';
+    if (saveButton) {
+      if (reviewing) saveButton.textContent = '保存复习';
+      else if (!passed) saveButton.textContent = '保存练习，继续巩固';
+      else if (session.repertoireId) saveButton.textContent = '保存阶段并返回曲目';
+      else if (session.stageId) saveButton.textContent = '保存阶段训练';
+      else saveButton.textContent = session.quick ? '保存快练' : '保存，继续下一课';
+    }
     const masteryEl = document.querySelector('#completeMastery');
     if (masteryEl) masteryEl.textContent = mastery ? `${mastery.best}%` : '未测';
     const completeSessions = document.querySelector('#completeSessionCount');
@@ -2559,10 +2591,11 @@
       return;
     }
     if (!finished.quick) state.completed[finished.id] = { ...entry, completedAt: entry.completedAt, mastery: state.mastery?.[finished.id] || null };
-    if (finished.quick) entry.type = finished.repertoireId ? 'repertoire' : finished.stageId ? 'stage' : 'quick';
+    const reviewing = isReviewSession(finished);
+    if (finished.quick) entry.type = reviewing ? 'review' : finished.repertoireId ? 'repertoire' : finished.stageId ? 'stage' : 'quick';
     if (finished.stageId) { entry.stageId = finished.stageId; entry.stageLabel = finished.stageLabel || ''; }
     const reviewSourceId = finished.sourceId || finished.id.replace(/-quick$/, '').replace(/-review-.*$/, '');
-    if (finished.sourceId && /^复习：/.test(finished.title)) {
+    if (reviewing) {
       APP.completeReviewItem(reviewSourceId, rating >= 3);
     } else if (entry.rating <= 2 || entry.notes) {
       APP.addReviewItem(reviewSourceId, finished.title.replace(/^5 分钟快练：/, ''), entry.rating <= 2 ? '练习感觉很卡' : '留下了具体问题', 1, { notes: entry.notes });
@@ -2578,7 +2611,7 @@
         entry.phaseAdvancedTo = nextPhase;
       }
     }
-    state.activeSession = null;
+    state.activeSession = reviewing ? finished.returnSession || null : null;
     state.history = [entry, ...state.history.filter((item) => item.id !== finished.id || item.date !== entry.date)];
     state.history = state.history.slice(0, 400);
     APP.persist();
@@ -2586,6 +2619,15 @@
     updateProgressDisplay();
     $('#completeModal').classList.add('hidden');
     completionPreview = null;
+    if (reviewing) {
+      // Prevent beforeunload from overwriting the restored practice with the completed review.
+      session = null;
+      document.body.style.overflow = '';
+      APP.showToast(rating >= 3 ? '复习已保存，已安排下一次复习。' : '复习已保存，今天可以再练一次。');
+      APP.updateNav('today');
+      syncStateToServer();
+      return;
+    }
     APP.showToast(finished.repertoireId ? '曲目阶段已保存，继续下一阶段。' : finished.stageId ? '阶段训练已保存，继续积累这次的关键动作。' : '已保存。下一课已经准备好。');
     if (finished.repertoireId) {
       APP.updateNav('repertoire');
@@ -2921,7 +2963,7 @@
       return clampPianoVelocity(.1 + pressure * .9);
     }
     if (pointerType === 'touch') {
-      const key = document.elementFromPoint(event.clientX, event.clientY)?.closest('.rhythm-key, .keyboard-guide-key');
+      const key = document.elementFromPoint(event.clientX, event.clientY)?.closest('.rhythm-key, .keyboard-guide-key, .playalong-key');
       const rect = key?.getBoundingClientRect?.();
       if (rect?.height) {
         const position = key.closest('.piano-force-landscape')
@@ -3014,17 +3056,32 @@
   }
 
   function trimPianoBuffer(context, buffer, midi) {
-    const targetSeconds = Math.min(buffer.duration, pianoSampleSecondsForZone(midi));
-    const length = Math.max(1, Math.floor(targetSeconds * buffer.sampleRate));
-    if (length >= buffer.length) return buffer;
-    const trimmed = context.createBuffer(buffer.numberOfChannels, length, buffer.sampleRate);
-    const fadeLength = Math.min(Math.floor(buffer.sampleRate * .16), length);
+    const sampleRate = buffer.sampleRate;
+    // Align the hammer attacks across velocity layers. Use the earliest channel
+    // so a wide stereo recording never loses its quieter leading transient.
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+    const scanLength = Math.min(buffer.length, Math.floor(sampleRate * .12));
+    let peak = 0;
+    for (const samples of channels) {
+      for (let i = 0; i < scanLength; i++) peak = Math.max(peak, Math.abs(samples[i]));
+    }
+    const threshold = Math.max(.00035, peak * .02);
+    let onset = 0;
+    while (onset < scanLength && channels.every(channel => Math.abs(channel[onset]) < threshold)) onset++;
+    const lead = onset === scanLength ? 0 : Math.max(0, Math.min(onset - Math.floor(sampleRate * .002), Math.floor(sampleRate * .04)));
+    const targetFrames = Math.max(1, Math.floor(pianoSampleSecondsForZone(midi) * sampleRate));
+    const length = Math.min(buffer.length - lead, targetFrames);
+    if (lead === 0 && length >= buffer.length) return buffer;
+    const trimmed = context.createBuffer(buffer.numberOfChannels, length, sampleRate);
+    const fadeInLength = lead ? Math.min(Math.floor(sampleRate * .001), length) : 0;
+    const fadeOutLength = Math.min(Math.floor(sampleRate * .16), length);
     for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
       const source = buffer.getChannelData(channel);
       const target = trimmed.getChannelData(channel);
-      target.set(source.subarray(0, length));
-      for (let index = 0; index < fadeLength; index += 1) {
-        target[length - fadeLength + index] *= 1 - index / fadeLength;
+      target.set(source.subarray(lead, lead + length));
+      for (let index = 0; index < fadeInLength; index++) target[index] *= index / Math.max(1, fadeInLength - 1);
+      for (let index = 0; index < fadeOutLength; index++) {
+        target[length - fadeOutLength + index] *= 1 - index / fadeOutLength;
       }
     }
     return trimmed;
@@ -3160,16 +3217,41 @@
   function startPianoVoice(output, sources, duration, release = .16) {
     const ctx = pianoAudioContext;
     const gate = ctx.createGain();
+    const attackEnd = ctx.currentTime + .055;
+    function holdGate(now) {
+      const gain = gate.gain;
+      if (gain.cancelAndHoldAtTime) return gain.cancelAndHoldAtTime(now);
+      // Older engines need an explicit value to end an in-progress setTargetAtTime.
+      const current = gain.value;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(current, now);
+    }
     output.connect(gate).connect(pianoMasterGain);
     const voice = {
       state: 'held',
-      release(seconds = release) {
-        voice.state = 'released';
+      catchUntil: 0,
+      release(seconds = release, catchable = false) {
+        if (voice.state === 'ended') return;
         const now = ctx.currentTime;
-        if (gate.gain.cancelAndHoldAtTime) gate.gain.cancelAndHoldAtTime(now);
-        else gate.gain.cancelScheduledValues(now);
-        gate.gain.setTargetAtTime(0, now, seconds / 5);
-        for (const node of sources) node.stop(now + seconds);
+        // Keep a fast tap audible. Stealing a voice must still fade it immediately.
+        const dampAt = seconds < .05 ? now : Math.max(now, attackEnd);
+        voice.state = 'released';
+        syncRingingKey(voice.note);
+        voice.catchUntil = catchable ? now + .065 : 0;
+        holdGate(now);
+        gate.gain.setTargetAtTime(0, dampAt, seconds / 5);
+        for (const node of sources) node.stop(dampAt + seconds);
+      },
+      // Catch a finger release just before the pedal goes down. Keep the
+      // current level, never restart the sample or revive a damped chord.
+      catchPedal() {
+        const now = ctx.currentTime;
+        if (!voice.catchUntil || now > voice.catchUntil) return;
+        holdGate(now);
+        for (const node of sources) node.stop(now + 8);
+        voice.catchUntil = 0;
+        voice.state = 'pedal';
+        syncRingingKey(voice.note);
       }
     };
     // Steal released tails first, then pedal notes, and held keys last.
@@ -3183,6 +3265,7 @@
     sources[0].onended = () => {
       voice.state = 'ended';
       pianoVoices.delete(voice);
+      syncRingingKey(voice.note);
       gate.disconnect();
     };
     if (duration != null) {
@@ -3216,13 +3299,16 @@
     const now = ctx.currentTime;
     source.buffer = resolved.buffer;
     source.playbackRate.value = Math.pow(2, (midi - resolved.source[2]) / 12);
-    const trim = layer === 16 ? .9 : layer === 3 ? 1.05 : 1;
-    // Keep touch dynamics even while a different velocity layer is loading.
-    const compensation = Math.min(1.4, Math.max(.35, layer / resolved.source[3]));
-    gain.gain.value = .8 * trim * compensation * (.76 + .36 * value);
+    // Approximate each recorded layer's relative level when the requested
+    // sample is still decoding. Preserve dynamics within a layer.
+    const recorded = resolved.source[3];
+    const compensation = Math.max(.35, Math.min(1.55, 10 ** ((layer - recorded) * .045)));
+    gain.gain.value = .78 * compensation * (.69 + .43 * value) * (layer === 16 ? .85 : 1);
     source.connect(gain);
     source.start(now);
-    const voice = startPianoVoice(gain, [source], duration, midi < 48 ? .26 : .16);
+    // Low strings ring a little longer when the damper returns.
+    const release = Math.max(.22, Math.min(.46, .32 + (60 - midi) * .006));
+    const voice = startPianoVoice(gain, [source], duration, release);
     sampledPlaybackCount += 1;
     lastPlaybackEngine = 'sample';
     lastVelocity = value;
@@ -3240,26 +3326,29 @@
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(Math.min(6200, freq * (8 + value * 7)), now);
     filter.Q.value = .65;
-    const peak = .07 + value * .13;
+    const peak = .085 + value * .16;
     envelope.gain.setValueAtTime(.0001, now);
     envelope.gain.exponentialRampToValueAtTime(peak, now + .009);
     envelope.gain.exponentialRampToValueAtTime(peak * .42, now + .105);
-    const decay = duration == null ? 3.6 : Math.max(duration, .42);
+    const decay = Math.max(2.2, Math.min(5, 3.8 - Math.log2(freq / 262) * .55));
     envelope.gain.exponentialRampToValueAtTime(.0001, now + decay);
     envelope.connect(filter);
     const sources = [];
     [
-      { type: 'triangle', ratio: 1, level: .6, detune: 0 },
-      { type: 'sine', ratio: 2, level: .23, detune: 1.5 },
-      { type: 'sine', ratio: 3, level: .08, detune: -1.8 },
-      { type: 'sine', ratio: 4.02, level: .045, detune: 2.2 }
+      { type: 'sine', ratio: 1, level: .64, detune: 0 },
+      { type: 'sine', ratio: 1, level: .23, detune: 2.1 },
+      { type: 'sine', ratio: 2.001, level: .32, detune: 0 },
+      { type: 'sine', ratio: 3.004, level: .16, detune: 0 },
+      { type: 'sine', ratio: 4.01, level: .09, detune: 0 }
     ].forEach((voice) => {
       const osc = ctx.createOscillator();
       const voiceGain = ctx.createGain();
       osc.type = voice.type;
       osc.frequency.value = freq * voice.ratio;
       osc.detune.value = voice.detune + (Math.random() - .5) * 1.2;
-      voiceGain.gain.value = voice.level * (.7 + value * .3);
+      const level = voice.level * (.7 + value * .3);
+      voiceGain.gain.setValueAtTime(level, now);
+      if (voice.ratio > 1) voiceGain.gain.exponentialRampToValueAtTime(level * .08, now + 3 / voice.ratio);
       osc.connect(voiceGain).connect(envelope);
       osc.start(now);
       osc.stop(now + decay + .02);
@@ -3273,7 +3362,7 @@
     const click = ctx.createBufferSource();
     const clickGain = ctx.createGain();
     click.buffer = pianoClickBuffer;
-    clickGain.gain.setValueAtTime(.04 * value, now);
+    clickGain.gain.setValueAtTime(.012 * value, now);
     clickGain.gain.exponentialRampToValueAtTime(.001, now + .04);
     click.connect(clickGain).connect(filter);
     click.start(now);
@@ -3281,7 +3370,7 @@
     lastPlaybackEngine = 'synth';
     lastVelocity = value;
     lastVelocityLayer = null;
-    return startPianoVoice(filter, sources, duration);
+    return startPianoVoice(filter, sources, duration, .3);
   }
 
   function playElectricPiano(freq, velocity) {
@@ -3292,14 +3381,14 @@
     const depth = ctx.createGain();
     const amp = ctx.createGain();
     carrier.frequency.value = freq;
-    modulator.frequency.value = freq * 2.003;
+    modulator.frequency.value = freq * 2.001;
     // Faster decay on the modulator gives the attack a bright, bell-like edge.
-    depth.gain.setValueAtTime(freq * (.35 + 3.2 * velocity ** 2), now);
-    depth.gain.exponentialRampToValueAtTime(freq * .1, now + .55);
+    depth.gain.setValueAtTime(freq * (.18 + 1.8 * velocity ** 2), now);
+    depth.gain.exponentialRampToValueAtTime(freq * .08, now + .36);
     modulator.connect(depth).connect(carrier.frequency);
     amp.gain.setValueAtTime(0, now);
-    amp.gain.linearRampToValueAtTime(.19 * velocity, now + .005);
-    amp.gain.exponentialRampToValueAtTime(.095 * velocity, now + .28);
+    amp.gain.linearRampToValueAtTime(.22 * velocity, now + .004);
+    amp.gain.exponentialRampToValueAtTime(.125 * velocity, now + .32);
     amp.gain.exponentialRampToValueAtTime(.0001, now + 5);
     carrier.connect(amp);
     for (const node of [carrier, modulator]) {
@@ -3309,7 +3398,7 @@
     lastPlaybackEngine = 'electric';
     lastVelocity = velocity;
     lastVelocityLayer = null;
-    return startPianoVoice(amp, [carrier, modulator], null, .22);
+    return startPianoVoice(amp, [carrier, modulator], null, .34);
   }
 
   function wakePianoAudio() {
@@ -3546,7 +3635,8 @@
   ];
 
   function expandRhythmSong(song, passes = 2) {
-    const span = song.notes.reduce((max, [beat, , duration]) => Math.max(max, beat + duration), 0) + 1;
+    const endBeat = song.notes.reduce((max, [beat, , duration]) => Math.max(max, beat + duration), 0);
+    const span = Math.ceil(endBeat) + 1;
     const notes = Array.from({ length: passes }, (_, pass) => song.notes.map(([beat, note, duration]) => [beat + pass * span, note, duration])).flat();
     return { ...song, notes, repeats: passes, durationSeconds: Math.round((span * passes * 60) / song.bpm) };
   }
@@ -3564,6 +3654,7 @@
   let rhythmMaxCombo = 0;
   let rhythmHits = 0;
   let rhythmMisses = 0;
+  let lastRhythmNoteDuration = 0;
   let rhythmActive = false;
   let rhythmJudgementTimer = null;
   let rhythmCountdownTimer = null;
@@ -3574,19 +3665,14 @@
   const freeKeyBindings = new Map();
   let pedalLatched = false;
   let pedalHeld = false;
+  let pedalPointer = null;
   let freePlayActive = false;
   let freePlayOctaveOffset = 0;
   let freePlayStartedAt = 0;
   let freePlayKeyCount = 0;
   let freePlayNotes = new Set();
   let freePlaySaved = false;
-  let freeMetronomeActive = false;
-  let freeMetronomeTimer = null;
-  let freeMetronomeAudio = null;
-  let freeMetronomeGeneration = 0;
-  const freeClicks = new Set();
-  let freeMetronomeStep = 0;
-  let freeMetronomeNextTime = 0;
+  const freeMetronome = createMetronome(stopFreeMetronome, flashFreeMetronomeBeat);
   let freeTempo = Math.max(40, Math.min(208, Number(localStorage.getItem('pianopath-free-tempo')) || 80));
   let pianoLandscapeRequested = false;
   let pianoFullscreenOwned = false;
@@ -3798,25 +3884,47 @@
     $('#freeChord').textContent = label || (notes.length > 1 ? notes.map(n => freeKeys.get(n).name).join(' · ') : '');
   }
 
+  function syncRingingKey(note) {
+    if (note == null) return;
+    const ringing = [...pianoVoices].some(v => v.note === note && v.state === 'pedal');
+    freeKeys.get(note)?.element.classList.toggle('ringing', ringing);
+  }
+
   function pedalDown() {
-    return pedalHeld || pedalLatched;
+    return pedalHeld || pedalLatched || pedalPointer !== null;
+  }
+
+  function changePedal() {
+    if (!pedalLatched) return;
+    for (const voice of pianoVoices) if (voice.state === 'pedal') voice.release(.18);
   }
 
   function syncPedal() {
-    $('#freeSustain').setAttribute('aria-pressed', String(pedalDown()));
-    if (!pedalDown()) {
-      for (const voice of pianoVoices) if (voice.state === 'pedal') voice.release();
+    const button = $('#freeSustain');
+    button.setAttribute('aria-pressed', String(pedalDown()));
+    button.dataset.mode = pedalLatched ? 'locked' : pedalDown() ? 'held' : 'off';
+    button.setAttribute('aria-label', pedalLatched ? '延音已锁定，轻点解除' : '延音，按住踩下，轻点锁定');
+    $('#freeRepedal').classList.toggle('hidden', !pedalLatched);
+    $('.free-tips').textContent = pedalLatched
+      ? '按空格或点 ↻ 换踏板，保留按住的音'
+      : '按住空格延音，轻点踏板锁定　·　Shift 加重力度';
+    if (pedalDown()) {
+      for (const voice of pianoVoices) voice.catchPedal();
+    } else {
+      for (const voice of pianoVoices) if (voice.state === 'pedal') voice.release(.24);
     }
   }
 
-  function releaseFreeInput(id) {
+  function releaseFreeInput(id, catchable = true) {
     const input = freeInputs.get(id);
     if (!input) return;
     freeInputs.delete(id);
     const { note, voice } = input;
     if (voice?.state === 'held') {
-      if (pedalDown()) voice.state = 'pedal';
-      else voice.release();
+      if (pedalDown()) {
+        voice.state = 'pedal';
+        syncRingingKey(note);
+      } else voice.release(undefined, catchable);
     }
     // A finger and a keyboard key may own the same pitch independently.
     if (![...freeInputs.values()].some(other => other.note === note)) {
@@ -3828,8 +3936,10 @@
   function resetFreeInputs() {
     freePointers.clear();
     pedalHeld = pedalLatched = false;
+    pedalPointer = null;
     syncPedal();
-    for (const id of freeInputs.keys()) releaseFreeInput(id);
+    for (const id of freeInputs.keys()) releaseFreeInput(id, false);
+    for (const voice of pianoVoices) voice.catchUntil = 0;
   }
 
   function playFreePianoNote(id, note, velocity = .66) {
@@ -3838,6 +3948,7 @@
     const key = freeKeys.get(note);
     if (!key) return;
     const voice = playTone(440 * 2 ** ((note - 69) / 12), null, note, velocity);
+    if (voice) voice.note = note;
     freeInputs.set(id, { note, voice });
     key.element.classList.add('pressed');
     freePlayKeyCount += 1;
@@ -3890,7 +4001,38 @@
     });
     window.addEventListener('blur', resetFreeInputs);
     window.addEventListener('pagehide', resetFreeInputs);
-    $('#freeSustain').addEventListener('click', () => {
+    const pedalButton = $('#freeSustain');
+    const repedalButton = $('#freeRepedal');
+    repedalButton.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      changePedal();
+    });
+    repedalButton.addEventListener('click', event => {
+      if (event.detail === 0) changePedal();
+    });
+    let pedalPressedAt = 0;
+    pedalButton.addEventListener('contextmenu', event => event.preventDefault());
+    pedalButton.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || pedalPointer !== null || !freePlayActive) return;
+      event.preventDefault();
+      pedalPressedAt = performance.now();
+      pedalPointer = event.pointerId;
+      pedalButton.setPointerCapture?.(event.pointerId);
+      syncPedal();
+    });
+    const releasePedalPointer = (event, cancelled = false) => {
+      if (pedalPointer === null || (event.pointerId !== undefined && event.pointerId !== pedalPointer)) return;
+      const heldFor = performance.now() - pedalPressedAt;
+      pedalPointer = null;
+      if (!cancelled) pedalLatched = heldFor < 200 && !pedalLatched;
+      syncPedal();
+    };
+    pedalButton.addEventListener('pointerup', (event) => releasePedalPointer(event));
+    pedalButton.addEventListener('pointercancel', (event) => releasePedalPointer(event, true));
+    pedalButton.addEventListener('lostpointercapture', (event) => releasePedalPointer(event, true));
+    pedalButton.addEventListener('click', (event) => {
+      if (event.detail !== 0) return;
       pedalLatched = !pedalLatched;
       syncPedal();
     });
@@ -3981,9 +4123,7 @@
     localStorage.setItem('pianopath-free-tempo', String(freeTempo));
     const label = document.querySelector('#freeTempoValue');
     if (label) label.textContent = String(freeTempo);
-    if (freeMetronomeActive && freeMetronomeAudio) {
-      freeMetronomeNextTime = Math.max(freeMetronomeNextTime, freeMetronomeAudio.currentTime + 60 / freeTempo);
-    }
+    if (freeMetronome.active) freeMetronome.play(freeTempo);
   }
 
   function flashFreeMetronomeBeat(beat) {
@@ -3994,79 +4134,18 @@
     if (button) button.dataset.beat = String(beat);
   }
 
-  function scheduleFreeMetronomeClick(time, beat) {
-    const context = freeMetronomeAudio;
-    if (!context) return;
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(beat === 0 ? 1050 : 760, time);
-    gain.gain.setValueAtTime(beat === 0 ? .055 : .032, time);
-    gain.gain.exponentialRampToValueAtTime(.001, time + .045);
-    oscillator.connect(gain).connect(context.destination);
-    freeClicks.add(oscillator);
-    oscillator.onended = () => freeClicks.delete(oscillator);
-    oscillator.start(time);
-    oscillator.stop(time + .05);
-  }
-
-  function freeMetronomeScheduler() {
-    if (!freeMetronomeActive || !freeMetronomeAudio) return;
-    const context = freeMetronomeAudio;
-    const generation = freeMetronomeGeneration;
-    // Skip missed beats after a stall instead of playing a burst of clicks.
-    const interval = 60 / freeTempo;
-    if (context.currentTime > freeMetronomeNextTime + interval) {
-      const missed = Math.ceil((context.currentTime - freeMetronomeNextTime) / interval);
-      freeMetronomeNextTime += missed * interval;
-      freeMetronomeStep += missed;
-    }
-    while (freeMetronomeNextTime < context.currentTime + .12) {
-      const beat = freeMetronomeStep % 4;
-      const delay = Math.max(0, (freeMetronomeNextTime - context.currentTime) * 1000);
-      setTimeout(() => {
-        if (freeMetronomeActive && generation === freeMetronomeGeneration) flashFreeMetronomeBeat(beat);
-      }, delay);
-      scheduleFreeMetronomeClick(freeMetronomeNextTime, beat);
-      freeMetronomeNextTime += 60 / freeTempo;
-      freeMetronomeStep += 1;
-    }
-  }
-
-  async function toggleFreeMetronome() {
-    if (freeMetronomeActive) {
-      stopFreeMetronome();
-      return;
-    }
-    try {
-      const generation = ++freeMetronomeGeneration;
-      freeMetronomeAudio = getPianoAudioContext();
-      await freeMetronomeAudio.resume();
-      if (generation !== freeMetronomeGeneration || !freePlayActive) return;
-      freeMetronomeActive = true;
-      freeMetronomeStep = 0;
-      freeMetronomeNextTime = freeMetronomeAudio.currentTime + .08;
-      freeMetronomeScheduler();
-      freeMetronomeTimer = setInterval(freeMetronomeScheduler, 25);
-      const button = document.querySelector('#freeMetronomeToggle');
-      if (button) {
-        button.classList.add('active');
-        button.setAttribute('aria-pressed', 'true');
-        button.setAttribute('aria-label', '关闭节拍器');
-      }
-    } catch (error) {
-      APP.showToast('当前浏览器无法播放节拍器，请检查声音权限。');
-    }
+  function toggleFreeMetronome() {
+    if (freeMetronome.active) return stopFreeMetronome();
+    if (!freePlayActive) return;
+    const button = $('#freeMetronomeToggle');
+    button.classList.add('active');
+    button.setAttribute('aria-pressed', 'true');
+    button.setAttribute('aria-label', '关闭节拍器');
+    freeMetronome.play(freeTempo);
   }
 
   function stopFreeMetronome() {
-    freeMetronomeGeneration += 1;
-    for (const click of freeClicks) click.stop();
-    freeClicks.clear();
-    clearInterval(freeMetronomeTimer);
-    freeMetronomeTimer = null;
-    freeMetronomeActive = false;
-    freeMetronomeStep = 0;
+    freeMetronome.stop();
     const button = document.querySelector('#freeMetronomeToggle');
     if (button) {
       button.classList.remove('active');
@@ -4259,6 +4338,7 @@
     rhythmMaxCombo = 0;
     rhythmHits = 0;
     rhythmMisses = 0;
+    lastRhythmNoteDuration = 0;
     rhythmPaused = false;
     rhythmActive = false;
     rhythmPausedAt = 0;
@@ -4286,6 +4366,7 @@
     if (layer) layer.textContent = String(value);
     clearInterval(rhythmCountdownTimer);
     rhythmCountdownTimer = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
       value -= 1;
       if (value > 0) {
         if (layer) layer.textContent = String(value);
@@ -4300,11 +4381,16 @@
     }, 650);
   }
 
+  function currentRhythmBeat() {
+    const now = rhythmPaused ? rhythmPausedAt : performance.now();
+    return ((now - rhythmStartedAt) / 60000) * rhythmSong.bpm;
+  }
+
   function beginRhythmClock() {
     clearInterval(rhythmTimer);
     rhythmTimer = setInterval(() => {
       if (!rhythmActive || rhythmPaused) return;
-      const elapsedBeats = ((performance.now() - rhythmStartedAt) / 60000) * rhythmSong.bpm;
+      const elapsedBeats = currentRhythmBeat();
       for (const event of rhythmEvents) {
         if (!event.element) {
           const lane = document.querySelector(`.rhythm-lane[data-lane="${event.note}"]`) || document.querySelector(`.rhythm-lane[data-lane="${event.note - 1}"]`) || document.querySelector(`.rhythm-lane[data-lane="${event.note + 1}"]`);
@@ -4353,7 +4439,7 @@
     if (!rhythmActive || rhythmPaused) return;
     const key = [...RHYTHM_WHITE_KEYS, ...RHYTHM_BLACK_KEYS].find((candidate) => candidate.note === note);
     if (!key) return;
-    const nowBeat = ((performance.now() - rhythmStartedAt) / 60000) * rhythmSong.bpm;
+    const nowBeat = currentRhythmBeat();
     let target = null;
     let best = Infinity;
     for (const event of rhythmEvents) {
@@ -4364,7 +4450,8 @@
         target = event;
       }
     }
-    playTone(261.63 * Math.pow(2, (note - 60) / 12), .22, note, velocity);
+    lastRhythmNoteDuration = Math.max(.12, Math.min(1.6, (target?.duration || .65) * 60 / rhythmSong.bpm));
+    playTone(261.63 * Math.pow(2, (note - 60) / 12), lastRhythmNoteDuration, note, velocity);
     const keyElement = document.querySelector(`#rhythmKeyboard .rhythm-key[data-note="${note}"]`);
     keyElement?.classList.add('pressed');
     setTimeout(() => keyElement?.classList.remove('pressed'), 130);
@@ -4419,14 +4506,16 @@
 
   function handleRhythmKeydown(event) {
     const modal = document.querySelector('#rhythmPianoModal');
-    if (!rhythmActive || rhythmPaused || !modal || modal.classList.contains('hidden')) return;
+    if (!rhythmActive || !modal || modal.classList.contains('hidden')) return;
     if (document.querySelector('#keyboardGuideModal:not(.hidden)')) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
     if (event.code === 'Space') {
+      if (event.target.closest?.('#rhythmPianoModal button:focus-visible:not(.rhythm-key)')) return;
       event.preventDefault();
       toggleRhythmPause();
       return;
     }
+    if (rhythmPaused) return;
     const keys = [...RHYTHM_WHITE_KEYS, ...RHYTHM_BLACK_KEYS];
     const key = event.key.toLowerCase();
     const target = keys.find((candidate) => candidate.code === event.code) || keys.find((candidate) => candidate.key.toLowerCase() === key);
@@ -4445,6 +4534,8 @@
     if (event.code === 'Space') {
       event.preventDefault();
       if (event.repeat) return;
+      // While latched, Space changes the pedal without requiring a double tap.
+      changePedal();
       pedalHeld = true;
       syncPedal();
       return;
@@ -4454,7 +4545,7 @@
     const target = freeKeyBindings.get(event.code) || freeKeyBindings.get(event.key.toLowerCase());
     if (!target) return;
     event.preventDefault();
-    if (!event.repeat) playFreePianoNote(id, target.note, event.shiftKey ? .91 : .66);
+    if (!event.repeat) playFreePianoNote(id, target.note, event.shiftKey ? .83 : .61);
   }
 
   function toggleRhythmPause() {
@@ -4472,6 +4563,7 @@
 
   function bindRhythmPianoEvents() {
     document.querySelector('#startRhythmPianoHome')?.addEventListener('click', openRhythmPiano);
+    document.querySelector('#homePianoShortcut').addEventListener('click', () => $('#startFreePianoHome').click());
     document.querySelector('#startFreePianoHome')?.addEventListener('click', () => {
       openRhythmPiano();
       const guideShown = openFreePiano();
@@ -4541,8 +4633,11 @@
     window.addEventListener('resize', syncPianoLandscapeState);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
+        if (rhythmActive && !rhythmPaused) toggleRhythmPause();
         resetFreeInputs();
         stopFreeMetronome();
+        stopMetronome();
+        if (playAlongDemoTimer != null) stopPlayAlongDemo();
       }
     });
     document.addEventListener('fullscreenchange', () => {
@@ -4675,31 +4770,45 @@
     updatePlayAlongStats();
   }
 
+  let playAlongDemoTimer = null;
+  const playAlongDemoVoices = [];
+
+  function stopPlayAlongDemo(finished = false) {
+    clearTimeout(playAlongDemoTimer);
+    playAlongDemoTimer = null;
+    for (const voice of playAlongDemoVoices) voice?.release(.025);
+    playAlongDemoVoices.length = 0;
+    $('#playAlongListen').disabled = false;
+    $('#playAlongListenStatus').textContent = finished ? '示范结束，按你的速度开始。' : '示范会逐个播放这组音符';
+  }
+
   function listenPlayAlongPattern() {
     const status = document.querySelector('#playAlongListenStatus');
     const button = document.querySelector('#playAlongListen');
-    if (!button) return;
+    if (!button || button.disabled || playAlongActive) return;
+    stopMetronome();
     button.disabled = true;
     if (status) status.textContent = '正在播放示范…';
     let index = 0;
+    let nextTime = performance.now();
     const playNext = () => {
-      if (index >= playAlongSequence.length) {
-        button.disabled = false;
-        if (status) status.textContent = '示范结束，按你的速度开始。';
-        return;
-      }
-      const midi = playAlongSequence[index];
-      playTone(261.63 * Math.pow(2, (midi - 60) / 12), .32, midi);
-      index += 1;
-      setTimeout(playNext, 420);
+      if (index >= playAlongSequence.length) return stopPlayAlongDemo(true);
+      const midi = playAlongSequence[index++];
+      // Keep a steady pulse, but never rush through notes after a long stall.
+      if (performance.now() - nextTime > 50) nextTime = performance.now();
+      playAlongDemoVoices.push(playTone(440 * 2 ** ((midi - 69) / 12), .32, midi, .61));
+      nextTime += 420;
+      playAlongDemoTimer = setTimeout(playNext, nextTime - performance.now());
     };
     playNext();
   }
 
   function openPlayAlong() {
+    stopPlayAlongDemo();
     playAlongPattern = playAlongNotesForLesson();
     playAlongLesson = session || APP.currentSessionData();
     playAlongSequence = [...playAlongPattern.notes];
+    preloadPianoRange(playAlongSequence, [11, 13]);
     playAlongIndex = 0;
     playAlongCorrect = 0;
     playAlongMistakes = 0;
@@ -4722,6 +4831,7 @@
   }
 
   function closePlayAlong() {
+    stopPlayAlongDemo();
     playAlongActive = false;
     document.querySelector('#playAlongModal')?.classList.add('hidden');
     const lessonOpen = document.querySelector('#lessonModal') && !document.querySelector('#lessonModal').classList.contains('hidden');
@@ -4729,6 +4839,7 @@
   }
 
   function startPlayAlong() {
+    stopPlayAlongDemo();
     playAlongIndex = 0;
     playAlongCorrect = 0;
     playAlongMistakes = 0;
@@ -4747,10 +4858,11 @@
     playTone(261.63 * Math.pow(2, (midi - 60) / 12), .35, midi);
   }
 
-  function answerPlayAlong(midi, source = 'pointer') {
+  function answerPlayAlong(midi, velocity = .61) {
     if (!playAlongActive) return;
     const expected = currentPlayAlongNote().midi;
     if (Number(midi) === expected) {
+      playTone(440 * 2 ** ((midi - 69) / 12), .32, midi, velocity);
       playAlongCorrect += 1;
       playAlongStreak += 1;
       playAlongBestStreak = Math.max(playAlongBestStreak, playAlongStreak);
@@ -4830,54 +4942,99 @@
     const target = [...keys.white, ...keys.black].find((key) => key.code === event.code);
     if (!target) return;
     event.preventDefault();
-    answerPlayAlong(target.note, 'keyboard');
+    if (!event.repeat) answerPlayAlong(target.note, event.shiftKey ? .83 : .61);
+  }
+
+  function createMetronome(onError, onBeat) {
+    const clicks = new Set();
+    let audio, timer, flash;
+    let interval = 0, step = 0, nextTime = 0, generation = 0;
+
+    function schedule() {
+      const now = audio.currentTime;
+      // Skip stale beats after a stall. The lookahead is shorter than the fastest beat.
+      if (nextTime < now) {
+        const missed = Math.ceil((now - nextTime) / interval);
+        nextTime += missed * interval;
+        step += missed;
+      }
+      if (nextTime >= now + .12) return;
+      const beat = step % 4;
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.frequency.setValueAtTime(beat === 0 ? 1050 : 760, nextTime);
+      gain.gain.setValueAtTime(beat === 0 ? .055 : .032, nextTime);
+      gain.gain.exponentialRampToValueAtTime(.001, nextTime + .045);
+      osc.connect(gain).connect(audio.destination);
+      clicks.add(osc);
+      osc.onended = () => clicks.delete(osc);
+      osc.start(nextTime);
+      osc.stop(nextTime + .05);
+      if (onBeat) flash = setTimeout(() => onBeat(beat), (nextTime - now) * 1000);
+      nextTime += interval;
+      step += 1;
+    }
+
+    async function play(bpm) {
+      const seconds = 60 / bpm;
+      if (interval) {
+        // Preserve the remaining fraction of the beat and any already queued click.
+        if (timer != null) {
+          const remaining = Math.min(1, Math.max(0, (nextTime - audio.currentTime) / interval));
+          nextTime += remaining * (seconds - interval);
+        }
+        interval = seconds;
+        return;
+      }
+      interval = seconds;
+      const token = generation;
+      try {
+        audio = getPianoAudioContext();
+        await audio.resume();
+        if (token !== generation) return;
+        nextTime = audio.currentTime + .08;
+        schedule();
+        timer = setInterval(schedule, 25);
+      } catch (error) {
+        if (token !== generation) return;
+        onError();
+        APP.showToast('当前浏览器无法播放节拍器，请检查声音权限。');
+      }
+    }
+
+    function stop() {
+      generation += 1;
+      clearInterval(timer);
+      clearTimeout(flash);
+      timer = null;
+      for (const click of clicks) click.stop();
+      clicks.clear();
+      interval = step = 0;
+    }
+
+    return { play, stop, get active() { return interval > 0; }, get beat() { return step % 4; } };
   }
 
   function stopMetronome() {
-    clearInterval(metronomeTimer);
-    metronomeTimer = null;
+    lessonMetronome.stop();
     metronomeIndex = 0;
-    metronomeStep = 0;
-    const button = document.querySelector('#metronomeToggle');
-    const label = document.querySelector('#metronomeLabel');
-    if (button) { button.classList.remove('active'); button.setAttribute('aria-pressed', 'false'); }
-    if (label) label.textContent = '节拍';
-  }
-
-  function tickMetronome() {
-    const bpm = metronomeBpms[metronomeIndex];
-    if (!bpm) return;
-    try {
-      metronomeAudio = metronomeAudio || new (window.AudioContext || window.webkitAudioContext)();
-      const osc = metronomeAudio.createOscillator();
-      const gain = metronomeAudio.createGain();
-      osc.frequency.value = metronomeStep % 4 === 0 ? 880 : 660;
-      gain.gain.setValueAtTime(.035, metronomeAudio.currentTime);
-      gain.gain.exponentialRampToValueAtTime(.001, metronomeAudio.currentTime + .045);
-      osc.connect(gain).connect(metronomeAudio.destination);
-      osc.start();
-      osc.stop(metronomeAudio.currentTime + .05);
-    } catch (error) {}
-    metronomeStep += 1;
+    const button = $('#metronomeToggle');
+    button.classList.remove('active');
+    button.setAttribute('aria-pressed', 'false');
+    button.setAttribute('aria-label', '开启节拍器');
+    $('#metronomeLabel').textContent = '节拍';
   }
 
   function cycleMetronome() {
-    clearInterval(metronomeTimer);
-    metronomeTimer = null;
     metronomeIndex = (metronomeIndex + 1) % metronomeBpms.length;
     const bpm = metronomeBpms[metronomeIndex];
-    const button = document.querySelector('#metronomeToggle');
-    const label = document.querySelector('#metronomeLabel');
-    if (!bpm) {
-      if (button) { button.classList.remove('active'); button.setAttribute('aria-pressed', 'false'); }
-      if (label) label.textContent = '节拍';
-      return;
-    }
-    if (button) { button.classList.add('active'); button.setAttribute('aria-pressed', 'true'); }
-    if (label) label.textContent = `${bpm}`;
-    metronomeStep = 0;
-    tickMetronome();
-    metronomeTimer = setInterval(tickMetronome, 60000 / bpm);
+    if (!bpm) return stopMetronome();
+    const button = $('#metronomeToggle');
+    button.classList.add('active');
+    button.setAttribute('aria-pressed', 'true');
+    button.setAttribute('aria-label', `节拍器，每分钟 ${bpm} 拍，点击切换速度`);
+    $('#metronomeLabel').textContent = String(bpm);
+    lessonMetronome.play(bpm);
   }
 
   let pendingConfirmation = null;
@@ -5163,9 +5320,16 @@
     document.querySelector('#playAlongListen')?.addEventListener('click', listenPlayAlongPattern);
     document.querySelector('#playAlongRetry')?.addEventListener('click', startPlayAlong);
     document.querySelector('#playAlongReturn')?.addEventListener('click', closePlayAlong);
-    document.querySelector('#playAlongKeyboard')?.addEventListener('click', (event) => {
+    const practiceKeys = $('#playAlongKeyboard');
+    practiceKeys.addEventListener('pointerdown', (event) => {
       const key = event.target.closest('[data-playalong-midi]');
-      if (key) answerPlayAlong(Number(key.dataset.playalongMidi), 'pointer');
+      if (event.button !== 0 || !key) return;
+      event.preventDefault();
+      answerPlayAlong(Number(key.dataset.playalongMidi), pianoVelocityFromPointer(event));
+    });
+    practiceKeys.addEventListener('click', (event) => {
+      const key = event.target.closest('[data-playalong-midi]');
+      if (event.detail === 0 && key) answerPlayAlong(Number(key.dataset.playalongMidi));
     });
     document.addEventListener('keydown', handlePlayAlongKeydown);
     bindRhythmPianoEvents();
@@ -5180,6 +5344,7 @@
     });
     $('#timerToggle').addEventListener('click', () => {
       paused = !paused;
+      if (paused) stopMetronome();
       $('#timerToggle').classList.toggle('paused', paused);
       $('#timerToggle').innerHTML = paused ? '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>';
     });
@@ -5443,9 +5608,9 @@
     orientation: window.matchMedia?.('(orientation: landscape)').matches ? 'landscape' : 'portrait'
   });
   APP.getFreeMetronomeSnapshot = () => ({
-    active: freeMetronomeActive,
+    active: freeMetronome.active,
     bpm: freeTempo,
-    beat: freeMetronomeStep % 4,
+    beat: freeMetronome.beat,
     beats: Array.from(document.querySelectorAll('#freeBeatDots i')).map((dot) => dot.classList.contains('active'))
   });
   APP.getFreePianoSnapshot = () => ({
@@ -5469,12 +5634,14 @@
     active: rhythmActive,
     paused: rhythmPaused,
     songId: rhythmSong?.id || null,
-    currentBeat: rhythmActive && rhythmSong ? ((performance.now() - rhythmStartedAt) / 60000) * rhythmSong.bpm : null,
+    bpm: rhythmSong?.bpm || null,
+    currentBeat: rhythmActive && rhythmSong ? currentRhythmBeat() : null,
     hits: rhythmHits,
     misses: rhythmMisses,
     score: rhythmScore,
     combo: rhythmCombo,
-    events: rhythmEvents.map(({ beat, note, hit, missed }) => ({ beat, note, hit, missed }))
+    events: rhythmEvents.map(({ beat, note, duration, hit, missed }) => ({ beat, note, duration, hit, missed })),
+    lastNoteDuration: lastRhythmNoteDuration
   });
   APP.openSession = openSession;
   window.PIANO_OPEN_SESSION = openSession;

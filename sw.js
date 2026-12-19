@@ -1,5 +1,5 @@
 /* PianoPath service worker - offline-first app shell */
-const CACHE = 'pianopath-v1.42.0';
+const CACHE = 'pianopath-v1.43.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -179,6 +179,15 @@ const APP_SHELL = [
 
 const CORE_SHELL = APP_SHELL.filter((url) => !url.includes('/assets/audio/piano/'));
 const PIANO_SHELL = APP_SHELL.filter((url) => url.includes('/assets/audio/piano/'));
+// These releases have identical recordings. Never assume that for future updates.
+const SAMPLE_SOURCE = CACHE === 'pianopath-v1.43.0' ? 'pianopath-v1.42.0' : null;
+const PIANO_URLS = new Set(PIANO_SHELL.map((path) => new URL(path, self.registration.scope).href));
+
+async function previousSample(url) {
+  if (!SAMPLE_SOURCE || !PIANO_URLS.has(url)) return;
+  const sample = await caches.match(url, { cacheName: SAMPLE_SOURCE });
+  if (sample?.status === 200) return sample;
+}
 
 async function cacheWithRetry(cache, url, attempts = 3) {
   let lastError;
@@ -203,6 +212,8 @@ async function precacheInBatches(cache, urls, batchSize, required = true, onProg
     const batch = urls.slice(index, index + batchSize);
     const results = await Promise.allSettled(batch.map(async (url) => {
       if (await cache.match(url)) return true;
+      const previous = await previousSample(new URL(url, self.registration.scope).href);
+      if (previous) return cache.put(url, previous);
       return cacheWithRetry(cache, url);
     }));
     results.forEach((result, batchIndex) => {
@@ -225,7 +236,8 @@ async function cachePianoSamples(port = null) {
     const failures = await precacheInBatches(cache, PIANO_SHELL, 12, false, (progress) => {
       port?.postMessage({ type: 'PIANO_CACHE_PROGRESS', ...progress });
     });
-    const cached = (await cache.keys()).filter((request) => request.url.includes('/assets/audio/piano/')).length;
+    const cached = (await cache.keys()).filter((request) => PIANO_URLS.has(request.url)).length;
+    if (SAMPLE_SOURCE && cached === PIANO_SHELL.length) await caches.delete(SAMPLE_SOURCE);
     port?.postMessage({ type: 'PIANO_CACHE_DONE', total: PIANO_SHELL.length, cached, failed: failures.length });
     return { cached, failed: failures.length };
   })().finally(() => { pianoCacheTask = null; });
@@ -250,27 +262,34 @@ self.addEventListener('message', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    // Cache Storage is shared by all projects on a GitHub Pages origin.
+    const old = keys.filter((key) => /^pianopath-v\d+\.\d+\.\d+$/.test(key) && key !== CACHE && key !== SAMPLE_SOURCE);
+    await Promise.all(old.map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.startsWith('/api/') || url.href.startsWith(new URL('api/', self.registration.scope).href)) return;
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).then((response) => {
-      const copy = response.clone();
-      caches.open(CACHE).then((cache) => cache.put('./index.html', copy));
-      return response;
-    }).catch(() => caches.match('./index.html')));
+    // Keep the versioned HTML installed with its scripts. Navigation responses
+    // (including the legal pages and 404s) must never replace the offline home.
+    event.respondWith(fetch(request).catch(async () => {
+      const options = { cacheName: CACHE, ignoreSearch: true };
+      return await caches.match(request, options) || caches.match('./index.html', options);
+    }));
     return;
   }
-  event.respondWith(caches.match(request).then((cached) => {
+  event.respondWith(caches.match(request, { cacheName: CACHE }).then(async (cached) => {
     if (cached) return cached;
+    // The first key can be pressed before background migration finishes.
+    const previous = await previousSample(request.url);
+    if (previous) return previous;
     return fetch(request).then((response) => {
       if (response.ok && (url.origin === location.origin || /ytimg|hdslb|biliimg/.test(url.hostname))) {
         const copy = response.clone();

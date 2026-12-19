@@ -63,6 +63,22 @@ async function waitForServer(base) {
         }
         return connect.call(this, destination, ...args);
       };
+      const startBuffer = AudioBufferSourceNode.prototype.start;
+      window.pianoSampleLeads = [];
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        if (this.buffer && this.buffer.duration >= 2 && this.buffer.duration <= 7.1) {
+          const channels = Array.from({ length: this.buffer.numberOfChannels }, (_, channel) => this.buffer.getChannelData(channel));
+          const scanLength = Math.min(this.buffer.length, Math.floor(this.buffer.sampleRate * .12));
+          let peak = 0;
+          for (const samples of channels) for (let index = 0; index < scanLength; index++) peak = Math.max(peak, Math.abs(samples[index]));
+          let onset = 0;
+          for (let index = 0; index < scanLength && !onset; index++) {
+            if (channels.some((samples) => Math.abs(samples[index]) >= peak * .02)) onset = index;
+          }
+          window.pianoSampleLeads.push(onset / this.buffer.sampleRate);
+        }
+        return startBuffer.apply(this, args);
+      };
       localStorage.setItem('pianopath-onboarded', '1');
       localStorage.setItem('pianopath-keyboard-guide-seen', '1');
     });
@@ -107,6 +123,83 @@ async function waitForServer(base) {
     await page.keyboard.up('Space');
     await waitForSilence();
 
+    // Keep the key-up and pedal-down in the same task to avoid transport delays.
+    await page.keyboard.down('z');
+    await page.waitForTimeout(130);
+    const attacks = await page.evaluate(() => window.PIANO_APP.getAudioSnapshot().sampledPlaybackCount);
+    await page.evaluate(() => {
+      document.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyZ', key: 'z' }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ' }));
+    });
+    await page.keyboard.up('z');
+    assert.equal((await performanceState()).sustainedVoices, 1, 'pedal can catch a recently released note');
+    await page.waitForTimeout(490);
+    assert.ok(await page.evaluate(() => window.pianoPeak() > .0001), 'caught note should outlast its normal release');
+    assert.equal(await page.evaluate(() => window.PIANO_APP.getAudioSnapshot().sampledPlaybackCount), attacks);
+    await page.keyboard.up('Space');
+    await waitForSilence();
+    await page.keyboard.down('z');
+    await page.evaluate(() => {
+      const hold = AudioParam.prototype.cancelAndHoldAtTime;
+      try {
+        AudioParam.prototype.cancelAndHoldAtTime = undefined;
+        document.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyZ', key: 'z' }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ' }));
+      } finally {
+        AudioParam.prototype.cancelAndHoldAtTime = hold;
+      }
+    });
+    await page.keyboard.up('z');
+    await page.waitForTimeout(490);
+    assert.ok(await page.evaluate(() => window.pianoPeak() > .0001), 'pedal catch without cancelAndHoldAtTime');
+    await page.keyboard.up('Space');
+    await waitForSilence();
+    await page.keyboard.press('z');
+    await page.waitForTimeout(125);
+    await page.keyboard.down('Space');
+    assert.equal((await performanceState()).sustainedVoices, 0, 'late pedal should not revive a damped note');
+    await page.keyboard.up('Space');
+    await waitForSilence();
+
+    await page.locator('#freeSustain').click();
+    assert.equal((await performanceState()).sustain, true, 'a quick pedal tap should latch sustain');
+    await page.keyboard.down('z');
+    await page.keyboard.up('z');
+    assert.equal((await performanceState()).sustainedVoices, 1, 'latched pedal should hold a released key');
+    const markers = page.locator('#freePlayKeyboard .ringing');
+    assert.equal(await markers.count(), 1);
+    assert.equal(await page.locator('#freeSustain').getAttribute('data-mode'), 'locked');
+    await page.keyboard.down('c');
+    await page.keyboard.press('Space');
+    assert.equal((await performanceState()).sustainedVoices, 0);
+    assert.deepEqual((await performanceState()).held, [52]);
+    assert.equal(await markers.count(), 0);
+    await page.keyboard.up('c');
+    assert.equal(await markers.count(), 1);
+    await page.keyboard.down('b');
+    await page.locator('#freeRepedal').tap();
+    assert.equal(await markers.count(), 0);
+    assert.equal((await performanceState()).sustain, true);
+    assert.deepEqual((await performanceState()).held, [55]);
+    await page.keyboard.up('b');
+    assert.equal(await markers.count(), 1);
+    await page.locator('#freeSustain').click();
+    assert.equal((await performanceState()).sustain, false, 'a second pedal tap should release sustain');
+    assert.equal(await markers.count(), 0);
+    assert.equal(await page.locator('#freeRepedal').isVisible(), false);
+    await waitForSilence();
+
+    const pedalBox = await page.locator('#freeSustain').boundingBox();
+    await page.mouse.move(pedalBox.x + pedalBox.width / 2, pedalBox.y + pedalBox.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(220);
+    await page.keyboard.down('z');
+    await page.keyboard.up('z');
+    assert.equal((await performanceState()).sustainedVoices, 1, 'press-and-hold pedal should hold the released key');
+    await page.mouse.up();
+    assert.equal((await performanceState()).sustain, false, 'releasing a held pedal should end sustain');
+    await waitForSilence();
+
     const cdp = await context.newCDPSession(page);
     const point = async (note, id) => {
       const key = await page.locator('#freePlayKeyboard [data-note="' + note + '"]').boundingBox();
@@ -123,6 +216,25 @@ async function waitForServer(base) {
     assert.equal(await page.locator('#freePlayKeyboard .pressed').count(), 3);
     await touch('touchCancel', []);
     assert.deepEqual((await performanceState()).held, [48]);
+    await page.keyboard.up('z');
+    await waitForSilence();
+
+    const pedal = { id: 3, x: pedalBox.x + pedalBox.width / 2, y: pedalBox.y + pedalBox.height / 2 };
+    await touch('touchStart', [pedal, left, right]);
+    assert.equal((await performanceState()).sustain, true);
+    assert.deepEqual((await performanceState()).held.sort(), [48, 55]);
+    await touch('touchCancel', []);
+    assert.equal((await performanceState()).sustain, false, 'cancelled touch should never latch');
+    assert.deepEqual((await performanceState()).held, []);
+    assert.equal(await markers.count(), 0);
+    await waitForSilence();
+    await page.locator('#freeSustain').tap();
+    await page.keyboard.press('c');
+    await page.keyboard.down('z');
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    assert.equal((await performanceState()).sustain, false);
+    assert.deepEqual((await performanceState()).held, []);
+    assert.equal(await markers.count(), 0);
     await page.keyboard.up('z');
     await waitForSilence();
 
@@ -171,10 +283,13 @@ async function waitForServer(base) {
     }
     assert.deepEqual(velocityLayers.map((item) => item.layer), [3, 7, 11, 13, 16], 'soft-to-hard touch should select distinct recorded layers');
     assert.equal(velocityLayers.every((item) => item.played && item.engine === 'sample'), true, 'every velocity layer should load and stay on the sampled engine');
+    const sampleLeads = await page.evaluate(() => window.pianoSampleLeads.slice());
+    assert.ok(sampleLeads.length >= 10, 'sample onset check did not inspect enough piano notes');
+    assert.ok(Math.max(...sampleLeads) <= .006, `sample onset is uneven or delayed: ${Math.round(Math.max(...sampleLeads) * 1000)} ms`);
     const cache = await page.evaluate(() => window.PIANO_APP.getPianoCacheSnapshot());
     assert.ok(cache.entries >= 34, 'piano cache should retain preload and played samples');
     assert.ok(cache.bytes <= cache.limitBytes, 'piano decoded cache should stay within its memory cap');
-    console.log(JSON.stringify({ ok: true, audio, rangePlayback, velocityLayers, cache }, null, 2));
+    console.log(JSON.stringify({ ok: true, audio, rangePlayback, velocityLayers, maxSampleLeadMs: Math.round(Math.max(...sampleLeads) * 1000), cache }, null, 2));
   } finally {
     if (browser) await browser.close();
     if (server) {

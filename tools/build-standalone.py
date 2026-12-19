@@ -80,6 +80,12 @@ def main() -> None:
         1,
     )
 
+    html = html.replace(
+        '<span id="storageStatus" aria-live="polite">正在准备离线</span>',
+        '<span id="storageStatus" aria-live="polite" data-state="local">单文件离线版</span>',
+        1,
+    )
+
     # Local documentation pages cannot be opened from a single-file build.
     # Point those links at the embedded, accessible in-app legal view instead.
     html = html.replace('href="privacy.html"', 'href="#privacy"')

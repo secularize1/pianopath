@@ -119,11 +119,13 @@
               <button class="home-warm-link quick-link" id="quickPractice" type="button">换成 5 分钟快练 →</button>
             </div>
           </div>
-          <div class="home-start-art" aria-hidden="true">
+          <div class="home-start-art">
             <div class="home-art-disc"></div>
             <img src="assets/hero-piano.jpg" alt="">
             <div class="home-art-card"><span>本周完成</span><strong id="homeArtWeek">0 / 4</strong><small>次练习</small></div>
-            <div class="home-art-note">♪</div>
+            <button class="home-art-note" id="homePianoShortcut" type="button" aria-label="打开自由弹电子琴" title="自由弹电子琴">
+              <svg aria-hidden="true" viewBox="0 0 36 26"><rect x="1" y="1" width="34" height="24" rx="3"/><path d="M8 15v10m6.5-10v10m7-24v24m6.5-10v10"/><path fill="currentColor" d="M6 2h4v13H6zm6.5 0h4v13h-4zM26 2h4v13h-4z"/></svg>
+            </button>
           </div>
         </section>
 
@@ -153,13 +155,13 @@
           </div>
           <div class="game-lab-grid">
             <button class="game-tile free-piano-game-tile" id="startFreePianoHome" type="button">
-              <span class="game-tile-icon">♬</span>
-              <span><small>自由弹电子琴</small><strong>三角钢琴与电钢琴 · 滑奏、延音与和弦识别</strong></span>
+              <span class="game-tile-icon" aria-hidden="true"><svg viewBox="0 0 36 26"><rect x="1" y="1" width="34" height="24" rx="3"/><path d="M8 15v10m6.5-10v10m7-24v24m6.5-10v10"/><path fill="currentColor" d="M6 2h4v13H6zm6.5 0h4v13h-4zM26 2h4v13h-4z"/></svg></span>
+              <span><small>自由弹电子琴</small><strong>三角钢琴 · 电钢琴</strong></span>
               <span class="game-tile-best">立即弹</span>
             </button>
             <button class="game-tile rhythm-game-tile" id="startRhythmPianoHome" type="button">
-              <span class="game-tile-icon">♬</span>
-              <span><small>节奏钢琴</small><strong>内置电子琴 · 小星星、欢乐颂</strong></span>
+              <span class="game-tile-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M5 28 11 4h10l6 24zM8 20h16M16 23 27 5"/><path stroke-width="5" d="m21 15 2-3"/></svg></span>
+              <span><small>节奏钢琴</small><strong>小星星 · 欢乐颂</strong></span>
               <span class="game-tile-best">立即弹</span>
             </button>
             <button class="game-tile note-game-tile" id="startRhythmGame" type="button">
@@ -609,10 +611,18 @@
           <strong id="freePlayOctaveLabel">C3–D5</strong>
           <button class="rhythm-top-button" id="freeOctaveUp" type="button" aria-label="升高一个八度">+</button>
           <span>八度</span>
-          <button id="freeSustain" class="rhythm-top-button" type="button" aria-pressed="false" aria-keyshortcuts="Space" title="点击锁定延音，也可以按住空格键">延音 <kbd>空格</kbd></button>
+          <button id="freeSustain" class="rhythm-top-button" type="button" aria-pressed="false" aria-keyshortcuts="Space" title="轻点锁定或解除延音，长按松手即停。也可按住空格">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path class="pedal-lever" d="m3 17 15-9q4-2 4 3L7 18H3z"/><path d="M2 21h20"/></svg>
+            延音
+            <svg class="pedal-lock" aria-hidden="true" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="8" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>
+            <kbd>空格</kbd>
+          </button>
+          <button id="freeRepedal" class="rhythm-top-button hidden" type="button" aria-label="换踏板，清除余音并保持延音锁定" title="换踏板，保留按住的音（空格）">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10a8 8 0 0 0-14-3L3 10m0-6v6h6m-5 4a8 8 0 0 0 14 3l3-3m0 6v-6h-6"/></svg>
+          </button>
         </div>
         <div class="rhythm-free-play-metronome">
-          <button class="rhythm-top-button free-metronome-toggle" id="freeMetronomeToggle" type="button" aria-label="开启节拍器" aria-pressed="false"><span>♩</span> 节拍器</button>
+          <button class="rhythm-top-button free-metronome-toggle" id="freeMetronomeToggle" type="button" aria-label="开启节拍器" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M5 28 11 4h10l6 24zM8 20h16M16 23 27 5"/><path stroke-width="5" d="m21 15 2-3"/></svg> 节拍器</button>
           <div class="free-tempo-control" aria-label="节拍速度">
             <button class="rhythm-top-button" id="freeTempoDown" type="button" aria-label="降低速度">−</button>
             <strong><span id="freeTempoValue">80</span><small>BPM</small></strong>
@@ -626,7 +636,7 @@
         <div class="rhythm-keyboard free-play-keyboard" id="freePlayKeyboard" data-autofocus role="group" tabindex="-1" aria-label="自由弹钢琴键盘"></div>
         <div class="rhythm-stage-footer">
           <span id="freePlayHint">按下琴键开始</span>
-          <span class="free-tips">按住空格延音　·　Shift 加重力度　·　按住琴键可滑奏</span>
+          <span class="free-tips">按住空格延音，轻点踏板锁定　·　Shift 加重力度</span>
           <button class="rhythm-stage-button" id="freePlayKeyboardGuide" type="button">键位</button>
           <button class="rhythm-stage-button" id="freePlayBackBottom" type="button">回到曲目</button>
         </div>
@@ -733,7 +743,7 @@
         <div class="form-actions"><button type="submit" class="btn btn-primary">保存计划</button></div>
       </form>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 1.42.0 · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
+      <div class="app-version">琴阶 1.43.0 · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -853,7 +863,7 @@
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const status = document.querySelector('#storageStatus');
-      const expectedCache = 'pianopath-v1.42.0';
+      const expectedCache = 'pianopath-v1.43.0';
       let refreshing = false;
       const hadController = Boolean(navigator.serviceWorker.controller);
       const setStatus = (text, state = '') => {
@@ -887,7 +897,7 @@
         const channel = new MessageChannel();
         channel.port1.onmessage = (event) => {
           if (event.data?.type === 'PIANO_CACHE_PROGRESS') {
-            setStatus(`离线可用 · 音色 ${Math.min(150, event.data.completed)} / 150`, 'ready');
+            setStatus(`离线可用 · 音色 ${Math.min(150, event.data.completed - event.data.failed)} / 150`, 'ready');
           } else if (event.data?.type === 'PIANO_CACHE_DONE') {
             setStatus(event.data.cached >= 150 ? '离线可用' : `离线可用 · 音色 ${event.data.cached} / 150`, event.data.cached >= 150 ? 'ready' : '');
           } else if (event.data?.type === 'PIANO_CACHE_ERROR') {

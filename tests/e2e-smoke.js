@@ -54,6 +54,13 @@ const executablePath = process.env.CHROME_PATH || 'C:/Program Files (x86)/Micros
     await page.locator('#onboardingSubmit').click();
     await page.waitForTimeout(800);
     assert.equal(await page.locator('#lessonModal').isVisible(), true, `${name}: first lesson did not open`);
+    await page.locator('#metronomeToggle').click();
+    assert.equal(await page.locator('#metronomeLabel').innerText(), '60', `${name}: lesson metronome did not start`);
+    await page.locator('#metronomeToggle').click();
+    assert.equal(await page.locator('#metronomeLabel').innerText(), '72', `${name}: lesson tempo did not advance`);
+    await page.locator('#timerToggle').click();
+    assert.equal(await page.locator('#metronomeToggle').getAttribute('aria-pressed'), 'false', `${name}: lesson metronome stayed on while paused`);
+    await page.locator('#timerToggle').click();
     assert.equal(await page.locator('#lessonSteps .lesson-step').count(), 7, `${name}: lesson should have 7 steps`);
     assert.match(await page.locator('#stepDetail').innerText(), /身体对位/, `${name}: first lesson did not use its own setup goal`);
     assert.match(await page.locator('#lessonPassStandard').innerText(), /C–D–E–F–G/, `${name}: first lesson pass standard missing`);
@@ -87,18 +94,42 @@ const executablePath = process.env.CHROME_PATH || 'C:/Program Files (x86)/Micros
     await page.waitForTimeout(250);
     assert.equal(await page.locator('#playAlongModal').isVisible(), true, `${name}: play-along modal missing`);
     assert.equal(await page.locator('#playAlongReady').isVisible(), true, `${name}: play-along ready state missing`);
+    const demoAttacks = () => page.evaluate(() => {
+      const audio = window.PIANO_APP.getAudioSnapshot();
+      return audio.sampledPlaybackCount + audio.synthPlaybackCount;
+    });
+    const beforeDemo = await demoAttacks();
+    await page.locator('#playAlongListen').click();
+    assert.ok(await demoAttacks() > beforeDemo);
+    await page.locator('#closePlayAlong').click();
+    const afterClose = await demoAttacks();
+    await page.waitForTimeout(520);
+    assert.equal(await demoAttacks(), afterClose, 'closed demo continued playing');
+    await page.locator('#openPlayAlong').click();
+    await page.locator('#playAlongListen').click();
     await page.locator('#playAlongStart').click();
-    await page.waitForTimeout(200);
+    const afterStart = await demoAttacks();
+    await page.waitForTimeout(520);
+    assert.equal(await demoAttacks(), afterStart, 'demo continued into practice');
     assert.equal(await page.locator('#playAlongPractice').isVisible(), true, `${name}: play-along practice state missing`);
     assert.match(await page.locator('#playAlongInputNote').innerText(), /白键 Z X C V B N M/, `${name}: play-along mapping hint drifted`);
     assert.match(await page.locator('#playAlongPatternTitle').innerText(), /C 五指位 · 右手/, `${name}: play-along did not load the current lesson`);
     const sequenceLength = await page.locator('#playAlongSequence .playalong-note').count();
     assert.ok(sequenceLength >= 5, `${name}: lesson play-along sequence is too short`);
-    for (let i = 0; i < 2; i += 1) {
-      const targetMidi = await page.locator('#playAlongTarget').getAttribute('data-midi');
-      await page.locator(`.playalong-key[data-playalong-midi="${targetMidi}"]`).click();
-      await page.waitForTimeout(80);
-    }
+    await page.keyboard.down(',');
+    await page.keyboard.down(','); // key repeat must not answer the next note
+    await page.keyboard.up(',');
+    const practiceState = () => page.evaluate(() => window.PIANO_APP.getPlayAlongSnapshot());
+    assert.equal((await practiceState()).index, 1);
+    assert.equal((await practiceState()).mistakes, 0);
+    assert.equal(await page.evaluate(() => window.PIANO_APP.getPerformanceSnapshot().lastPianoMidi), 60);
+    const dKey = await page.locator('.playalong-key[data-playalong-midi="62"]').boundingBox();
+    await page.mouse.move(dKey.x + dKey.width / 2, dKey.y + dKey.height * .84);
+    await page.mouse.down();
+    assert.equal((await practiceState()).index, 2, 'press should sound before release');
+    assert.equal(await page.evaluate(() => window.PIANO_APP.getPerformanceSnapshot().lastPianoMidi), 62);
+    await page.mouse.up();
+    assert.equal((await practiceState()).mistakes, 0, 'click should not answer twice');
     const wrongMidi = String((Number(await page.locator('#playAlongTarget').getAttribute('data-midi')) + 1));
     await page.locator(`.playalong-key[data-playalong-midi="${wrongMidi}"]`).click();
     await page.waitForTimeout(90);
@@ -575,8 +606,18 @@ const executablePath = process.env.CHROME_PATH || 'C:/Program Files (x86)/Micros
     assert.deepEqual(reviewsAfterFreePlay, reviewsBeforeFreePlay, `${name}: free-play polluted the review queue`);
     assert.ok(freePractice.durationSeconds > 0, `${name}: free-play duration seconds were not saved`);
     assert.ok(freePractice.durationSeconds < 60, `${name}: short free-play should not be stored as a whole minute`);
+    // Headless tabs can all report visible. Drive the same visibility events explicitly.
+    const setRhythmPageHidden = (hidden) => page.evaluate((hidden) => {
+      if (hidden) Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      else delete document.visibilityState;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
     await page.locator('[data-rhythm-song="twinkle"]').click();
-    await page.waitForTimeout(2200);
+    await setRhythmPageHidden(true);
+    await page.waitForTimeout(750);
+    assert.equal(await page.locator('#rhythmCountdown').innerText(), '3', `${name}: countdown advanced in the background`);
+    await setRhythmPageHidden(false);
+    await page.waitForFunction(() => window.PIANO_APP.getRhythmSnapshot().active, null, { timeout: 5000 });
     assert.equal(await page.locator('#rhythmPianoStage').isVisible(), true, `${name}: rhythm stage missing`);
     assert.equal(await page.locator('#rhythmKeyHint').innerText(), "白键：Z–/ · N1–N6　黑键：A S · F G H · K L · ; ' Enter", `${name}: rhythm keyboard hint drifted`);
     assert.equal(await page.locator('#rhythmKeyboard .rhythm-key').count(), 26, `${name}: rhythm keyboard should have two octaves`);
@@ -591,6 +632,22 @@ const executablePath = process.env.CHROME_PATH || 'C:/Program Files (x86)/Micros
       black: [...document.querySelectorAll('#rhythmKeyboard .rhythm-key.black')].sort((a, b) => Number(a.dataset.note) - Number(b.dataset.note)).map((key) => key.dataset.key)
     }));
     assert.deepEqual(rhythmKeyGroups, EXPECTED_RHYTHM_KEYS, `${name}: computer keyboard mapping drifted`);
+    await page.keyboard.press('Space');
+    const pausedRhythm = await page.evaluate(() => window.PIANO_APP.getRhythmSnapshot());
+    assert.ok(pausedRhythm.paused, `${name}: Space did not pause rhythm`);
+    assert.ok(Number.isInteger(pausedRhythm.events[pausedRhythm.events.length / 2].beat), `${name}: second pass starts off the beat`);
+    await page.keyboard.press(',');
+    await page.waitForTimeout(100);
+    assert.deepEqual(await page.evaluate(() => window.PIANO_APP.getRhythmSnapshot()), pausedRhythm, `${name}: paused rhythm advanced`);
+    await page.keyboard.press('Space');
+    assert.equal(await page.locator('#rhythmPauseLayer').isVisible(), false, `${name}: Space did not resume rhythm`);
+    await setRhythmPageHidden(true);
+    const hiddenRhythm = await page.evaluate(() => window.PIANO_APP.getRhythmSnapshot());
+    assert.ok(hiddenRhythm.paused, `${name}: switching tabs did not pause rhythm`);
+    await page.waitForTimeout(100);
+    await setRhythmPageHidden(false);
+    assert.deepEqual(await page.evaluate(() => window.PIANO_APP.getRhythmSnapshot()), hiddenRhythm, `${name}: rhythm did not stay paused after switching tabs`);
+    await page.keyboard.press('Space');
     await page.locator('#rhythmPause').click();
     assert.equal(await page.locator('#rhythmPauseLayer').isVisible(), true, `${name}: rhythm pause layer missing`);
     assert.equal(await page.locator('#rhythmPause').innerText(), '继续', `${name}: rhythm pause label wrong`);
@@ -608,6 +665,7 @@ const executablePath = process.env.CHROME_PATH || 'C:/Program Files (x86)/Micros
     await page.waitForTimeout(80);
     const hitSnapshot = await page.evaluate(() => window.PIANO_APP.getRhythmSnapshot());
     assert.ok(hitSnapshot.hits >= 1, `${name}: mapped keyboard key did not register a rhythm hit`);
+    assert.equal(hitSnapshot.lastNoteDuration, firstNote.duration * 60 / hitSnapshot.bpm, `${name}: piano note length did not follow the written rhythm`);
     assert.ok(hitSnapshot.score > 0, `${name}: successful rhythm hit did not score`);
     assert.ok(hitSnapshot.combo >= 1, `${name}: successful rhythm hit did not build combo`);
     await page.evaluate(() => window.PIANO_APP.finishRhythmPiano());

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.43.0 — 2026-12-19
+
+- Hold the on-screen pedal for temporary sustain or tap to lock it. While locked, tap the circular arrows or press Space to damp released notes and keep held keys ringing. Added a short window to catch a note just after key-up, a lock icon and markers for sustained keys.
+- Aligned sampled piano attacks across velocity layers, preserved the attack on short taps and let lower notes decay longer on release. Adjusted fallback harmonics and reduced electric piano modulation.
+- Moved lesson and free-play metronomes to the same audio-clock scheduler. Tempo changes preserve beat progress. Rhythm practice now follows note lengths and song tempo, starts the second pass on a whole beat, resumes with Space and pauses when the tab is hidden.
+- Play-along keys now sound on a correct press and ignore keyboard repeats. Starting practice, closing the lesson demonstration or hiding the tab stops the demonstration.
+- Added a free-play shortcut on the home piano image. Fixed reviews for repertoire, stage training and rescheduled lessons so completing a review restores interrupted practice.
+- Kept the home, privacy and terms pages separate in the offline cache. Upgrades from 1.42.0 reuse cached piano samples and fetch only missing recordings.
+
 ## 1.42.0 — 2026-12-16
 
 - Added an FM electric piano, sustain, touch glissando, independent keyboard and pointer releases, chord recognition and a responsive keybed.

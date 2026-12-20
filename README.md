@@ -1,6 +1,6 @@
 # 琴阶 PianoPath
 
-[1.45.0 知音 Lite · 试弹、模型部署与微调实验](LITE.md)
+[2.0_lite 知音 Lite · 试弹、模型部署与微调实验](LITE.md)
 
 > 每周 4 小时的钢琴学习工作台：具体练习日排期、逐分钟任务、国内教学资源、学习路径、打卡记录和轻量音乐游戏。
 
@@ -8,6 +8,10 @@
 [![CSS](https://img.shields.io/badge/CSS-3-1572b6?logo=css3&logoColor=white)](https://developer.mozilla.org/zh-CN/docs/Web/CSS)
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES2020-f7df1e?logo=javascript&logoColor=111)](https://developer.mozilla.org/zh-CN/docs/Web/JavaScript)
 [![Python](https://img.shields.io/badge/Python-3.10+-3776ab?logo=python&logoColor=white)](https://www.python.org/)
+
+## 2.0_lite · 湖畔琴房
+
+首页可直接按琴键试听。桌面覆盖 C3 到 C6，手机覆盖 C4 到 C5。点「知音跟弹」练习当前课，或从「定制练习计划」设置目标。静态网站可本地纠错，AI 练法需要单独启用推理服务。
 
 ## 产品概览
 
@@ -23,7 +27,7 @@
 
 ### 1.43.0 自由弹与节奏练习
 
-点首页钢琴照片上的琴键图标，或选择「自由弹电子琴」。试试一边弹 `Z`、`C`、`B`，一边换踏板。
+点首页键盘上方的「自由弹奏」，或选择「自由弹电子琴」。试试一边弹 `Z`、`C`、`B`，一边换踏板。
 
 - **临时延音**　按住空格或屏幕上的「延音」，松开让余音淡出。松键后立即补踩，也能接住尚未消失的尾音。
 - **锁定延音**　轻点「延音」后，按钮上会出现一把小锁。松开琴键后，仍在延音的音符会在键面上留下标记。再点一次解除锁定。

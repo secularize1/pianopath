@@ -650,8 +650,7 @@
       setText('#homePassStandard strong', sessionPassStandard(displaySession));
       setText('#homeLessonDuration', `${displaySession.duration} 分钟`);
       setText('#homeWeekProgress', `${weekDone} / ${sessions.length}`);
-      setText('#homeArtWeek', `${weekDone} / ${sessions.length}`);
-      setText('#homeWeekTitle', `${sessions.length} 次练习，按你的练习日完成`);
+      setText('#studioAction', resumable || typingResume ? '继续练习' : '开始练习');
       const quickButton = document.querySelector('#quickPractice');
       const secondaryDivider = document.querySelector('#homeSecondaryDivider');
       if (quickButton) quickButton.classList.toggle('hidden', typingResume);
@@ -4967,6 +4966,42 @@
     w12d4: { title: '下一阶段重点', cue: '从录音中选一个技术、一个曲目、一个视奏目标', notes: [60, 62, 64, 65, 67, 69, 71, 72] }
   };
 
+  function bindStudioKeys() {
+    const keys = $('#studioKeys');
+    const panel = $('.home-start');
+    let reset;
+    let whites = 0;
+    for (let midi = 48; midi <= 84; midi++) {
+      const pitch = playAlongPitchForMidi(midi);
+      const key = document.createElement('button');
+      key.type = 'button';
+      key.className = pitch.black ? 'ebony' : 'ivory';
+      key.setAttribute('aria-label', pitch.name);
+      key.dataset.pitch = pitch.name;
+      if (pitch.black) key.style.setProperty('--boundary', whites);
+      else whites++;
+      if (pitch.pc === 0) key.textContent = pitch.name;
+      const sound = () => {
+        playTone(440 * 2 ** ((midi - 69) / 12), .8, midi);
+        $('#studioPitch').textContent = pitch.name;
+        key.classList.add('sounding');
+        panel.style.setProperty('--tone', ((midi - 48) / 36 * 85 + 8) + '%');
+        panel.classList.add('resonating');
+        clearTimeout(reset);
+        reset = setTimeout(() => {
+          $('#studioPitch').textContent = '点按琴键试听';
+          panel.classList.remove('resonating');
+        }, 1200);
+        setTimeout(() => key.classList.remove('sounding'), 280);
+      };
+      key.addEventListener('pointerdown', event => {
+        if (event.button === 0) sound();
+      });
+      key.addEventListener('click', event => { if (event.detail === 0) sound(); });
+      keys.append(key);
+    }
+  }
+
   function playAlongNotesForLesson() {
     const baseId = String(playAlongLesson?.id || 'w1d1').replace(/-p\d+$/, '');
     const config = PLAY_ALONG_LESSON_NOTES[baseId] || PLAY_ALONG_LESSON_NOTES.w1d1;
@@ -5615,6 +5650,8 @@
       $('#onboardingModal').classList.add('hidden');
       openPlayAlong(event);
     });
+    $('#studioPlan').addEventListener('click', () => openOnboarding(true));
+    bindStudioKeys();
     $('#liteHome').addEventListener('click', openPlayAlong);
     $('#liteDrill').addEventListener('click', startPlayAlong);
     $('#liteAsk').addEventListener('click', requestLiteAdvice);
@@ -5682,11 +5719,24 @@
     document.querySelector('#playAlongRetry')?.addEventListener('click', startPlayAlong);
     document.querySelector('#playAlongReturn')?.addEventListener('click', closePlayAlong);
     const practiceKeys = $('#playAlongKeyboard');
+    // The last note swaps the keyboard for results before a touch click lands.
+    // Ignore that click even when the browser retargets it to a result action.
+    const playModal = $('#playAlongModal');
+    let resultPointer = null;
+    playModal.addEventListener('pointerdown', () => { resultPointer = null; }, true);
+    playModal.addEventListener('click', event => {
+      if (resultPointer === null || event.detail === 0) return;
+      if (event.pointerId != null && event.pointerId !== resultPointer) return;
+      resultPointer = null;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
     practiceKeys.addEventListener('pointerdown', (event) => {
       const key = event.target.closest('[data-playalong-midi]');
       if (event.button !== 0 || !key) return;
       event.preventDefault();
       answerPlayAlong(Number(key.dataset.playalongMidi), pianoVelocityFromPointer(event));
+      if (!playAlongActive) resultPointer = event.pointerId;
     });
     practiceKeys.addEventListener('click', (event) => {
       const key = event.target.closest('[data-playalong-midi]');
@@ -6466,7 +6516,6 @@
       bindEvents();
       APP.renderAll();
       updateProgressDisplay();
-      if (localStorage.getItem('pianopath-onboarded') !== '1') setTimeout(() => openOnboarding(), 350);
       const page = (location.hash || '#today').replace('#', '');
       if (['today', 'path', 'library', 'repertoire', 'stats'].includes(page)) APP.updateNav(page);
       return;
@@ -6483,7 +6532,6 @@
     bindEvents();
     APP.renderAll();
     updateProgressDisplay();
-    if (localStorage.getItem('pianopath-onboarded') !== '1') setTimeout(() => openOnboarding(), 350);
     const page = (location.hash || '#today').replace('#', '');
     if (['today', 'path', 'library', 'repertoire', 'stats'].includes(page)) APP.updateNav(page);
 

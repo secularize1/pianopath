@@ -32,6 +32,8 @@ const executablePath = process.env.CHROME_PATH || 'C:/Program Files (x86)/Micros
 
     assert.equal(errors.length, 0, `${name}: startup errors: ${errors.join('; ')}`);
     assert.equal(await page.evaluate(() => typeof window.PIANO_APP.openPlayAlong), 'function', `${name}: play-along API not exposed`);
+    assert.equal(await page.locator('#onboardingModal').isVisible(), false);
+    await page.locator('#studioPlan').click();
     assert.equal(await page.locator('#onboardingModal').isVisible(), true, `${name}: onboarding missing`);
     assert.equal(await page.locator('#onboardingModal').getAttribute('aria-hidden'), 'false', `${name}: open modal should be exposed to assistive tech`);
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'onboardingTitle', `${name}: onboarding should announce the goal first`);

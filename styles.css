@@ -2080,3 +2080,163 @@ button, input, select, textarea { font-family: inherit; }
   .playalong-result p { margin-bottom: 6px; }
   .lite-coach { margin-top: 8px; padding: 10px 12px; }
 }
+
+/* 2.0 Lite — 湖畔琴房 */
+:root { --bg:#f2f6f6; --ink:#152e36; --line:#dce7e8; --green-soft:#daf3ea; }
+:root[data-theme=dark] { --bg:#0c191f; --ink:#eef9fa; --surface:#142930; --line:#2b4149; }
+body { background:var(--bg); }
+:root .sidebar {
+  background:radial-gradient(ellipse at 0 0,#184554,transparent 50%),linear-gradient(180deg,#102d38,#0b202b);
+  border:0; color:#f6ffff;
+}
+.sidebar .brand strong,.sidebar .profile-mini strong,.sidebar .streak-top strong {color:#f2fafb}
+.sidebar .brand small,.sidebar .profile-mini small,.sidebar .settings-link,.sidebar .streak-card p,.sidebar .streak-top {color:#b0c9ce}
+.sidebar .brand-mark,.mobile-brand .brand-mark {background:#9de6d7;color:#123643;box-shadow:none;transform:none;border-radius:13px}
+.sidebar .brand-mark svg,.mobile-brand .brand-mark svg {stroke:currentColor}
+.sidebar .nav-item {color:#b7cdd2;border:0;border-radius:12px;font-weight:500;transition:background .2s,color .2s}
+.sidebar .nav-item:hover,.sidebar .profile-mini:hover,.sidebar .settings-link:hover {background:#ffffff0e;color:#fff}
+.sidebar .nav-item.active {color:#a5f3e0;background:#6de6d01f;box-shadow:inset 0 0 0 1px #9cf3df18}
+.sidebar .streak-card {background:#ffffff08;border:1px solid #ffffff15;box-shadow:none;border-radius:16px}
+.sidebar .streak-days span {color:#b5cdd1}
+.sidebar .streak-days span:not(.done)::before {background:#ffffff0a;border-color:#ffffff36}
+.sidebar .profile-mini {border-color:#ffffff18}
+.topbar .icon-button,.topbar .level-pill,.topbar .streak-pill {border-color:var(--line);background:var(--surface);box-shadow:none}
+.topbar .avatar-button,.sidebar .avatar {background:#c8eee6;color:#185558;border-color:transparent}
+.topbar .sync-status-bar {background:transparent;color:var(--ink)}
+:root #todayPage .home-start {
+  isolation:isolate;display:flex;min-height:clamp(350px,26vw,480px);background:#082632;
+  border:0;border-radius:24px 24px 0 0;box-shadow:none;
+}
+.home-start::before,.home-start::after {display:none}
+.home-start .home-start-art {position:absolute;inset:0;min-height:0;z-index:-2;pointer-events:none}
+.home-start .home-start-art img {
+  position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;
+  object-position:73% center;border:0;border-radius:0;box-shadow:none;transform:none;
+}
+.home-start-art::after {
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(0deg,#061720cf,transparent 34%),linear-gradient(90deg,#021c27ba,#05253185 38%,transparent 64%);
+}
+.studio-sound {position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 23% 29% at var(--tone,50%) 100%,#a8f9eb5c,transparent);opacity:0;transition:opacity .45s}
+.resonating .studio-sound {opacity:1;transition-duration:.1s}
+.home-start .home-start-copy {width:56%;padding:40px 0 22px clamp(28px,3.1vw,60px)}
+.home-start .home-kicker {color:#c6e7e8;font-weight:500;gap:12px;font-size:13px;flex-wrap:wrap}
+.home-kicker i,#homeSecondaryDivider {width:1px;height:12px;background:#ffffff4a}
+.home-kicker .home-kicker-dot,.studio-panel i {display:inline-block;width:7px;height:7px;border-radius:50%;background:#8cf6da;box-shadow:0 0 12px #72f5d5}
+#homeLessonTitle {font-size:clamp(38px,3.7vw,64px);font-weight:700;color:#fff;margin:20px 0 12px;letter-spacing:.01em;line-height:1.2;text-wrap:balance}
+#homeLessonGoal {color:#e0edef;font-size:16px;font-weight:450}
+#homePassStandard {display:block;color:#d0e1e4;background:none;border:none;padding:0;margin:5px 0 0;font-size:13px}
+#homePassStandard span {color:#fddea7;background:none;padding:0 10px 0 0;font-size:inherit}
+#homePassStandard strong {font-weight:400}
+.studio-actions {display:flex;gap:14px;margin-top:29px}
+.studio-actions button,#homePianoShortcut {display:inline-flex;align-items:center;justify-content:center;gap:10px;border:0;font-weight:650;transition:transform .2s,filter .2s}
+.studio-actions button {margin:0;min-height:50px;padding:0 23px;width:auto;border-radius:30px;font-size:15px}
+.studio-actions #startToday {color:#0c3134;background:#a3f0d9;box-shadow:0 4px 24px #73dcc425}
+.studio-actions svg {width:18px;height:18px}
+#startToday svg {fill:currentColor}
+#homeLessonDuration {padding-left:12px;border-left:1px solid #144b494f;font-size:12px;font-weight:500}
+.studio-actions #liteHome {background:#c9ebf01a;border:1px solid #caf2ff66;color:white;backdrop-filter:blur(14px)}
+.studio-actions button:hover {transform:translateY(-2px);filter:brightness(1.12)}
+#todayPage .home-secondary {flex-direction:row;flex-wrap:wrap;align-items:center;gap:0 16px;margin-top:8px;width:100%}
+#todayPage .home-warm-link {font-size:13px;color:#d2e7eb;min-height:44px;font-weight:450;padding:0}
+#dueReviewLink:disabled {display:none}
+#todayPage #dueReviewLink {color:#ffdb93}
+.studio-instrument {
+  position:relative;padding:0 22px 22px;border-radius:0 0 24px 24px;
+  background:linear-gradient(#0a1b24,#182c35 5px,#10232c 41%,#0a1921);
+  box-shadow:inset 0 1px #ffffff29,inset 0 -4px #05151c,0 13px 26px -16px #031419a8;
+}
+.studio-panel {display:flex;align-items:center;min-height:54px;padding:0 6px;color:#effbff;gap:15px}
+.studio-panel strong {font-size:15px;letter-spacing:.06em}
+.studio-panel i {margin:0 10px 2px 0}
+#studioPitch {font-size:12px;color:#a1bdc6;letter-spacing:.06em}
+#homePianoShortcut {margin-left:auto;color:#c9dee3;background:none;font-size:13px;min-height:44px;padding:0}
+#homePianoShortcut svg {width:17px;height:17px}
+#homePianoShortcut:hover {color:#98f2de}
+#studioKeys {--count:22;position:relative;display:flex;height:clamp(102px,8.8vw,156px);background:#061218;border-radius:5px;box-shadow:0 -3px #763737,0 -6px #05131b,0 3px 6px #0007}
+#studioKeys button {border:none;touch-action:manipulation;user-select:none;cursor:pointer;padding:0;transition:transform .08s;transform-origin:center top}
+#studioKeys .ivory {
+  flex:1;display:flex;align-items:flex-end;justify-content:center;padding-bottom:12px;
+  border-radius:2px 2px 5px 5px;margin:0 .8px;color:#6b777e;font:600 11px var(--font);
+  background:linear-gradient(#acb4b8,#e6e9e8 9%,#fefdf8 80%,#f5f6f3 96%,#bbc0c0 96%);
+  box-shadow:inset 2px 0 2px #fff8,inset -2px 0 2px #21363b33,inset 0 -2px 2px #394d5180;
+}
+#studioKeys .ebony {
+  position:absolute;top:0;left:calc((100% / var(--count)) * (var(--boundary) - .31));width:calc(62% / var(--count));height:62%;
+  border-radius:0 0 4px 4px;background:linear-gradient(90deg,#101116,#343940 9%,#1b1e22 15%,#0a0d11 88%,#292e32 94%,#05080a);
+  box-shadow:inset 0 -7px 1px #090b0d,inset 0 -9px 1px #373d43,2px 5px 4px #05131b66;
+}
+#studioKeys [data-pitch="C4"] {color:#087563}
+#studioKeys button.sounding,#studioKeys button:active {transform:scaleY(.965);background:linear-gradient(#406c71,#93f9de);color:#142f30}
+#studioKeys button:focus-visible {outline:3px solid #1fbe9f;outline-offset:-4px}
+@media (hover:hover) {#studioKeys button:hover {filter:brightness(.95) sepia(.1)}}
+#todayPage .home-week,#todayPage .home-game-lab {background:transparent;box-shadow:none;border:0;padding:12px 2px;border-radius:0}
+.studio-week {display:flex;align-items:center;gap:12px}
+.studio-week h3 {margin:0;font-size:22px}
+#homeWeekProgress {color:#42837a;font-size:15px;font-weight:650}
+#homeWeekTrail::before,.trail-now {display:none}
+#homeWeekTrail {gap:12px}
+#homeWeekTrail .week-trail-item {padding:15px;background:var(--surface);border:1px solid var(--line);border-radius:16px;opacity:1;align-items:center}
+#homeWeekTrail .trail-node {border-radius:50%;width:36px;height:36px;background:var(--bg);border:none;color:var(--ink);font-size:13px}
+#homeWeekTrail .current .trail-node,#homeWeekTrail .done .trail-node {color:white;background:#19786f;box-shadow:none}
+#homeWeekTrail .current {border-color:#56b9a4}
+#homeWeekTrail .trail-copy {padding:0}
+#homeWeekTrail small {font-size:11px;color:var(--muted)}
+#homeWeekTrail strong {font-size:14px;color:var(--ink)}
+#homeWeekTrail em {display:none}
+#todayPage .home-route {margin:18px 0;color:var(--ink)}
+@media(max-width:1100px) {
+  .home-start .home-start-copy {width:63%;padding-left:26px}
+  #homeWeekTrail {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .studio-actions button {padding:0 15px}
+}
+@media(max-width:700px) {
+  :root #todayPage .home-start {min-height:0;border-radius:19px 19px 0 0}
+  .home-start .home-start-art {height:clamp(205px,58vw,305px)}
+  .home-start .home-start-art img {object-position:91% 50%}
+  .home-start-art::after {background:linear-gradient(0deg,#082632 0%,transparent 39%)}
+  .home-start .home-start-copy {width:100%;padding:clamp(173px,49vw,260px) 20px 5px}
+  .home-start .home-kicker {gap:9px;font-size:11px}
+  #homeLessonTitle {font-size:30px;margin:10px 0 5px}
+  #homeLessonGoal {font-size:14px}
+  #homePassStandard {font-size:12px;margin-top:3px}
+  .studio-actions {gap:10px;margin-top:16px}
+  .studio-actions button {font-size:14px;padding:0 10px;gap:7px;min-height:46px}
+  #startToday {flex:1}
+  #homeLessonDuration {padding-left:6px;font-size:11px}
+  #todayPage .home-secondary {margin-top:1px}
+  #todayPage .home-warm-link {font-size:12px}
+  .studio-instrument {padding:0 12px 16px;border-radius:0 0 19px 19px}
+  .studio-panel {padding:0;gap:8px;min-height:49px}
+  .studio-panel strong {font-size:13px}
+  #studioPitch,#homePianoShortcut {font-size:11px}
+  #studioKeys {--count:8;height:100px}
+  #studioKeys button:nth-child(-n+12),#studioKeys button:nth-child(n+26) {display:none}
+  #studioKeys .ebony {left:calc((100% / 8) * (var(--boundary) - 7.31))}
+  #homeWeekTrail {grid-template-columns:1fr;gap:8px}
+  #homeWeekTrail .week-trail-item {display:flex;text-align:left;flex-direction:row;gap:14px;padding:12px}
+  #homeWeekTrail .trail-copy {display:block;text-align:left}
+  #todayPage .home-week {margin-top:10px}
+}
+@media(max-width:365px) {#homeLessonDuration {display:none}}
+#todayPage .quick-link {margin-left:0}
+.sidebar .streak-day:not(.done) i {color:#a4bac3;background:#071f2a;border-color:#44616e}
+#todayPage .home-section-head .text-button {font-size:13px;min-height:44px;color:var(--ink)}
+#homePassStandard {text-wrap:pretty}
+:root[data-theme=dark] #homeWeekProgress {color:#95decc}
+@media(max-width:700px) {
+  #todayPage .home-section-head .text-button {font-size:12px}
+  .home-start-art::after {background:linear-gradient(0deg,#082632 3%,transparent 48%)}
+}
+@media(prefers-reduced-motion:reduce) {
+  .studio-actions button,#studioKeys button,.studio-sound {transition:none}
+}
+:root[data-theme=dark] body {background:var(--bg)}
+:root[data-theme=dark] .topbar .icon-button {color:#c5e1e4}
+:root[data-theme=dark] .sidebar {background:#0b202b}
+@media (min-width:701px) and (max-width:1150px) {
+  .home-start-art::after {background:linear-gradient(90deg,#021c27cf,#042334b8 44%,transparent 70%)}
+  .home-start .home-start-copy {width:55%}
+  .sidebar .brand small {font-size:9px;letter-spacing:.09em}
+  .sidebar .streak-day i {width:16px;height:16px}
+}

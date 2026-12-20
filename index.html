@@ -24,7 +24,7 @@
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 48 48"><path d="M9 10h30v28H9z"/><path d="M16 10v17M24 10v17M32 10v17"/><path d="M18 10v10h4V10M26 10v10h4V10"/></svg>
         </span>
-        <span><strong>琴阶</strong><small>PianoPath</small></span>
+        <span><strong>琴阶</strong><small>PianoPath · Lite</small></span>
       </a>
 
       <nav class="main-nav">
@@ -99,43 +99,45 @@
       <div class="page" id="todayPage">
         <section class="home-start">
           <div class="home-start-copy">
-            <div class="home-kicker"><span class="home-kicker-dot"></span><span id="homeStage">第 1 周 · 起步</span><span class="home-week-pill" id="homeWeekProgress">0 / 4</span></div>
+            <div class="home-kicker"><span class="home-kicker-dot"></span><span id="homeStage"></span><i></i><span id="homeLessonIndex"></span></div>
+            <h2 id="homeLessonTitle">找到中央 C</h2>
+            <p id="homeLessonGoal"></p>
+            <p class="home-pass-standard" id="homePassStandard"><span>今天过关</span><strong></strong></p>
+            <div class="studio-actions">
+              <button class="home-main-cta" id="startToday" type="button">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3L16 10L5 17Z"/></svg><span id="studioAction">开始练习</span><span id="homeLessonDuration"></span>
+              </button>
+              <button id="liteHome" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg>知音跟弹</button>
+            </div>
+            <div class="home-secondary">
+              <button class="home-warm-link quick-link" id="quickPractice" type="button">5 分钟快练 ↗</button>
+              <span id="homeSecondaryDivider"></span>
+              <button class="home-warm-link" id="studioPlan" type="button">定制练习计划</button>
+              <button class="home-warm-link due-review-link" id="dueReviewLink" type="button" disabled>复习队列已清空</button>
+            </div>
+          </div>
+          <div class="home-start-art" aria-hidden="true"><img src="assets/hero-piano.jpg" alt="" fetchpriority="high"></div>
+          <div class="studio-sound" aria-hidden="true"></div>
+        </section>
+        <section class="studio-instrument" aria-label="随手弹">
+          <div class="studio-panel">
+            <strong><i></i>随手弹</strong><output id="studioPitch">点按琴键试听</output>
+            <button id="homePianoShortcut" type="button" aria-label="打开自由弹电子琴">自由弹奏 <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 8V4h4m4 0h4v4m0 4v4h-4m-4 0H4v-4"/></svg></button>
+          </div>
+          <div id="studioKeys" role="group" aria-label="钢琴键盘"></div>
+        </section>
+
+        <section class="home-week card">
+          <div class="home-section-head">
+            <div class="studio-week"><h3>本周练习</h3><span id="homeWeekProgress"></span></div>
+            <button class="text-button" data-nav="path">查看 12 周路径 →</button>
+          </div>
+          <div class="week-trail" id="homeWeekTrail"></div>
             <div class="home-route" aria-label="今日学习路线">
               <span id="routeMain" class="active"><i>1</i>主课</span><b aria-hidden="true"></b>
               <span id="routeCheck"><i>2</i>掌握检查</span><b aria-hidden="true"></b>
               <span id="routeDone"><i>3</i>今日完成</span>
             </div>
-            <h2>今天，练好这一课</h2>
-            <p id="homeLessonGoal">身体对位，手指编号不混乱</p>
-            <p class="home-pass-standard" id="homePassStandard"><span>今天过关</span><strong>右手 C–D–E–F–G 逐指落键，每音 4 拍</strong></p>
-            <button class="home-main-cta" id="startToday" type="button">
-              <span class="home-cta-play">▶</span>
-              <span class="home-cta-copy"><small id="homeLessonIndex">第 1 周 · 第 1 次</small><strong id="homeLessonTitle">找到中央 C</strong></span>
-              <span class="home-cta-duration" id="homeLessonDuration">60 分钟</span>
-            </button>
-            <button class="lite-entry" id="liteHome" type="button"><b>♪ 知音 Lite</b> 跟弹本课，找出难点 →</button>
-            <div class="home-secondary">
-              <button class="home-warm-link due-review-link" id="dueReviewLink" type="button" disabled>复习队列已清空</button>
-              <span id="homeSecondaryDivider">主课没时间？</span>
-              <button class="home-warm-link quick-link" id="quickPractice" type="button">换成 5 分钟快练 →</button>
-            </div>
-          </div>
-          <div class="home-start-art">
-            <div class="home-art-disc"></div>
-            <img src="assets/hero-piano.jpg" alt="">
-            <div class="home-art-card"><span>本周完成</span><strong id="homeArtWeek">0 / 4</strong><small>次练习</small></div>
-            <button class="home-art-note" id="homePianoShortcut" type="button" aria-label="打开自由弹电子琴" title="自由弹电子琴">
-              <svg aria-hidden="true" viewBox="0 0 36 26"><rect x="1" y="1" width="34" height="24" rx="3"/><path d="M8 15v10m6.5-10v10m7-24v24m6.5-10v10"/><path fill="currentColor" d="M6 2h4v13H6zm6.5 0h4v13h-4zM26 2h4v13h-4z"/></svg>
-            </button>
-          </div>
-        </section>
-
-        <section class="home-week card">
-          <div class="home-section-head">
-            <div><span class="home-label">本周路线</span><h3 id="homeWeekTitle">四次练习，走完这一周</h3></div>
-            <button class="text-button" data-nav="path">查看 12 周路径 →</button>
-          </div>
-          <div class="week-trail" id="homeWeekTrail"></div>
           <div class="daily-quests">
             <div class="daily-quests-head"><span>今天的小目标</span><strong id="dailyQuestCount">0 / 3</strong></div>
             <div class="daily-quest-list" id="dailyQuestList"></div>
@@ -381,7 +383,7 @@
         <span class="onboarding-key key-one"></span><span class="onboarding-key key-two"></span><span class="onboarding-key key-three"></span>
       </div>
       <span class="eyebrow">WELCOME TO PIANOPATH</span>
-      <h2 id="onboardingTitle" tabindex="-1" data-autofocus>先定一个小目标</h2>
+      <h2 id="onboardingTitle" tabindex="-1" data-autofocus>定制练习计划</h2>
       <p id="onboardingIntro">只需要三个选择。之后每天打开，都会直接告诉你今天该练什么。</p>
       <button class="lite-entry" type="button" id="liteTrial"><b>♪ 知音 Lite</b> 先试弹 5 个音 →</button>
       <form id="onboardingForm">
@@ -767,7 +769,7 @@
         <div class="form-actions"><button type="submit" class="btn btn-primary">保存计划</button></div>
       </form>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 1.45.0 · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
+      <div class="app-version">琴阶 2.0.0 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -887,7 +889,7 @@
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const status = document.querySelector('#storageStatus');
-      const expectedCache = 'pianopath-v1.45.0';
+      const expectedCache = 'pianopath-v2.0.0';
       let refreshing = false;
       const hadController = Boolean(navigator.serviceWorker.controller);
       const setStatus = (text, state = '') => {

@@ -1,5 +1,7 @@
 # 琴阶 PianoPath
 
+[1.45.0 知音 Lite · 试弹、模型部署与微调实验](LITE.md)
+
 > 每周 4 小时的钢琴学习工作台：具体练习日排期、逐分钟任务、国内教学资源、学习路径、打卡记录和轻量音乐游戏。
 
 [![HTML](https://img.shields.io/badge/HTML-5-e34f26?logo=html5&logoColor=white)](https://developer.mozilla.org/zh-CN/docs/Web/HTML)

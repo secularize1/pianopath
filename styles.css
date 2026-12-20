@@ -2049,3 +2049,34 @@ button, input, select, textarea { font-family: inherit; }
   #freePlayKeyboard .white span { bottom:20px; font-size:11px; }
   #freePlayKeyboard .black span { display:none; }
 }
+
+/* 知音 Lite */
+.lite-entry {
+  display: flex; gap: 10px; justify-content: center; align-items: center;
+  width: 100%; min-height: 44px; margin-top: 10px; border: 1px solid var(--line);
+  border-radius: 14px; background: var(--surface-soft); color: var(--ink); font-size: 13px;
+}
+.lite-entry b { letter-spacing: .025em; }
+.lite-entry:hover { background: var(--green-soft); }
+.lite-coach {
+  margin: 14px auto 0; padding: 14px 16px; max-width: 480px; text-align: left;
+  border-radius: 16px; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); font-size: 15px;
+}
+.lite-coach p { margin: 5px 0 10px; line-height: 1.65; font-size: 14px; color: inherit; }
+.lite-coach p:empty { display: none; }
+.lite-coach small { display: block; margin-top: 6px; line-height: 1.6; }
+#liteOnline { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+.playalong-topline { padding-right: 48px; }
+#liteTrial { margin: 0 0 16px; color: #254b33; background: #e3f4e7; border-color: #c6e6cd; }
+/* Keep feedback and retry controls in view on short screens. */
+.playalong-card:has(#playAlongResult:not(.hidden)) .playalong-subtitle { display: none; }
+@media (max-height: 860px) {
+  .playalong-card:has(#playAlongResult:not(.hidden)) .playalong-listen-row { display: none; }
+  .playalong-result { padding-top: 6px; }
+  .playalong-stars { font-size: 20px; }
+  .playalong-result-accuracy { margin: 0; font-size: 34px; }
+  .playalong-result-stats { padding: 7px 0; }
+  .playalong-result p { margin-bottom: 6px; }
+  .lite-coach { margin-top: 8px; padding: 10px 12px; }
+}

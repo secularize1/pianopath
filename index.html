@@ -113,6 +113,7 @@
               <span class="home-cta-copy"><small id="homeLessonIndex">第 1 周 · 第 1 次</small><strong id="homeLessonTitle">找到中央 C</strong></span>
               <span class="home-cta-duration" id="homeLessonDuration">60 分钟</span>
             </button>
+            <button class="lite-entry" id="liteHome" type="button"><b>♪ 知音 Lite</b> 跟弹本课，找出难点 →</button>
             <div class="home-secondary">
               <button class="home-warm-link due-review-link" id="dueReviewLink" type="button" disabled>复习队列已清空</button>
               <span id="homeSecondaryDivider">主课没时间？</span>
@@ -171,7 +172,7 @@
             </button>
             <button class="game-tile play-game-tile" id="startPlayAlongHome" type="button">
               <span class="game-tile-icon">⌨</span>
-              <span><small>跟弹挑战</small><strong>电脑键盘与触屏都能练</strong></span>
+              <span><small>跟弹挑战</small><strong>知音 Lite · 逐音反馈</strong></span>
               <span class="game-tile-best">2 分钟</span>
             </button>
           </div>
@@ -382,6 +383,7 @@
       <span class="eyebrow">WELCOME TO PIANOPATH</span>
       <h2 id="onboardingTitle" tabindex="-1" data-autofocus>先定一个小目标</h2>
       <p id="onboardingIntro">只需要三个选择。之后每天打开，都会直接告诉你今天该练什么。</p>
+      <button class="lite-entry" type="button" id="liteTrial"><b>♪ 知音 Lite</b> 先试弹 5 个音 →</button>
       <form id="onboardingForm">
         <div class="onboarding-block">
           <label class="onboarding-label">你现在的基础</label>
@@ -411,7 +413,6 @@
         <div class="placement-result hidden" id="placementResult"></div>
         <button class="onboarding-submit" id="onboardingSubmit" type="submit"><span>创建我的计划</span><strong>开始第一课 →</strong></button>
       </form>
-      <div class="onboarding-foot">不需要买教材，先用你手边的琴开始。</div>
     </div>
   </div>
 
@@ -542,7 +543,7 @@
         <div class="playalong-target-box">
           <small>音高</small>
           <strong id="playAlongTarget" data-pc="0" aria-live="polite">C</strong>
-          <span>任意八度</span>
+          <span>按标记八度</span>
         </div>
         <div class="playalong-keyboard" id="playAlongKeyboard" aria-label="跟弹钢琴键盘"></div>
         <div class="playalong-feedback" id="playAlongFeedback" aria-live="polite">慢一点，弹准比弹快重要。</div>
@@ -554,6 +555,16 @@
         <strong class="playalong-result-accuracy" id="playAlongResultAccuracy">100%</strong>
         <p id="playAlongResultMessage">每个音都听清了。</p>
         <div class="playalong-result-stats"><span><small>弹对</small><strong id="playAlongCorrect">10</strong></span><span><small>重试</small><strong id="playAlongMistakes">0</strong></span><span><small>奖励</small><strong id="playAlongXp">+15 XP</strong></span></div>
+        <section class="lite-coach" aria-live="polite">
+          <strong id="liteFocus"></strong>
+          <p id="liteTip"></p>
+          <button class="btn btn-soft hidden" type="button" id="liteDrill">只练这几个音</button>
+          <div id="liteOnline" class="hidden">
+            <button type="button" id="liteAsk" class="btn btn-soft">请 AI 补充练法</button>
+            <small>点击后仅发送本轮练习片段、错音与次数到本站模型。</small>
+            <p id="liteAnswer"></p>
+          </div>
+        </section>
         <div class="playalong-result-actions"><button class="btn btn-primary" id="playAlongRetry" type="button">再练一次</button><button class="btn btn-soft" id="playAlongReturn" type="button">回到课程</button></div>
       </div>
     </div>
@@ -756,7 +767,7 @@
         <div class="form-actions"><button type="submit" class="btn btn-primary">保存计划</button></div>
       </form>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 1.44.0 · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
+      <div class="app-version">琴阶 1.45.0 · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -876,7 +887,7 @@
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const status = document.querySelector('#storageStatus');
-      const expectedCache = 'pianopath-v1.44.0';
+      const expectedCache = 'pianopath-v1.45.0';
       let refreshing = false;
       const hadController = Boolean(navigator.serviceWorker.controller);
       const setStatus = (text, state = '') => {

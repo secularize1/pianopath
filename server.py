@@ -11,6 +11,7 @@ import base64
 import hashlib
 import hmac
 import json
+import lite
 import os
 import re
 import secrets
@@ -254,7 +255,7 @@ def public_path(path: str) -> bool:
 
 
 class Handler(SimpleHTTPRequestHandler):
-    server_version = "PianoPath/1.44.0"
+    server_version = "PianoPath/1.45.0"
     # Some Windows registries classify .js as text/plain. Keep nosniff enabled.
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,
@@ -366,7 +367,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/api/health":
-            self.send_json({"ok": True, "app": "PianoPath", "version": APP_VERSION, "resources": len(CURRICULUM.get("resources", {}).get("videos", [])), "weeks": len(CURRICULUM.get("weeks", [])), "accounts": True, "legalVersion": LEGAL_VERSION})
+            self.send_json({"ok": True, "app": "PianoPath", "version": APP_VERSION, "resources": len(CURRICULUM.get("resources", {}).get("videos", [])), "weeks": len(CURRICULUM.get("weeks", [])), "accounts": True, "lite": lite.ENABLED, "legalVersion": LEGAL_VERSION})
             return
         if path == "/api/auth/me":
             with db() as connection:
@@ -440,6 +441,11 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_error_json(403, "invalid_origin")
         ip = self.client_address[0]
         try:
+            if path == "/api/lite" and lite.ENABLED:
+                if self.headers.get_content_type() != "application/json" or int(self.headers.get("Content-Length", "0")) > 512:
+                    return self.send_error_json(400, "invalid_request")
+                status, result = lite.advise(self.read_json())
+                return self.send_json(result, status)
             if path in ("/api/auth/register", "/api/auth/login"):
                 if rate_limited(ip):
                     return self.send_error_json(429, "尝试次数过多，请稍后再试。")

@@ -1119,6 +1119,7 @@
         ['保存什么', '学习计划、进度、练习记录与可选账户信息。主动录音时，音频只存本机；录音记录信息可随进度同步，但不含音频。注册账户时，服务端保存邮箱、昵称和密码哈希，不保存明文密码。'],
         ['保存在哪里', '游客数据默认保存在当前浏览器。学习进度可同步到账户服务；录音音频只进入本机 IndexedDB，不上传。录音的记录信息随学习记录同步，不包含音频。'],
         ['麦克风', '只有点击“开始录音”后才请求麦克风。音频不会上传，也不会用于模型训练；只在本机做音量、削波和静音等基础检测，帮助你复盘。你可以随时回放、下载或删除。'],
+        ['知音 Lite', '默认在本机分析按键。点击请求 AI 练法时，本站模型会收到本轮短音列、错音和次数。应用不保存请求正文或回复，也不用于训练。'],
         ['用于什么', '课程进度、跨设备同步、复习提醒、数据恢复与账户安全。不接入广告画像，不出售个人数据。'],
         ['你能做什么', '随时导出备份、查看或删除本机录音、清除本机数据、退出登录或删除账户与云端进度。删除账户不会自动清除本机记录。'],
         ['政策版本', '2026-11-08']
@@ -1243,6 +1244,11 @@
   let onboardingChoices = { level: 'zero', weeklyMinutes: 240, style: 'mixed' };
   let noteGameMode = 'note';
   let activeRepertoirePiece = null;
+  let liteErrors = [];
+  let liteRequest = null;
+  let liteTrial = false;
+  let liteDrill = false;
+  let liteFragment = [];
   let playAlongPattern = null;
   let playAlongLesson = null;
   let playAlongSequence = [];
@@ -2642,7 +2648,7 @@
   }
 
   function syncStateToServer() {
-    if (!window.PIANO_BACKEND_AVAILABLE) return;
+    if (!window.PIANO_BACKEND_AVAILABLE || !accountState.loggedIn) return;
     fetch('/api/state', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -4962,7 +4968,7 @@
   };
 
   function playAlongNotesForLesson() {
-    const baseId = String(session?.id || 'w1d1').replace(/-p\d+$/, '');
+    const baseId = String(playAlongLesson?.id || 'w1d1').replace(/-p\d+$/, '');
     const config = PLAY_ALONG_LESSON_NOTES[baseId] || PLAY_ALONG_LESSON_NOTES.w1d1;
     return { ...config, id: `lesson-${baseId}`, notes: config.notes.slice() };
   }
@@ -5050,7 +5056,7 @@
   function listenPlayAlongPattern() {
     const status = document.querySelector('#playAlongListenStatus');
     const button = document.querySelector('#playAlongListen');
-    if (!button || button.disabled || playAlongActive) return;
+    if (!button || button.disabled) return;
     stopMetronome();
     button.disabled = true;
     if (status) status.textContent = '正在播放示范…';
@@ -5068,10 +5074,15 @@
     playNext();
   }
 
-  function openPlayAlong() {
+  function openPlayAlong(event) {
     stopPlayAlongDemo();
+    liteTrial = event?.currentTarget?.id === 'liteTrial';
+    const inLesson = !$('#lessonModal').classList.contains('hidden');
+    playAlongLesson = liteTrial ? null : inLesson ? session : APP.currentSessionData();
     playAlongPattern = playAlongNotesForLesson();
-    playAlongLesson = session || APP.currentSessionData();
+    $('#playAlongTitle').textContent = '跟着亮起的音弹';
+    $('#playAlongReturn').textContent = liteTrial ? '设置计划' : inLesson ? '回到课程' : '回到首页';
+    $('#playAlongSubtitle').textContent = '知音 Lite · 跟着亮起的琴键弹，结束后查看错音和练法。这里只检查音高。';
     playAlongSequence = [...playAlongPattern.notes];
     preloadPianoRange(playAlongSequence, [11, 13]);
     playAlongIndex = 0;
@@ -5092,18 +5103,31 @@
     document.querySelector('#playAlongPractice')?.classList.add('hidden');
     document.querySelector('#playAlongResult')?.classList.add('hidden');
     document.querySelector('#playAlongModal')?.classList.remove('hidden');
+    if (liteTrial || event?.currentTarget?.id === 'liteHome') startPlayAlong();
     document.body.style.overflow = 'hidden';
   }
 
   function closePlayAlong() {
+    liteRequest?.abort();
+    liteRequest = null;
+    if (liteTrial) {
+      liteTrial = false;
+      $('#onboardingModal').classList.remove('hidden');
+    }
     stopPlayAlongDemo();
     playAlongActive = false;
     document.querySelector('#playAlongModal')?.classList.add('hidden');
     const lessonOpen = document.querySelector('#lessonModal') && !document.querySelector('#lessonModal').classList.contains('hidden');
-    document.body.style.overflow = lessonOpen ? 'hidden' : '';
+    document.body.style.overflow = lessonOpen || !$('#onboardingModal').classList.contains('hidden') ? 'hidden' : '';
   }
 
-  function startPlayAlong() {
+  function startPlayAlong(event) {
+    liteRequest?.abort();
+    liteRequest = null;
+    liteErrors = [];
+    liteDrill = event?.currentTarget?.id === 'liteDrill';
+    playAlongSequence = liteDrill ? liteFragment.slice() : playAlongPattern.notes.slice();
+    $('#playAlongTitle').textContent = liteDrill ? '慢练难点' : '跟着亮起的音弹';
     stopPlayAlongDemo();
     playAlongIndex = 0;
     playAlongCorrect = 0;
@@ -5125,13 +5149,14 @@
 
   function answerPlayAlong(midi, velocity = .61) {
     if (!playAlongActive) return;
+    if (playAlongDemoTimer !== null) stopPlayAlongDemo();
     const expected = currentPlayAlongNote().midi;
     if (Number(midi) === expected) {
       playTone(440 * 2 ** ((midi - 69) / 12), .32, midi, velocity);
       playAlongCorrect += 1;
       playAlongStreak += 1;
       playAlongBestStreak = Math.max(playAlongBestStreak, playAlongStreak);
-      document.querySelector('#playAlongFeedback').textContent = playAlongStreak >= 5 ? `连对 ${playAlongStreak} 音，节奏很稳。` : '对了，保持这个动作。';
+      document.querySelector('#playAlongFeedback').textContent = playAlongStreak >= 5 ? `连对 ${playAlongStreak} 音，继续保持。` : '对了，保持这个动作。';
       const key = playAlongKeyForMidi(midi);
       key?.classList.add('hit');
       setTimeout(() => key?.classList.remove('hit'), 220);
@@ -5143,6 +5168,7 @@
       showPlayAlongTarget();
       return;
     }
+    liteErrors[playAlongIndex] = { note: midi, count: (liteErrors[playAlongIndex]?.count || 0) + 1 };
     playAlongMistakes += 1;
     playAlongStreak = 0;
     const targetName = currentPlayAlongNote().name;
@@ -5154,12 +5180,71 @@
     replayPlayAlongTarget();
   }
 
+  function liteFocusIndex() {
+    return liteErrors.reduce((best, entry, index) =>
+      entry.count > (liteErrors[best]?.count || 0) ? index : best, -1);
+  }
+
+  function renderLiteCoach() {
+    const index = liteFocusIndex();
+    const error = liteErrors[index];
+    const name = midi => playAlongPitchForMidi(midi).name;
+    const start = Math.max(0, Math.min(index - 1, playAlongSequence.length - 3));
+    liteFragment = playAlongSequence.slice(start, start + 3);
+    $('#liteFocus').textContent = error
+      ? `第${index + 1}音 · ${name(playAlongSequence[index])} 重试了 ${error.count} 次`
+      : '每个音都一次弹对了';
+    $('#liteTip').textContent = error
+      ? `最后一次误按了 ${name(error.note)}。先念出 ${liteFragment.map(name).join(' → ')}，再慢弹两遍。`
+      : liteDrill ? '回到完整片段，看看能不能一遍弹准。' : '下一轮先念音名再落键，试着少看一次提示。';
+    $('#liteDrill').classList.toggle('hidden', !error);
+    $('#liteAnswer').textContent = '';
+    $('#liteAsk').disabled = false;
+    $('#playAlongRetry').textContent = liteDrill ? '回到完整片段' : '再练一次';
+    $('#playAlongCard').scrollTop = 0;
+    $('#playAlongTitle').textContent = '知音 Lite · 跟弹复盘';
+  }
+
+  async function requestLiteAdvice() {
+    const index = liteFocusIndex();
+    const error = liteErrors[index];
+    const controller = new AbortController();
+    liteRequest = controller;
+    const timer = setTimeout(() => controller.abort(), 30000);
+    const answer = $('#liteAnswer');
+    $('#liteAsk').disabled = true;
+    answer.textContent = '正在整理练法，可以先继续跟弹…';
+    try {
+      const response = await fetch('/api/lite', {
+        method: 'POST', credentials: 'omit', signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notes: liteFragment, target: playAlongSequence[index] ?? null,
+          wrong: error?.note ?? null, count: error?.count ?? 0 })
+      });
+      if (!response.ok) throw new Error('unavailable');
+      const { advice } = await response.json();
+      if (controller === liteRequest) answer.textContent = 'AI 建议 · ' + advice;
+      if (controller === liteRequest) answer.scrollIntoView({ block: 'nearest' });
+    } catch {
+      if (controller === liteRequest) answer.textContent = '暂时无法获取 AI 建议，可以继续用上面的练法。';
+    } finally {
+      clearTimeout(timer);
+      if (controller === liteRequest) $('#liteAsk').disabled = false;
+    }
+  }
+
   function finishPlayAlong() {
     playAlongActive = false;
     const total = playAlongSequence.length;
     const accuracy = Math.round((playAlongCorrect / Math.max(1, playAlongCorrect + playAlongMistakes)) * 100);
     const stars = accuracy >= 92 ? 3 : accuracy >= 75 ? 2 : 1;
     const xp = stars === 3 ? 15 : stars === 2 ? 10 : 5;
+    if (!liteDrill && !liteTrial) savePlayAlong(total, accuracy, xp, stars);
+    renderLiteCoach();
+    showPlayAlongResult(stars, accuracy, liteDrill || liteTrial ? 0 : xp);
+  }
+
+  function savePlayAlong(total, accuracy, xp, stars) {
     const key = playAlongLesson?.id || session?.id || 'free-play';
     const old = state.playAlong?.[key] || { attempts: 0, bestAccuracy: 0, bestStreak: 0, xp: 0 };
     state.playAlong = {
@@ -5190,6 +5275,9 @@
     APP.persist();
     APP.renderAll();
     updateProgressDisplay();
+  }
+
+  function showPlayAlongResult(stars, accuracy, xp) {
     document.querySelector('#playAlongPractice')?.classList.add('hidden');
     document.querySelector('#playAlongResult')?.classList.remove('hidden');
     document.querySelector('#playAlongStars').textContent = '★ '.repeat(stars) + '☆ '.repeat(3 - stars);
@@ -5197,7 +5285,7 @@
     document.querySelector('#playAlongCorrect').textContent = String(playAlongCorrect);
     document.querySelector('#playAlongMistakes').textContent = String(playAlongMistakes);
     document.querySelector('#playAlongXp').textContent = `+${xp} XP`;
-    document.querySelector('#playAlongResultMessage').textContent = accuracy >= 92 ? '这段已经接近课程过关标准。' : accuracy >= 75 ? '音高已经稳定，继续按课程标准慢练。' : '先把目标音看准，再慢速弹一次。';
+    document.querySelector('#playAlongResultMessage').textContent = '本轮音高准确率 · 课程过关还需核对动作与节拍';
   }
 
   function handlePlayAlongKeydown(event) {
@@ -5523,6 +5611,13 @@
       window.PIANO_OPEN_SESSION?.(reviewSession);
     });
     $('#startRhythmGame')?.addEventListener('click', openNoteGame);
+    $('#liteTrial').addEventListener('click', (event) => {
+      $('#onboardingModal').classList.add('hidden');
+      openPlayAlong(event);
+    });
+    $('#liteHome').addEventListener('click', openPlayAlong);
+    $('#liteDrill').addEventListener('click', startPlayAlong);
+    $('#liteAsk').addEventListener('click', requestLiteAdvice);
     $('#startPlayAlongHome')?.addEventListener('click', openPlayAlong);
     document.querySelectorAll('#onboardingForm .choice-chip').forEach((button) => {
       button.setAttribute('aria-pressed', String(button.classList.contains('active')));
@@ -6380,6 +6475,7 @@
     try {
       const health = await fetch('/api/health', { cache: 'no-store' });
       window.PIANO_BACKEND_AVAILABLE = health.ok;
+      if (health.ok && (await health.json()).lite) $('#liteOnline').classList.remove('hidden');
     } catch (error) {
       window.PIANO_BACKEND_AVAILABLE = false;
     }

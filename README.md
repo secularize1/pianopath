@@ -9,6 +9,10 @@
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES2020-f7df1e?logo=javascript&logoColor=111)](https://developer.mozilla.org/zh-CN/docs/Web/JavaScript)
 [![Python](https://img.shields.io/badge/Python-3.10+-3776ab?logo=python&logoColor=white)](https://www.python.org/)
 
+## 2.2 · 知音云端答疑
+
+在项目目录运行 `python server.py --madmodel`，按提示粘贴自己的 MadModel 临时登录令牌，回车后在本机网页打开「知音陪练 → 云端答疑」。输入时不会显示令牌。无需下载模型或设置显存。[配置和隐私说明](LITE.md)
+
 ## 2.1 · 知音陪练
 
 首页「选曲跟弹」可直接选 48 个课程片段。先听示范，再按亮键逐个弹，完成后看错音复盘，可以只练难点或换下一段。「知音陪练」会根据最近一次的音高准确率建议重练或换段，浏览器里的分类器负责挑选练法。跟弹记录单独保存，不推进主课。

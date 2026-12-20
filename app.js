@@ -1118,6 +1118,7 @@
         ['保存什么', '学习计划、进度、练习记录与可选账户信息。主动录音时，音频只存本机；录音记录信息可随进度同步，但不含音频。注册账户时，服务端保存邮箱、昵称和密码哈希，不保存明文密码。'],
         ['保存在哪里', '游客数据默认保存在当前浏览器。学习进度可同步到账户服务；录音音频只进入本机 IndexedDB，不上传。录音的记录信息随学习记录同步，不包含音频。'],
         ['麦克风', '只有点击“开始录音”后才请求麦克风。音频不会上传，也不会用于模型训练；只在本机做音量、削波和静音等基础检测，帮助你复盘。你可以随时回放、下载或删除。'],
+        ['云端答疑', '点击发送后，本次问题会提交给清华 MadModel，适用上游的数据处理规则。琴阶不保存问答正文，不附带录音或学习记录。'],
         ['知音 Lite', '默认在本机分析按键。点击请求 AI 练法时，本站模型会收到本轮短音列、错音和次数。应用不保存请求正文或回复，也不用于训练。'],
         ['用于什么', '课程进度、跨设备同步、复习提醒、数据恢复与账户安全。不接入广告画像，不出售个人数据。'],
         ['你能做什么', '随时导出备份、查看或删除本机录音、清除本机数据、退出登录或删除账户与云端进度。删除账户不会自动清除本机记录。'],
@@ -5148,7 +5149,82 @@
     return id;
   }
 
+  let cloudRequest = null;
+
+  function resetCloud() {
+    cloudRequest?.abort();
+    cloudRequest = null;
+    $('#cloudCoach').open = false;
+    $('#cloudQuestion').value = '';
+    $('#cloudReply').textContent = '';
+    $('#cloudStatus').textContent = '';
+    $('#cloudStop').hidden = true;
+    $('#cloudSend').disabled = false;
+  }
+
+  function bindCloud() {
+    $('#cloudStop').addEventListener('click', () => cloudRequest?.abort());
+    $('#cloudForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const question = $('#cloudQuestion').value.trim();
+      if (cloudRequest || !question) return;
+      const controller = new AbortController();
+      cloudRequest = controller;
+      const status = $('#cloudStatus');
+      const reply = $('#cloudReply');
+      $('#cloudSend').disabled = true;
+      $('#cloudStop').hidden = false;
+      reply.textContent = '';
+      status.textContent = '等待云端回答…';
+      const timer = setTimeout(() => controller.abort('timeout'), 100000);
+      try {
+        const response = await fetch('/api/coach/chat', {
+          method:'POST', credentials:'omit', signal:controller.signal,
+          headers:{'Content-Type':'application/json'}, body:JSON.stringify({question})
+        });
+        if (!response.ok) {
+          const data = await response.json();
+          if (cloudRequest === controller) status.textContent = data.error || '云端暂时不可用。';
+          return;
+        }
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const chunk = await reader.read();
+          if (cloudRequest !== controller) return;
+          if (chunk.done) throw new Error('incomplete');
+          buffer += decoder.decode(chunk.value, {stream:true});
+          const lines = buffer.split('\n');
+          buffer = lines.pop();
+          for (const line of lines) {
+            const data = JSON.parse(line);
+            if (data.error || data.done) {
+              status.textContent = data.error || '回答完成';
+              return;
+            }
+            status.textContent = '正在生成…';
+            reply.append(document.createTextNode(data.text));
+          }
+        }
+      } catch {
+        if (cloudRequest === controller) {
+          status.textContent = controller.signal.reason === 'timeout' ? '云端响应超时，请重试。'
+            : controller.signal.aborted ? '已停止生成。' : '连接中断，请稍后重试。';
+        }
+      } finally {
+        clearTimeout(timer);
+        if (cloudRequest === controller) {
+          cloudRequest = null;
+          $('#cloudStop').hidden = true;
+          $('#cloudSend').disabled = false;
+        }
+      }
+    });
+  }
+
   function bindScores() {
+    bindCloud();
     const picker = $('#scoreSelect');
     for (const id of scoreIds) {
       const score = PLAY_ALONG_LESSON_NOTES[id];
@@ -5187,6 +5263,8 @@
     const inLesson = !$('#lessonModal').classList.contains('hidden');
     playAlongLesson = liteTrial ? null : inLesson ? session : APP.currentSessionData();
     const canPick = !liteTrial && !inLesson;
+    $('#cloudCoach').hidden = !canPick;
+    if (!canPick) resetCloud();
     const currentId = String(playAlongLesson?.id || 'w1d1').replace(/-p\d+$/, '');
     const id = selectedId || (coach ? suggestedScore() : lastScore || 'w2d2');
     if (canPick && scoreIds.includes(id)) {
@@ -5232,6 +5310,7 @@
   }
 
   function closePlayAlong() {
+    resetCloud();
     liteRequest?.abort();
     liteRequest = null;
     if (liteTrial) {
@@ -5246,6 +5325,8 @@
   }
 
   function startPlayAlong(event) {
+    resetCloud();
+    $('#cloudCoach').hidden = true;
     liteRequest?.abort();
     liteRequest = null;
     liteErrors = [];
@@ -6632,7 +6713,15 @@
     try {
       const health = await fetch('/api/health', { cache: 'no-store' });
       window.PIANO_BACKEND_AVAILABLE = health.ok;
-      if (health.ok && (await health.json()).lite) $('#liteOnline').classList.remove('hidden');
+      if (health.ok) {
+        const capabilities = await health.json();
+        if (capabilities.lite) $('#liteOnline').classList.remove('hidden');
+        if (capabilities.cloud) {
+          $('#cloudForm').classList.remove('hidden');
+          $('#cloudSetup').hidden = true;
+          $('#cloudState').textContent = 'DeepSeek · 已配置';
+        }
+      }
     } catch (error) {
       window.PIANO_BACKEND_AVAILABLE = false;
     }

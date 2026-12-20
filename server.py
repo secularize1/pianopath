@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import lite
+import madmodel
 import os
 import re
 import secrets
@@ -256,7 +257,7 @@ def public_path(path: str) -> bool:
 
 
 class Handler(SimpleHTTPRequestHandler):
-    server_version = "PianoPath/2.1.0"
+    server_version = "PianoPath/2.2.0"
     # Some Windows registries classify .js as text/plain. Keep nosniff enabled.
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,
@@ -342,6 +343,10 @@ class Handler(SimpleHTTPRequestHandler):
         secure = "; Secure" if os.environ.get("PIANOPATH_SECURE_COOKIE") == "1" else ""
         return f"pianopath_session={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_DAYS * 86400}{secure}"
 
+    def cloud_local(self):
+        return (self.client_address[0] == "127.0.0.1"
+                and self.headers.get("Host") in {f"{host}:{self.server.server_port}" for host in ("localhost", "127.0.0.1")})
+
     def valid_origin(self) -> bool:
         origin = self.headers.get("Origin")
         if not origin:
@@ -368,7 +373,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/api/health":
-            self.send_json({"ok": True, "app": "PianoPath", "version": APP_VERSION, "resources": len(CURRICULUM.get("resources", {}).get("videos", [])), "weeks": len(CURRICULUM.get("weeks", [])), "accounts": True, "lite": lite.ENABLED, "legalVersion": LEGAL_VERSION})
+            self.send_json({"ok": True, "app": "PianoPath", "version": APP_VERSION, "resources": len(CURRICULUM.get("resources", {}).get("videos", [])), "weeks": len(CURRICULUM.get("weeks", [])), "accounts": True, "lite": lite.ENABLED, "cloud": bool(madmodel.TOKEN) and self.cloud_local(), "legalVersion": LEGAL_VERSION})
             return
         if path == "/api/auth/me":
             with db() as connection:
@@ -442,6 +447,12 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_error_json(403, "invalid_origin")
         ip = self.client_address[0]
         try:
+            if path == "/api/coach/chat":
+                if not madmodel.TOKEN or not self.cloud_local() or not self.headers.get("Origin"):
+                    return self.send_error_json(403, "请在本机启用云端答疑。")
+                if self.headers.get_content_type() != "application/json" or not 0 < int(self.headers.get("Content-Length", "0")) <= 12288:
+                    return self.send_error_json(400, "请求格式或长度不正确。")
+                return madmodel.stream(self, madmodel.question(self.read_json()))
             if path == "/api/lite" and lite.ENABLED:
                 if self.headers.get_content_type() != "application/json" or int(self.headers.get("Content-Length", "0")) > 512:
                     return self.send_error_json(400, "invalid_request")
@@ -568,6 +579,11 @@ def find_free_port(preferred: int = 8787) -> int:
 
 
 def main() -> None:
+    if "--madmodel" in sys.argv:
+        from getpass import getpass
+        madmodel.TOKEN = getpass("MadModel 临时登录令牌（仅粘贴令牌本身，输入不显示）: ").strip()
+        if not madmodel.TOKEN:
+            raise SystemExit("未输入令牌。")
     requested_port = int(os.environ.get("PORT", "8787"))
     port = find_free_port(requested_port)
     init_db()

@@ -1,12 +1,12 @@
 {
   "name": "pianopath",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "每周 4 小时的钢琴学习工作台，国内资源优先，支持 PWA 与本地后端。",
   "scripts": {
     "start": "python server.py",
     "serve": "python -m http.server 8787",
-    "check": "node --check app.js && node --check data.js && python -m py_compile server.py && node tests/dom-audit.js && node tests/runtime-audit.js && node tests/content-audit.js",
+    "check": "node --check app.js && node --check data.js && python -m py_compile server.py madmodel.py && node tests/dom-audit.js && node tests/runtime-audit.js && node tests/content-audit.js",
     "build:standalone": "python tools/build-standalone.py",
     "test:content": "node tests/content-audit.js",
     "test:legal": "node tests/legal-pages-smoke.js",
@@ -14,7 +14,7 @@
     "test:review": "node tests/review-smoke.js",
     "test:offline": "node tests/offline-smoke.js",
     "test:account-ui": "node tests/account-ui-smoke.js",
-    "test:api": "python tests/api-integration.py",
+    "test:api": "python tests/api-integration.py && python -m unittest discover -s tests -p madmodel_api.py",
     "test:lite": "python -m unittest discover -s tests -p lite_api.py && node tests/lite-smoke.js",
     "test": "npm run check && npm run test:keymap && npm run test:e2e && npm run test:review && npm run test:account-ui && npm run test:legal && npm run test:offline && npm run test:audio && npm run test:recording && npm run test:api",
     "test:audio": "node tests/audio-smoke.js",

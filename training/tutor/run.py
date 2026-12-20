@@ -13,10 +13,17 @@ from music import SYSTEM, dataset
 
 
 def prompt(tok, question):
-    return tok.apply_chat_template([
+    encoded = tok.apply_chat_template([
         {'role': 'system', 'content': SYSTEM},
         {'role': 'user', 'content': question},
     ], tokenize=True, add_generation_prompt=True, enable_thinking=False)
+    # Transformers can return a BatchEncoding instead of a flat list.
+    ids = encoded if isinstance(encoded, list) else encoded["input_ids"]
+    if ids and isinstance(ids[0], list):
+        if len(ids) != 1:
+            raise ValueError("Expected one tokenized prompt")
+        ids = ids[0]
+    return list(ids)
 
 
 def train(model, tok, rows, steps, out):

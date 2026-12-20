@@ -2520,17 +2520,6 @@ body:has(#todayPage:not(.hidden)) {background:var(--night)}
   #playAlongCard .playalong-key.black span {font-size:8px;writing-mode:vertical-rl;left:50%;right:auto;transform:translateX(-50%)}
 }
 
-#cloudCoach {margin:18px 0;padding:0 16px;border-radius:16px;border:1px solid #e2bf8955;background:#ffe1a609;color:var(--gold)}
-#cloudCoach summary {cursor:pointer;padding:14px 0;font-weight:550;font-size:15px}
-#cloudCoach summary small {float:right;font-size:12px;color:#d7e8ef;line-height:23px}
-#cloudCoach p,#cloudCoach label,#cloudCoach form small {color:#ccdde3;line-height:1.65;font-size:13px;overflow-wrap:anywhere}
-#cloudQuestion {display:block;width:100%;resize:vertical;background:#071923;border:1px solid #ffffff30;border-radius:12px;color:white;margin:8px 0;padding:12px;font-size:16px}
-#cloudCoach form small {display:block;margin:8px 0 12px}
-#cloudCoach .btn {margin-right:6px}
-#cloudReply {max-height:36vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;font-size:15px;color:#fff6e4;margin:0 0 14px}
-#cloudReply:empty {display:none}
-@media (max-width:440px) {#cloudCoach summary small {float:none;display:block;margin-left:18px}}
-
 </style>
 <!-- Copyright 2012 Google Inc. All Rights Reserved.
 
@@ -3138,19 +3127,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="playalong-topline"><span class="eyebrow" id="coachMode">知音 · 本地陪练</span><span class="playalong-device" id="playAlongDevice">键盘 / 触屏</span></div>
       <h2 id="playAlongTitle">跟着亮起的音弹</h2>
       <p class="playalong-subtitle" id="playAlongSubtitle">先听一次示范，再按你的速度弹；错音不会中断整段。</p>
-      <details id="cloudCoach">
-        <summary>✦　云端答疑 <small id="cloudState">未启用</small></summary>
-        <p id="cloudSetup">此页面仅提供本地陪练。使用自己的 MadModel 账号时，请在电脑上运行 python server.py --madmodel，再打开本机网页。</p>
-        <form id="cloudForm" class="hidden">
-          <label for="cloudQuestion">问知音乐理、指法或练习方法</label>
-          <textarea id="cloudQuestion" rows="2" maxlength="800" required placeholder="例如，C 大调上行时，右手在哪个音穿指？"></textarea>
-          <small>只将本次问题发送到清华 MadModel，由 DeepSeek-V4.1-Flash 回答。请勿输入隐私信息。回答仅供参考。</small>
-          <button type="submit" class="btn btn-primary" id="cloudSend">发送问题</button>
-          <button type="button" class="btn btn-soft" id="cloudStop" hidden>停止生成</button>
-          <p id="cloudStatus" role="status"></p>
-          <div id="cloudReply" tabindex="0" aria-label="云端回答"></div>
-        </form>
-      </details>
       <div id="scorePicker" class="hidden">
         <p id="coachIntro"></p>
         <label for="scoreSelect">练习片段</label>
@@ -3408,7 +3384,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <div class="form-actions"><button type="submit" class="btn btn-primary">保存计划</button></div>
       </form>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 2.2.0 Lite · <span id="storageStatus" aria-live="polite" data-state="local">单文件离线版</span></div>
+      <div class="app-version">琴阶 2.2.1 Lite · <span id="storageStatus" aria-live="polite" data-state="local">单文件离线版</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -3515,7 +3491,7 @@ window.PIANO_DATA = {
     "totalWeeks": 12,
     "totalHours": 48,
     "tagline": "每周 4 小时，从第一颗音到能完整演奏",
-    "appVersion": "2.2.0",
+    "appVersion": "2.2.1",
     "resourceMode": "国内优先",
     "repertoireCount": 10
   },
@@ -10751,7 +10727,6 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
         ['保存什么', '学习计划、进度、练习记录与可选账户信息。主动录音时，音频只存本机；录音记录信息可随进度同步，但不含音频。注册账户时，服务端保存邮箱、昵称和密码哈希，不保存明文密码。'],
         ['保存在哪里', '游客数据默认保存在当前浏览器。学习进度可同步到账户服务；录音音频只进入本机 IndexedDB，不上传。录音的记录信息随学习记录同步，不包含音频。'],
         ['麦克风', '只有点击“开始录音”后才请求麦克风。音频不会上传，也不会用于模型训练；只在本机做音量、削波和静音等基础检测，帮助你复盘。你可以随时回放、下载或删除。'],
-        ['云端答疑', '点击发送后，本次问题会提交给清华 MadModel，适用上游的数据处理规则。琴阶不保存问答正文，不附带录音或学习记录。'],
         ['知音 Lite', '默认在本机分析按键。点击请求 AI 练法时，本站模型会收到本轮短音列、错音和次数。应用不保存请求正文或回复，也不用于训练。'],
         ['用于什么', '课程进度、跨设备同步、复习提醒、数据恢复与账户安全。不接入广告画像，不出售个人数据。'],
         ['你能做什么', '随时导出备份、查看或删除本机录音、清除本机数据、退出登录或删除账户与云端进度。删除账户不会自动清除本机记录。'],
@@ -14931,82 +14906,7 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
     return id;
   }
 
-  let cloudRequest = null;
-
-  function resetCloud() {
-    cloudRequest?.abort();
-    cloudRequest = null;
-    $('#cloudCoach').open = false;
-    $('#cloudQuestion').value = '';
-    $('#cloudReply').textContent = '';
-    $('#cloudStatus').textContent = '';
-    $('#cloudStop').hidden = true;
-    $('#cloudSend').disabled = false;
-  }
-
-  function bindCloud() {
-    $('#cloudStop').addEventListener('click', () => cloudRequest?.abort());
-    $('#cloudForm').addEventListener('submit', async event => {
-      event.preventDefault();
-      const question = $('#cloudQuestion').value.trim();
-      if (cloudRequest || !question) return;
-      const controller = new AbortController();
-      cloudRequest = controller;
-      const status = $('#cloudStatus');
-      const reply = $('#cloudReply');
-      $('#cloudSend').disabled = true;
-      $('#cloudStop').hidden = false;
-      reply.textContent = '';
-      status.textContent = '等待云端回答…';
-      const timer = setTimeout(() => controller.abort('timeout'), 100000);
-      try {
-        const response = await fetch('/api/coach/chat', {
-          method:'POST', credentials:'omit', signal:controller.signal,
-          headers:{'Content-Type':'application/json'}, body:JSON.stringify({question})
-        });
-        if (!response.ok) {
-          const data = await response.json();
-          if (cloudRequest === controller) status.textContent = data.error || '云端暂时不可用。';
-          return;
-        }
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        while (true) {
-          const chunk = await reader.read();
-          if (cloudRequest !== controller) return;
-          if (chunk.done) throw new Error('incomplete');
-          buffer += decoder.decode(chunk.value, {stream:true});
-          const lines = buffer.split('\n');
-          buffer = lines.pop();
-          for (const line of lines) {
-            const data = JSON.parse(line);
-            if (data.error || data.done) {
-              status.textContent = data.error || '回答完成';
-              return;
-            }
-            status.textContent = '正在生成…';
-            reply.append(document.createTextNode(data.text));
-          }
-        }
-      } catch {
-        if (cloudRequest === controller) {
-          status.textContent = controller.signal.reason === 'timeout' ? '云端响应超时，请重试。'
-            : controller.signal.aborted ? '已停止生成。' : '连接中断，请稍后重试。';
-        }
-      } finally {
-        clearTimeout(timer);
-        if (cloudRequest === controller) {
-          cloudRequest = null;
-          $('#cloudStop').hidden = true;
-          $('#cloudSend').disabled = false;
-        }
-      }
-    });
-  }
-
   function bindScores() {
-    bindCloud();
     const picker = $('#scoreSelect');
     for (const id of scoreIds) {
       const score = PLAY_ALONG_LESSON_NOTES[id];
@@ -15045,8 +14945,6 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
     const inLesson = !$('#lessonModal').classList.contains('hidden');
     playAlongLesson = liteTrial ? null : inLesson ? session : APP.currentSessionData();
     const canPick = !liteTrial && !inLesson;
-    $('#cloudCoach').hidden = !canPick;
-    if (!canPick) resetCloud();
     const currentId = String(playAlongLesson?.id || 'w1d1').replace(/-p\d+$/, '');
     const id = selectedId || (coach ? suggestedScore() : lastScore || 'w2d2');
     if (canPick && scoreIds.includes(id)) {
@@ -15092,7 +14990,6 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
   }
 
   function closePlayAlong() {
-    resetCloud();
     liteRequest?.abort();
     liteRequest = null;
     if (liteTrial) {
@@ -15107,8 +15004,6 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
   }
 
   function startPlayAlong(event) {
-    resetCloud();
-    $('#cloudCoach').hidden = true;
     liteRequest?.abort();
     liteRequest = null;
     liteErrors = [];
@@ -16495,15 +16390,7 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
     try {
       const health = await fetch('/api/health', { cache: 'no-store' });
       window.PIANO_BACKEND_AVAILABLE = health.ok;
-      if (health.ok) {
-        const capabilities = await health.json();
-        if (capabilities.lite) $('#liteOnline').classList.remove('hidden');
-        if (capabilities.cloud) {
-          $('#cloudForm').classList.remove('hidden');
-          $('#cloudSetup').hidden = true;
-          $('#cloudState').textContent = 'DeepSeek · 已配置';
-        }
-      }
+      if (health.ok && (await health.json()).lite) $('#liteOnline').classList.remove('hidden');
     } catch (error) {
       window.PIANO_BACKEND_AVAILABLE = false;
     }

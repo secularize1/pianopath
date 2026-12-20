@@ -2503,14 +2503,3 @@ body:has(#todayPage:not(.hidden)) {background:var(--night)}
   #playAlongCard .playalong-result-actions .btn {min-width:0;flex:1 0 38%}
   #playAlongCard .playalong-key.black span {font-size:8px;writing-mode:vertical-rl;left:50%;right:auto;transform:translateX(-50%)}
 }
-
-#cloudCoach {margin:18px 0;padding:0 16px;border-radius:16px;border:1px solid #e2bf8955;background:#ffe1a609;color:var(--gold)}
-#cloudCoach summary {cursor:pointer;padding:14px 0;font-weight:550;font-size:15px}
-#cloudCoach summary small {float:right;font-size:12px;color:#d7e8ef;line-height:23px}
-#cloudCoach p,#cloudCoach label,#cloudCoach form small {color:#ccdde3;line-height:1.65;font-size:13px;overflow-wrap:anywhere}
-#cloudQuestion {display:block;width:100%;resize:vertical;background:#071923;border:1px solid #ffffff30;border-radius:12px;color:white;margin:8px 0;padding:12px;font-size:16px}
-#cloudCoach form small {display:block;margin:8px 0 12px}
-#cloudCoach .btn {margin-right:6px}
-#cloudReply {max-height:36vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;font-size:15px;color:#fff6e4;margin:0 0 14px}
-#cloudReply:empty {display:none}
-@media (max-width:440px) {#cloudCoach summary small {float:none;display:block;margin-left:18px}}

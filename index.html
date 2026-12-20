@@ -526,19 +526,6 @@
       <div class="playalong-topline"><span class="eyebrow" id="coachMode">知音 · 本地陪练</span><span class="playalong-device" id="playAlongDevice">键盘 / 触屏</span></div>
       <h2 id="playAlongTitle">跟着亮起的音弹</h2>
       <p class="playalong-subtitle" id="playAlongSubtitle">先听一次示范，再按你的速度弹；错音不会中断整段。</p>
-      <details id="cloudCoach">
-        <summary>✦　云端答疑 <small id="cloudState">未启用</small></summary>
-        <p id="cloudSetup">此页面仅提供本地陪练。使用自己的 MadModel 账号时，请在电脑上运行 python server.py --madmodel，再打开本机网页。</p>
-        <form id="cloudForm" class="hidden">
-          <label for="cloudQuestion">问知音乐理、指法或练习方法</label>
-          <textarea id="cloudQuestion" rows="2" maxlength="800" required placeholder="例如，C 大调上行时，右手在哪个音穿指？"></textarea>
-          <small>只将本次问题发送到清华 MadModel，由 DeepSeek-V4.1-Flash 回答。请勿输入隐私信息。回答仅供参考。</small>
-          <button type="submit" class="btn btn-primary" id="cloudSend">发送问题</button>
-          <button type="button" class="btn btn-soft" id="cloudStop" hidden>停止生成</button>
-          <p id="cloudStatus" role="status"></p>
-          <div id="cloudReply" tabindex="0" aria-label="云端回答"></div>
-        </form>
-      </details>
       <div id="scorePicker" class="hidden">
         <p id="coachIntro"></p>
         <label for="scoreSelect">练习片段</label>
@@ -796,7 +783,7 @@
         <div class="form-actions"><button type="submit" class="btn btn-primary">保存计划</button></div>
       </form>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 2.2.0 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
+      <div class="app-version">琴阶 2.2.1 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -918,7 +905,7 @@
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const status = document.querySelector('#storageStatus');
-      const expectedCache = 'pianopath-v2.2.0';
+      const expectedCache = 'pianopath-v2.2.1';
       let refreshing = false;
       const hadController = Boolean(navigator.serviceWorker.controller);
       const setStatus = (text, state = '') => {

@@ -1,5 +1,7 @@
 # 琴阶 PianoPath
 
+[2.2.1 · 在本机训练知音钢琴问答模型](training/tutor/README.md)
+
 [2.1 知音 Lite · 试弹、模型部署与微调实验](LITE.md)
 
 > 每周 4 小时的钢琴学习工作台：具体练习日排期、逐分钟任务、国内教学资源、学习路径、打卡记录和轻量音乐游戏。
@@ -8,10 +10,6 @@
 [![CSS](https://img.shields.io/badge/CSS-3-1572b6?logo=css3&logoColor=white)](https://developer.mozilla.org/zh-CN/docs/Web/CSS)
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES2020-f7df1e?logo=javascript&logoColor=111)](https://developer.mozilla.org/zh-CN/docs/Web/JavaScript)
 [![Python](https://img.shields.io/badge/Python-3.10+-3776ab?logo=python&logoColor=white)](https://www.python.org/)
-
-## 2.2 · 知音云端答疑
-
-在项目目录运行 `python server.py --madmodel`，按提示粘贴自己的 MadModel 临时登录令牌，回车后在本机网页打开「知音陪练 → 云端答疑」。输入时不会显示令牌。无需下载模型或设置显存。[配置和隐私说明](LITE.md)
 
 ## 2.1 · 知音陪练
 

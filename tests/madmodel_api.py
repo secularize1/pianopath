@@ -69,6 +69,15 @@ class CloudTest(unittest.TestCase):
             self.assertEqual(self.post()[0], 403)
         self.conn.request.assert_not_called()
 
+    def test_login_redirect(self):
+        response = upstream(307)
+        response.headers['Location'] = 'https://example.org/login'
+        self.conn.getresponse.return_value = response
+        status, body = self.post()
+        self.assertEqual(status, 502)
+        self.assertIn('跳转', json.loads(body)['error'])
+        self.conn.request.assert_called_once()
+
     def test_expired(self):
         self.conn.getresponse.return_value = upstream(401)
         status, body = self.post()

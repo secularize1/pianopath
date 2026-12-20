@@ -90,6 +90,10 @@ def stream(handler, text):
             'Accept': 'text/event-stream',
         })
         response = connection.getresponse()
+        # A campus sign-in redirect can indicate an additional network access requirement.
+        # Never forward the bearer token to another URL.
+        if 300 <= response.status < 400:
+            return handler.send_error_json(502, '上游要求跳转，请检查校园网访问权限和 MadModel 登录状态。')
         if response.status in (401, 403):
             return handler.send_error_json(502, '上游登录令牌已过期或无权访问，请更新令牌并重启服务。')
         if response.status == 429:

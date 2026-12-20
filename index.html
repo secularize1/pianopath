@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f7f8f3">
+  <meta name="theme-color" content="#091820">
   <title>琴阶 PianoPath · 每周 4 小时钢琴进阶</title>
   <meta name="description" content="从零基础到精通的 12 周钢琴训练路径：逐分钟练习、国内教学资源、打卡、每日任务与跨设备进度。">
   <meta property="og:title" content="琴阶 PianoPath · 每天一课，练到能演奏">
@@ -19,6 +19,8 @@
 <body>
   <a class="skip-link" href="#todayPage">跳到今日练习</a>
   <div class="app-shell" id="appShell">
+    <main class="main">
+      <header class="topbar">
     <aside class="sidebar" aria-label="主导航">
       <a class="brand" href="#today" data-nav="today" aria-label="琴阶首页">
         <span class="brand-mark" aria-hidden="true">
@@ -50,7 +52,30 @@
         </a>
       </nav>
 
-      <div class="sidebar-spacer"></div>
+    </aside>
+        <div class="mobile-brand">
+          <span class="brand-mark mini" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M9 10h30v28H9z"/><path d="M16 10v17M24 10v17M32 10v17"/></svg></span>
+          <strong>琴阶</strong>
+        </div>
+        <div class="topbar-greeting">
+          <p id="todayDate">11 月 5 日 · 星期四</p>
+          <h1 id="greeting">晚上好，练琴人</h1>
+        </div>
+        <div class="topbar-actions">
+          <button id="coachEntry" type="button" aria-haspopup="dialog"><span class="orbit" aria-hidden="true">✦</span>知音陪练<small>AI</small></button>
+          <button class="icon-button" id="themeToggle" aria-label="切换深色模式" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 15.2A8 8 0 0 1 8.8 4a8.5 8.5 0 1 0 11.2 11.2Z"/></svg></button>
+          <button class="icon-button" id="searchButton" aria-label="搜索教学">
+            <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+          </button>
+          <button class="streak-pill" id="streakButton" aria-label="连续学习天数">
+            <span class="flame">◆</span><strong id="topStreak">0</strong>
+          </button>
+          <button class="avatar-button" id="profileButton" aria-label="账户与同步">C</button>
+          <details class="more-tools"><summary aria-label="更多练习设置"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></svg></summary><div class="tool-menu">      <button class="level-pill" id="levelButton" aria-label="等级与经验值">
+            <span class="level-badge" id="levelBadge">Lv.1</span>
+            <span class="level-track"><i id="levelProgress"></i></span>
+            <strong id="xpValue">0 XP</strong>
+          </button>
 
       <div class="streak-card">
         <div class="streak-top"><span class="flame">◆</span><strong id="sideStreak">0</strong><span>天连续</span></div>
@@ -66,40 +91,18 @@
       <button class="settings-link" id="openSettings" type="button">练习计划设置</button>
 
       <button class="install-button hidden" id="installApp" type="button"><span>▣</span> 安装到桌面</button>
-    </aside>
-
-    <main class="main">
-      <header class="topbar">
-        <div class="mobile-brand">
-          <span class="brand-mark mini" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M9 10h30v28H9z"/><path d="M16 10v17M24 10v17M32 10v17"/></svg></span>
-          <strong>琴阶</strong>
-        </div>
-        <div class="topbar-greeting">
-          <p id="todayDate">11 月 5 日 · 星期四</p>
-          <h1 id="greeting">晚上好，练琴人</h1>
-        </div>
-        <div class="topbar-actions">
-          <button class="icon-button" id="themeToggle" aria-label="切换深色模式" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 15.2A8 8 0 0 1 8.8 4a8.5 8.5 0 1 0 11.2 11.2Z"/></svg></button>
-          <button class="icon-button" id="searchButton" aria-label="搜索教学">
-            <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
-          </button>
-          <button class="streak-pill" id="streakButton" aria-label="连续学习天数">
-            <span class="flame">◆</span><strong id="topStreak">0</strong>
-          </button>
-          <button class="level-pill" id="levelButton" aria-label="等级与经验值">
-            <span class="level-badge" id="levelBadge">Lv.1</span>
-            <span class="level-track"><i id="levelProgress"></i></span>
-            <strong id="xpValue">0 XP</strong>
-          </button>
-          <button class="avatar-button" id="profileButton" aria-label="账户与同步">C</button>
           <div class="sync-status-bar" id="syncStatusBar" role="status" aria-live="polite"><span class="sync-dot"></span><span id="syncStatusText">本地保存</span></div>
+          </div></details>
+
         </div>
       </header>
 
       <div class="page" id="todayPage">
         <section class="home-start">
+          <canvas id="lake" aria-hidden="true"></canvas>
+          <button id="lakeToggle" type="button" aria-label="暂停背景动效" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12m6-12v12"/></svg></button>
           <div class="home-start-copy">
-            <div class="home-kicker"><span class="home-kicker-dot"></span><span id="homeStage"></span><i></i><span id="homeLessonIndex"></span></div>
+            <div class="home-kicker"><span class="home-kicker-dot"></span>今日主课<i></i><span id="homeStage"></span><i></i><span id="homeLessonIndex"></span></div>
             <h2 id="homeLessonTitle">找到中央 C</h2>
             <p id="homeLessonGoal"></p>
             <p class="home-pass-standard" id="homePassStandard"><span>今天过关</span><strong></strong></p>
@@ -107,7 +110,7 @@
               <button class="home-main-cta" id="startToday" type="button">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3L16 10L5 17Z"/></svg><span id="studioAction">开始练习</span><span id="homeLessonDuration"></span>
               </button>
-              <button id="liteHome" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg>知音跟弹</button>
+              <button id="liteHome" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg>选曲跟弹</button>
             </div>
             <div class="home-secondary">
               <button class="home-warm-link quick-link" id="quickPractice" type="button">5 分钟快练 ↗</button>
@@ -121,12 +124,17 @@
         </section>
         <section class="studio-instrument" aria-label="随手弹">
           <div class="studio-panel">
-            <strong><i></i>随手弹</strong><output id="studioPitch">点按琴键试听</output>
+            <strong><i></i>三角钢琴</strong><output id="studioPitch">点击琴键试听</output>
             <button id="homePianoShortcut" type="button" aria-label="打开自由弹电子琴">自由弹奏 <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 8V4h4m4 0h4v4m0 4v4h-4m-4 0H4v-4"/></svg></button>
           </div>
           <div id="studioKeys" role="group" aria-label="钢琴键盘"></div>
         </section>
 
+        <section class="score-shelf" aria-labelledby="scoresTitle">
+          <div><h3 id="scoresTitle">选一段跟弹</h3><button id="allScores" type="button">全部 48 段 →</button></div>
+          <p>先听旋律，再跟着亮键逐音弹。知音会找出错音，带你重练难点。</p>
+          <div id="featuredScores"></div>
+        </section>
         <section class="home-week card">
           <div class="home-section-head">
             <div class="studio-week"><h3>本周练习</h3><span id="homeWeekProgress"></span></div>
@@ -515,9 +523,15 @@
   <div class="modal-backdrop hidden" id="playAlongModal" role="dialog" aria-modal="true" aria-hidden="true" tabindex="-1" aria-labelledby="playAlongTitle">
     <div class="playalong-card" id="playAlongCard" data-total="5">
       <button class="icon-button modal-close" id="closePlayAlong" aria-label="关闭跟弹练习"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-      <div class="playalong-topline"><span class="eyebrow">PLAY ALONG</span><span class="playalong-device" id="playAlongDevice">双排字母键 / 触屏</span></div>
+      <div class="playalong-topline"><span class="eyebrow" id="coachMode">知音 · 本地陪练</span><span class="playalong-device" id="playAlongDevice">键盘 / 触屏</span></div>
       <h2 id="playAlongTitle">跟着亮起的音弹</h2>
       <p class="playalong-subtitle" id="playAlongSubtitle">先听一次示范，再按你的速度弹；错音不会中断整段。</p>
+      <div id="scorePicker" class="hidden">
+        <p id="coachIntro"></p>
+        <label for="scoreSelect">练习片段</label>
+        <select id="scoreSelect"></select>
+        <div id="scorePreview" aria-label="音符预览"></div>
+      </div>
       <div class="playalong-listen-row">
         <button class="btn btn-soft" id="playAlongListen" type="button"><span>◉</span> 听一次示范</button>
         <span id="playAlongListenStatus">示范会逐个播放这组音符</span>
@@ -545,7 +559,7 @@
         <div class="playalong-target-box">
           <small>音高</small>
           <strong id="playAlongTarget" data-pc="0" aria-live="polite">C</strong>
-          <span>按标记八度</span>
+          <span>看准八度</span>
         </div>
         <div class="playalong-keyboard" id="playAlongKeyboard" aria-label="跟弹钢琴键盘"></div>
         <div class="playalong-feedback" id="playAlongFeedback" aria-live="polite">慢一点，弹准比弹快重要。</div>
@@ -558,7 +572,7 @@
         <p id="playAlongResultMessage">每个音都听清了。</p>
         <div class="playalong-result-stats"><span><small>弹对</small><strong id="playAlongCorrect">10</strong></span><span><small>重试</small><strong id="playAlongMistakes">0</strong></span><span><small>奖励</small><strong id="playAlongXp">+15 XP</strong></span></div>
         <section class="lite-coach" aria-live="polite">
-          <strong id="liteFocus"></strong>
+          <span id="methodLabel"></span><strong id="liteFocus"></strong>
           <p id="liteTip"></p>
           <button class="btn btn-soft hidden" type="button" id="liteDrill">只练这几个音</button>
           <div id="liteOnline" class="hidden">
@@ -567,7 +581,7 @@
             <p id="liteAnswer"></p>
           </div>
         </section>
-        <div class="playalong-result-actions"><button class="btn btn-primary" id="playAlongRetry" type="button">再练一次</button><button class="btn btn-soft" id="playAlongReturn" type="button">回到课程</button></div>
+        <div class="playalong-result-actions"><button class="btn btn-primary" id="scoreNext" type="button">下一段</button><button class="btn btn-soft" id="scoreChange" type="button">换一段</button><button class="btn btn-soft" id="playAlongRetry" type="button">再练一次</button><button class="btn btn-soft" id="playAlongReturn" type="button">回到课程</button></div>
       </div>
     </div>
   </div>
@@ -769,7 +783,7 @@
         <div class="form-actions"><button type="submit" class="btn btn-primary">保存计划</button></div>
       </form>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 2.0.0 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
+      <div class="app-version">琴阶 2.1.0 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -885,11 +899,13 @@
       <div class="delete-account-actions"><button type="button" class="btn btn-soft" id="cancelConfirmAction">取消</button><button type="button" class="btn danger-button" id="confirmActionButton">确认</button></div>
     </div>
   </div>
+  <script src="coach-model.js"></script>
   <script src="app.js"></script>
+  <script src="lake.js" defer></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const status = document.querySelector('#storageStatus');
-      const expectedCache = 'pianopath-v2.0.0';
+      const expectedCache = 'pianopath-v2.1.0';
       let refreshing = false;
       const hadController = Boolean(navigator.serviceWorker.controller);
       const setStatus = (text, state = '') => {

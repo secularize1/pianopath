@@ -1,12 +1,12 @@
 # 知音 Lite · 网页试弹
 
-从首页「定制练习计划」进入，点「先试弹 5 个音」，依次弹 C4、D4、E4、F4、G4。可以故意把 E4 弹成 F4，弹完查看错音，点「只练这几个音」。试弹与专项重练不会写入成绩。首页「知音跟弹」按当前主课出题，完整跟弹沿用原来的记录规则。
+从首页「定制练习计划」进入，点「先试弹 5 个音」，依次弹 C4、D4、E4、F4、G4。可以故意把 E4 弹成 F4，弹完查看错音，点「只练这几个音」。试弹与专项重练不会写入成绩。首页「选曲跟弹」默认从《欢乐颂》开始，提供 48 个课程片段，共 41 种音序。部分课用同一组音练不同技巧。课内跟弹对应本课。
 
 ## 两种运行方式
 
-**纯静态网页或单文件**　不请求模型，也不下载权重。浏览器按实际琴键判断音高，在多个错误中取重试最多的位置，同次数优先前一个，截取附近三个音。这里只评估按键，不能判断真实钢琴上的节奏、手型或力度。使用 python tools/build-standalone.py 可重新生成单文件。
+**纯静态网页或单文件**　内置小型决策树，无需联网调用模型。浏览器按实际琴键判断音高，在多个错误中取重试最多的位置，同次数优先前一个，截取附近三个音。这里只评估按键，不能判断真实钢琴上的节奏、手型或力度。使用 python tools/build-standalone.py 可重新生成单文件。
 
-**站点服务器提供 AI**　用户照常使用网页。站点管理员在同一台服务器上启动 llama.cpp 和 Python。以下命令适用于 Bash，模型保存在网站目录之外。使用官方 Qwen3-1.7B GGUF，未加载微调权重。
+**可选的 Qwen 补充建议**　用户照常使用网页。站点管理员在同一台服务器上启动 llama.cpp 和 Python。以下命令适用于 Bash，模型保存在网站目录之外。使用官方 Qwen3-1.7B GGUF，未加载微调权重。
 
 ```sh
 mkdir -p "$HOME/models"
@@ -32,3 +32,17 @@ PIANOPATH_LITE=1 PIANOPATH_NO_BROWSER=1 python server.py
 ## 测试
 
 安装 Playwright 后，设置 CHROME_PATH 指向 Chromium。npm run test:lite 默认检查本地单文件和网页，也可设置 LITE_URL 为不启用模型的本地服务。验证模型时同时设置 LITE_AI=1 和 LITE_URL 指向启用了模型的服务。npm run check 检查课程、版本和页面结构。
+
+
+## 本地模型与视觉资源
+
+顶部「知音陪练」按最近一次跟弹准确率推荐练习，低于 90% 建议重练。复盘时，本地模型根据重试次数与半音距离从定位、拆分、预读、记忆中选择一种练法。模型仅做分类，不提供聊天或音频识别。安装 scikit-learn 后运行 `python training/browser_model.py` 可从 661 条合成数据重新生成 coach-model.js。94 条同模板验证样本只检验是否复现标签规则，不能说明教学效果。
+
+标题字体为 Noto Serif SC 的本地子集，许可见 assets/OFL.txt。Three.js 许可见 assets/THREE-LICENSE.txt。重建动效脚本可运行以下命令。
+
+```sh
+npm install --no-save --package-lock=false three@0.180.0 esbuild@0.25.12
+npx esbuild tools/lake.mjs --bundle --minify --outfile=lake.js --banner:js="/*! $(cat assets/THREE-LICENSE.txt) */"
+sed -i 's/[[:blank:]]*$//' lake.js
+python tools/build-standalone.py
+```

@@ -4983,6 +4983,7 @@
       if (pitch.pc === 0) key.textContent = pitch.name;
       const sound = () => {
         playTone(440 * 2 ** ((midi - 69) / 12), .8, midi);
+        document.dispatchEvent(new CustomEvent('piano:note', {detail:(midi-48)/36}));
         $('#studioPitch').textContent = pitch.name;
         key.classList.add('sounding');
         panel.style.setProperty('--tone', ((midi - 48) / 36 * 85 + 8) + '%');
@@ -5109,15 +5110,103 @@
     playNext();
   }
 
-  function openPlayAlong(event) {
+  const scoreIds = Object.keys(PLAY_ALONG_LESSON_NOTES);
+  const featuredScores = { w2d2:'欢乐颂', w3d3:'小星星', w4d4:'绿袖子', w10d2:'致爱丽丝' };
+  const practiceOrder = [...Object.keys(featuredScores), ...scoreIds.filter(id => !(id in featuredScores))];
+  let lastScore = '';
+  let coachReason = '';
+
+  function chooseMethod(tries, distance) {
+    const features = [tries,distance];
+    let node = window.PIANO_COACH;
+    while (Array.isArray(node)) node = node[features[node[0]] <= node[1] ? 2 : 3];
+    return node;
+  }
+
+  function suggestedScore() {
+    const played = Object.entries(state.playAlong || {}).filter(([id]) => scoreIds.includes(id.replace(/-p\d+$/, '')))
+      .sort((a,b) => String(b[1].updatedAt).localeCompare(String(a[1].updatedAt)));
+    if (!played.length) {
+      coachReason = '从《欢乐颂》的九个音开始。先听哪两个音相同，重复音不用换键。';
+      return 'w2d2';
+    }
+    const [key, result] = played[0];
+    const id = key.replace(/-p\d+$/, '');
+    const retry = result.lastAccuracy < 90;
+    coachReason = `上次「${PLAY_ALONG_LESSON_NOTES[id].title}」音高准确率 ${result.lastAccuracy}%。` +
+      (retry ? '建议放慢速度再练一遍。' : '这次试试下一段。');
+    return retry ? id : nextScore(id);
+  }
+
+  function nextScore(id) {
+    const current = practiceOrder.indexOf(id);
+    const notes = PLAY_ALONG_LESSON_NOTES[id].notes.join(',');
+    for (let step = 1; step < practiceOrder.length; step++) {
+      const candidate = practiceOrder[(current + step) % practiceOrder.length];
+      if (PLAY_ALONG_LESSON_NOTES[candidate].notes.join(',') !== notes) return candidate;
+    }
+    return id;
+  }
+
+  function bindScores() {
+    const picker = $('#scoreSelect');
+    for (const id of scoreIds) {
+      const score = PLAY_ALONG_LESSON_NOTES[id];
+      const [week,day] = id.slice(1).split('d');
+      if (day === '1') {
+        const group = document.createElement('optgroup');
+        group.label = '第 ' + week + ' 周';
+        picker.append(group);
+      }
+      picker.lastChild.append(new Option(`${week}.${day}　${score.title} · ${score.notes.length} 音`, id));
+    }
+    picker.addEventListener('change', () => openPlayAlong(null,picker.value));
+    $('#coachEntry').addEventListener('click', () => openPlayAlong(null,null,true));
+    $('#allScores').addEventListener('click', () => openPlayAlong());
+    $('#scoreChange').addEventListener('click', () => openPlayAlong());
+    $('#scoreNext').addEventListener('click', () => {
+      openPlayAlong(null, liteTrial ? 'w2d2' : nextScore(lastScore));
+      picker.focus();
+    });
+    for (const [id,title] of Object.entries(featuredScores)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.score = id;
+      button.innerHTML = `<span aria-hidden="true">♪</span><strong>${title}</strong><small>${PLAY_ALONG_LESSON_NOTES[id].notes.length} 音</small><b aria-hidden="true">↗</b>`;
+      button.addEventListener('click', () => openPlayAlong(null,id));
+      $('#featuredScores').append(button);
+    }
+  }
+
+  function openPlayAlong(event, selectedId, coach = false) {
+    liteRequest?.abort();
+    liteRequest = null;
+    playAlongActive = false;
     stopPlayAlongDemo();
     liteTrial = event?.currentTarget?.id === 'liteTrial';
     const inLesson = !$('#lessonModal').classList.contains('hidden');
     playAlongLesson = liteTrial ? null : inLesson ? session : APP.currentSessionData();
+    const canPick = !liteTrial && !inLesson;
+    const currentId = String(playAlongLesson?.id || 'w1d1').replace(/-p\d+$/, '');
+    const id = selectedId || (coach ? suggestedScore() : lastScore || 'w2d2');
+    if (canPick && scoreIds.includes(id)) {
+      playAlongLesson = id === currentId ? playAlongLesson : {id, week:Number(id.split('d')[0].slice(1))};
+      lastScore = id;
+    }
     playAlongPattern = playAlongNotesForLesson();
-    $('#playAlongTitle').textContent = '跟着亮起的音弹';
+    $('#scorePicker').classList.toggle('hidden', !canPick);
+    $('#scoreSelect').value = playAlongPattern.id.slice(7);
+    $('#scorePreview').textContent = playAlongPattern.notes.map(n => playAlongPitchForMidi(n).name).join('  ·  ');
+    $('#coachIntro').hidden = !coach;
+    $('#coachIntro').textContent = coachReason;
+    $('#playAlongCard').scrollTop = 0;
+    $('#scoreNext').hidden = inLesson;
+    $('#scoreNext').textContent = liteTrial ? '试试欢乐颂' : '下一段';
+    $('#scoreChange').hidden = !canPick;
+    $('#coachMode').textContent = $('#liteOnline').classList.contains('hidden') ? '知音 Lite · 本地模型' : '知音 Lite · 本地模型 + 在线建议';
+    $('#playAlongTitle').textContent = coach ? '知音为你选段' : canPick ? '选曲跟弹' : '跟着亮起的音弹';
     $('#playAlongReturn').textContent = liteTrial ? '设置计划' : inLesson ? '回到课程' : '回到首页';
-    $('#playAlongSubtitle').textContent = '知音 Lite · 跟着亮起的琴键弹，结束后查看错音和练法。这里只检查音高。';
+    $('#playAlongSubtitle').textContent = '先听示范，再按亮键逐音弹。这里只检查音高，结束后知音会根据错音推荐练法。';
     playAlongSequence = [...playAlongPattern.notes];
     preloadPianoRange(playAlongSequence, [11, 13]);
     playAlongIndex = 0;
@@ -5132,13 +5221,13 @@
     const cue = document.querySelector('#playAlongPatternCue');
     const input = document.querySelector('#playAlongInputNote');
     if (title) title.textContent = playAlongPattern.title;
-    if (cue) cue.textContent = playAlongPattern.cue;
+    if (cue) cue.textContent = canPick ? playAlongPattern.notes.length + ' 个音 · 按自己的速度，弹错可以重试' : playAlongPattern.cue;
     if (input) input.textContent = keyboardInputHint() + '；也可直接点琴键。';
     document.querySelector('#playAlongReady')?.classList.remove('hidden');
     document.querySelector('#playAlongPractice')?.classList.add('hidden');
     document.querySelector('#playAlongResult')?.classList.add('hidden');
     document.querySelector('#playAlongModal')?.classList.remove('hidden');
-    if (liteTrial || event?.currentTarget?.id === 'liteHome') startPlayAlong();
+    if (liteTrial) startPlayAlong();
     document.body.style.overflow = 'hidden';
   }
 
@@ -5162,7 +5251,9 @@
     liteErrors = [];
     liteDrill = event?.currentTarget?.id === 'liteDrill';
     playAlongSequence = liteDrill ? liteFragment.slice() : playAlongPattern.notes.slice();
-    $('#playAlongTitle').textContent = liteDrill ? '慢练难点' : '跟着亮起的音弹';
+    $('#scorePicker').classList.add('hidden');
+    $('#playAlongCard').scrollTop = 0;
+    $('#playAlongTitle').textContent = liteDrill ? '慢练难点' : playAlongPattern.title;
     stopPlayAlongDemo();
     playAlongIndex = 0;
     playAlongCorrect = 0;
@@ -5229,9 +5320,18 @@
     $('#liteFocus').textContent = error
       ? `第${index + 1}音 · ${name(playAlongSequence[index])} 重试了 ${error.count} 次`
       : '每个音都一次弹对了';
-    $('#liteTip').textContent = error
-      ? `最后一次误按了 ${name(error.note)}。先念出 ${liteFragment.map(name).join(' → ')}，再慢弹两遍。`
-      : liteDrill ? '回到完整片段，看看能不能一遍弹准。' : '下一轮先念音名再落键，试着少看一次提示。';
+    $('#liteTip').textContent = liteDrill ? '回到完整片段，看看能不能一遍弹准。' : '下一轮先念音名再落键，试着少看一次提示。';
+    const method = chooseMethod(error?.count || 0, error ? Math.abs(error.note - playAlongSequence[index]) : 0);
+    $('#methodLabel').textContent = '知音推荐 · ' + method + '练习';
+    if (error) {
+      const target = playAlongSequence[index];
+      const drill = {
+        '定位': `从 ${name(error.note)} 往${target > error.note ? '右' : '左'}数 ${Math.abs(target-error.note)} 个半音到 ${name(target)}，黑白键都算，不数起点。`,
+        '拆分': `单独找到并弹准 ${name(target)} 三次，再接回前后音。`,
+        '预读': '落键前先看下一个音，念出音名再弹。'
+      };
+      $('#liteTip').textContent = `最后误按了 ${name(error.note)}。${drill[method]}慢弹 ${liteFragment.map(name).join(' → ')} 两遍。`;
+    }
     $('#liteDrill').classList.toggle('hidden', !error);
     $('#liteAnswer').textContent = '';
     $('#liteAsk').disabled = false;
@@ -5651,7 +5751,15 @@
       openPlayAlong(event);
     });
     $('#studioPlan').addEventListener('click', () => openOnboarding(true));
+    const moreTools = $('.more-tools');
+    document.addEventListener('click', event => {
+      if (!event.target.closest('.more-tools summary')) moreTools.open = false;
+    });
+    moreTools.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { moreTools.open = false; moreTools.querySelector('summary').focus(); }
+    });
     bindStudioKeys();
+    bindScores();
     $('#liteHome').addEventListener('click', openPlayAlong);
     $('#liteDrill').addEventListener('click', startPlayAlong);
     $('#liteAsk').addEventListener('click', requestLiteAdvice);

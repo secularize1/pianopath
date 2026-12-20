@@ -1,6 +1,6 @@
 # 琴阶 PianoPath
 
-[2.0_lite 知音 Lite · 试弹、模型部署与微调实验](LITE.md)
+[2.1 知音 Lite · 试弹、模型部署与微调实验](LITE.md)
 
 > 每周 4 小时的钢琴学习工作台：具体练习日排期、逐分钟任务、国内教学资源、学习路径、打卡记录和轻量音乐游戏。
 
@@ -9,9 +9,11 @@
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES2020-f7df1e?logo=javascript&logoColor=111)](https://developer.mozilla.org/zh-CN/docs/Web/JavaScript)
 [![Python](https://img.shields.io/badge/Python-3.10+-3776ab?logo=python&logoColor=white)](https://www.python.org/)
 
-## 2.0_lite · 湖畔琴房
+## 2.1 · 知音陪练
 
-首页可直接按琴键试听。桌面覆盖 C3 到 C6，手机覆盖 C4 到 C5。点「知音跟弹」练习当前课，或从「定制练习计划」设置目标。静态网站可本地纠错，AI 练法需要单独启用推理服务。
+首页「选曲跟弹」可直接选 48 个课程片段。先听示范，再按亮键逐个弹，完成后看错音复盘，可以只练难点或换下一段。「知音陪练」会根据最近一次的音高准确率建议重练或换段，浏览器里的分类器负责挑选练法。跟弹记录单独保存，不推进主课。
+
+桌面首页键盘覆盖 C3 到 C6，手机覆盖 C4 到 C5。湖面光点使用 Three.js，支持暂停、减少动态效果和无 WebGL 时的静态背景。
 
 ## 产品概览
 

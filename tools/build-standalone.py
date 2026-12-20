@@ -24,6 +24,12 @@ def main() -> None:
     data = (ROOT / "data.js").read_text(encoding="utf-8")
     app = (ROOT / "app.js").read_text(encoding="utf-8")
 
+    for script in ("coach-model.js", "lake.js"):
+        code = (ROOT / script).read_text(encoding="utf-8")
+        html = html.replace(f'<script src="{script}"' + (' defer' if script == 'lake.js' else '') + '></script>',
+                            '<script>' + code + '</script>')
+    html = html.replace('</head>', '<!-- ' + (ROOT / 'assets/OFL.txt').read_text(encoding='utf8') + ' -->\n</head>')
+
     # The web build derives piano sample paths from a zone manifest. A single-file
     # build needs literal data URIs so the file can be opened directly from disk.
     piano_start = app.index("  const PIANO_SAMPLE_ZONES =")

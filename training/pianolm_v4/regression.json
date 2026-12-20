@@ -1,0 +1,457 @@
+[
+ {
+  "category": "held",
+  "question": "D大调从主音上行一个八度依次弹什么音？",
+  "answer": "D E F# G A B C# D"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 I 级三和弦原位，从低到高只写音名。",
+  "answer": "D F# A"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 I 级三和弦第一转位，从低到高只写音名。",
+  "answer": "F# A D"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 I 级三和弦第二转位，从低到高只写音名。",
+  "answer": "A D F#"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 ii 级三和弦原位，从低到高只写音名。",
+  "answer": "E G B"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 ii 级三和弦第一转位，从低到高只写音名。",
+  "answer": "G B E"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 ii 级三和弦第二转位，从低到高只写音名。",
+  "answer": "B E G"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 iii 级三和弦原位，从低到高只写音名。",
+  "answer": "F# A C#"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 iii 级三和弦第一转位，从低到高只写音名。",
+  "answer": "A C# F#"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 iii 级三和弦第二转位，从低到高只写音名。",
+  "answer": "C# F# A"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 IV 级三和弦原位，从低到高只写音名。",
+  "answer": "G B D"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 IV 级三和弦第一转位，从低到高只写音名。",
+  "answer": "B D G"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 IV 级三和弦第二转位，从低到高只写音名。",
+  "answer": "D G B"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 V 级三和弦原位，从低到高只写音名。",
+  "answer": "A C# E"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 V 级三和弦第一转位，从低到高只写音名。",
+  "answer": "C# E A"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 V 级三和弦第二转位，从低到高只写音名。",
+  "answer": "E A C#"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 vi 级三和弦原位，从低到高只写音名。",
+  "answer": "B D F#"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 vi 级三和弦第一转位，从低到高只写音名。",
+  "answer": "D F# B"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 vi 级三和弦第二转位，从低到高只写音名。",
+  "answer": "F# B D"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 vii° 级三和弦原位，从低到高只写音名。",
+  "answer": "C# E G"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 vii° 级三和弦第一转位，从低到高只写音名。",
+  "answer": "E G C#"
+ },
+ {
+  "category": "held",
+  "question": "D大调的 vii° 级三和弦第二转位，从低到高只写音名。",
+  "answer": "G C# E"
+ },
+ {
+  "category": "held",
+  "question": "D大调单八度左手上行，只写指法数字。",
+  "answer": "54321321"
+ },
+ {
+  "category": "held",
+  "question": "D大调单八度右手上行，只写指法数字。",
+  "answer": "12312345"
+ },
+ {
+  "category": "held",
+  "question": "D大调一个八度，双手上行怎么弹？",
+  "answer": "右手 12312345，左手 54321321。1 指是拇指，5 指是小指。"
+ },
+ {
+  "category": "held",
+  "question": "D大调单八度左手下行，只写指法数字。",
+  "answer": "12312345"
+ },
+ {
+  "category": "held",
+  "question": "D大调单八度右手下行，只写指法数字。",
+  "answer": "54321321"
+ },
+ {
+  "category": "held",
+  "question": "D大调一个八度，双手下行怎么弹？",
+  "answer": "右手 54321321，左手 12312345。1 指是拇指，5 指是小指。"
+ },
+ {
+  "category": "held",
+  "question": "D大调一八度右手上行什么时候穿指？",
+  "answer": "用 3 指弹 F# 后，拇指从下方穿过，弹 G。"
+ },
+ {
+  "category": "held",
+  "question": "C5 的 MIDI 编号是多少？只写数字。",
+  "answer": "72"
+ },
+ {
+  "category": "held",
+  "question": "C#5 的 MIDI 编号是多少？只写数字。",
+  "answer": "73"
+ },
+ {
+  "category": "held",
+  "question": "D5 的 MIDI 编号是多少？只写数字。",
+  "answer": "74"
+ },
+ {
+  "category": "held",
+  "question": "D#5 的 MIDI 编号是多少？只写数字。",
+  "answer": "75"
+ },
+ {
+  "category": "held",
+  "question": "E5 的 MIDI 编号是多少？只写数字。",
+  "answer": "76"
+ },
+ {
+  "category": "held",
+  "question": "F5 的 MIDI 编号是多少？只写数字。",
+  "answer": "77"
+ },
+ {
+  "category": "held",
+  "question": "F#5 的 MIDI 编号是多少？只写数字。",
+  "answer": "78"
+ },
+ {
+  "category": "held",
+  "question": "G5 的 MIDI 编号是多少？只写数字。",
+  "answer": "79"
+ },
+ {
+  "category": "held",
+  "question": "G#5 的 MIDI 编号是多少？只写数字。",
+  "answer": "80"
+ },
+ {
+  "category": "held",
+  "question": "A5 的 MIDI 编号是多少？只写数字。",
+  "answer": "81"
+ },
+ {
+  "category": "held",
+  "question": "A#5 的 MIDI 编号是多少？只写数字。",
+  "answer": "82"
+ },
+ {
+  "category": "held",
+  "question": "B5 的 MIDI 编号是多少？只写数字。",
+  "answer": "83"
+ },
+ {
+  "category": "seen",
+  "question": "C大调的 I 级三和弦原位，从低到高只写音名。",
+  "answer": "C E G"
+ },
+ {
+  "category": "seen",
+  "question": "C大调的 I 级三和弦第一转位，从低到高只写音名。",
+  "answer": "E G C"
+ },
+ {
+  "category": "seen",
+  "question": "C大调的 I 级三和弦第二转位，从低到高只写音名。",
+  "answer": "G C E"
+ },
+ {
+  "category": "seen",
+  "question": "C大调单八度左手上行，只写指法数字。",
+  "answer": "54321321"
+ },
+ {
+  "category": "seen",
+  "question": "C大调单八度右手上行，只写指法数字。",
+  "answer": "12312345"
+ },
+ {
+  "category": "seen",
+  "question": "C大调单八度左手下行，只写指法数字。",
+  "answer": "12312345"
+ },
+ {
+  "category": "seen",
+  "question": "C大调单八度右手下行，只写指法数字。",
+  "answer": "54321321"
+ },
+ {
+  "category": "seen",
+  "question": "G大调的 V 级三和弦原位，从低到高只写音名。",
+  "answer": "D F# A"
+ },
+ {
+  "category": "seen",
+  "question": "G大调的 V 级三和弦第一转位，从低到高只写音名。",
+  "answer": "F# A D"
+ },
+ {
+  "category": "seen",
+  "question": "G大调的 V 级三和弦第二转位，从低到高只写音名。",
+  "answer": "A D F#"
+ },
+ {
+  "category": "seen",
+  "question": "C4 的 MIDI 编号是多少？只写数字。",
+  "answer": "60"
+ },
+ {
+  "category": "seen",
+  "question": "C#4 的 MIDI 编号是多少？只写数字。",
+  "answer": "61"
+ },
+ {
+  "category": "seen",
+  "question": "D4 的 MIDI 编号是多少？只写数字。",
+  "answer": "62"
+ },
+ {
+  "category": "seen",
+  "question": "E4 的 MIDI 编号是多少？只写数字。",
+  "answer": "64"
+ },
+ {
+  "category": "keys",
+  "question": "从 C 大调的 D 开始，用同一组音上行一八度，列出八个音。",
+  "answer": "D E F G A B C D"
+ },
+ {
+  "category": "keys",
+  "question": "保持C大调的调号，起音为D，沿音阶向上弹到高八度的D。只写八个音名。",
+  "answer": "D E F G A B C D"
+ },
+ {
+  "category": "keys",
+  "question": "从 G 大调的 D 开始，用同一组音上行一八度，列出八个音。",
+  "answer": "D E F# G A B C D"
+ },
+ {
+  "category": "keys",
+  "question": "保持G大调的调号，起音为D，沿音阶向上弹到高八度的D。只写八个音名。",
+  "answer": "D E F# G A B C D"
+ },
+ {
+  "category": "keys",
+  "question": "从 D 大调的 D 开始，用同一组音上行一八度，列出八个音。",
+  "answer": "D E F# G A B C# D"
+ },
+ {
+  "category": "keys",
+  "question": "保持D大调的调号，起音为D，沿音阶向上弹到高八度的D。只写八个音名。",
+  "answer": "D E F# G A B C# D"
+ },
+ {
+  "category": "keys",
+  "question": "从 A 大调的 D 开始，用同一组音上行一八度，列出八个音。",
+  "answer": "D E F# G# A B C# D"
+ },
+ {
+  "category": "keys",
+  "question": "保持A大调的调号，起音为D，沿音阶向上弹到高八度的D。只写八个音名。",
+  "answer": "D E F# G# A B C# D"
+ },
+ {
+  "category": "keys",
+  "question": "从 C 大调的 G 开始，用同一组音上行一八度，列出八个音。",
+  "answer": "G A B C D E F G"
+ },
+ {
+  "category": "keys",
+  "question": "保持C大调的调号，起音为G，沿音阶向上弹到高八度的G。只写八个音名。",
+  "answer": "G A B C D E F G"
+ },
+ {
+  "category": "keys",
+  "question": "从 G 大调的 G 开始，用同一组音上行一八度，列出八个音。",
+  "answer": "G A B C D E F# G"
+ },
+ {
+  "category": "keys",
+  "question": "保持G大调的调号，起音为G，沿音阶向上弹到高八度的G。只写八个音名。",
+  "answer": "G A B C D E F# G"
+ },
+ {
+  "category": "keys",
+  "question": "从 D 大调的 G 开始，用同一组音上行一八度，列出八个音。",
+  "answer": "G A B C# D E F# G"
+ },
+ {
+  "category": "keys",
+  "question": "保持D大调的调号，起音为G，沿音阶向上弹到高八度的G。只写八个音名。",
+  "answer": "G A B C# D E F# G"
+ },
+ {
+  "category": "keys",
+  "question": "C大调从主音上行一个八度依次弹什么音？",
+  "answer": "C D E F G A B C"
+ },
+ {
+  "category": "keys",
+  "question": "G大调从主音上行一个八度依次弹什么音？",
+  "answer": "G A B C D E F# G"
+ },
+ {
+  "category": "keys",
+  "question": "D大调从主音上行一个八度依次弹什么音？",
+  "answer": "D E F# G A B C# D"
+ },
+ {
+  "category": "keys",
+  "question": "A大调从主音上行一个八度依次弹什么音？",
+  "answer": "A B C# D E F# G# A"
+ },
+ {
+  "category": "hints",
+  "question": "已知C大调的调号无升降号。从 C 大调的 D 开始，用同一组音上行一八度，列出八个音。",
+  "answer": "D E F G A B C D"
+ },
+ {
+  "category": "hints",
+  "question": "已知C大调的调号无升降号。保持C大调的调号，起音为D，沿音阶向上弹到高八度的D。只写八个音名。",
+  "answer": "D E F G A B C D"
+ },
+ {
+  "category": "hints",
+  "question": "已知G大调的调号只升 F。从 G 大调的 D 开始，用同一组音上行一八度，列出八个音。",
+  "answer": "D E F# G A B C D"
+ },
+ {
+  "category": "hints",
+  "question": "已知G大调的调号只升 F。保持G大调的调号，起音为D，沿音阶向上弹到高八度的D。只写八个音名。",
+  "answer": "D E F# G A B C D"
+ },
+ {
+  "category": "hints",
+  "question": "已知D大调的调号只升 F 和 C。从 D 大调的 D 开始，用同一组音上行一八度，列出八个音。",
+  "answer": "D E F# G A B C# D"
+ },
+ {
+  "category": "hints",
+  "question": "已知D大调的调号只升 F 和 C。保持D大调的调号，起音为D，沿音阶向上弹到高八度的D。只写八个音名。",
+  "answer": "D E F# G A B C# D"
+ },
+ {
+  "category": "hints",
+  "question": "已知A大调的调号只升 F、C 和 G。从 A 大调的 D 开始，用同一组音上行一八度，列出八个音。",
+  "answer": "D E F# G# A B C# D"
+ },
+ {
+  "category": "hints",
+  "question": "已知A大调的调号只升 F、C 和 G。保持A大调的调号，起音为D，沿音阶向上弹到高八度的D。只写八个音名。",
+  "answer": "D E F# G# A B C# D"
+ },
+ {
+  "category": "hints",
+  "question": "已知C大调的调号无升降号。从 C 大调的 G 开始，用同一组音上行一八度，列出八个音。",
+  "answer": "G A B C D E F G"
+ },
+ {
+  "category": "hints",
+  "question": "已知C大调的调号无升降号。保持C大调的调号，起音为G，沿音阶向上弹到高八度的G。只写八个音名。",
+  "answer": "G A B C D E F G"
+ },
+ {
+  "category": "hints",
+  "question": "已知G大调的调号只升 F。从 G 大调的 G 开始，用同一组音上行一八度，列出八个音。",
+  "answer": "G A B C D E F# G"
+ },
+ {
+  "category": "hints",
+  "question": "已知G大调的调号只升 F。保持G大调的调号，起音为G，沿音阶向上弹到高八度的G。只写八个音名。",
+  "answer": "G A B C D E F# G"
+ },
+ {
+  "category": "hints",
+  "question": "已知D大调的调号只升 F 和 C。从 D 大调的 G 开始，用同一组音上行一八度，列出八个音。",
+  "answer": "G A B C# D E F# G"
+ },
+ {
+  "category": "hints",
+  "question": "已知D大调的调号只升 F 和 C。保持D大调的调号，起音为G，沿音阶向上弹到高八度的G。只写八个音名。",
+  "answer": "G A B C# D E F# G"
+ },
+ {
+  "category": "hints",
+  "question": "已知C大调的调号无升降号。C大调从主音上行一个八度依次弹什么音？",
+  "answer": "C D E F G A B C"
+ },
+ {
+  "category": "hints",
+  "question": "已知G大调的调号只升 F。G大调从主音上行一个八度依次弹什么音？",
+  "answer": "G A B C D E F# G"
+ },
+ {
+  "category": "hints",
+  "question": "已知D大调的调号只升 F 和 C。D大调从主音上行一个八度依次弹什么音？",
+  "answer": "D E F# G A B C# D"
+ },
+ {
+  "category": "hints",
+  "question": "已知A大调的调号只升 F、C 和 G。A大调从主音上行一个八度依次弹什么音？",
+  "answer": "A B C# D E F# G# A"
+ }
+]

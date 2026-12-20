@@ -1,5 +1,7 @@
 # 琴阶 PianoPath
 
+[知音 PianoLM V4 · 本地课程学习对照实验](training/pianolm_v4/README.md)
+
 [2.2.1 · 在本机训练知音钢琴问答模型](training/tutor/README.md)
 
 [2.1 知音 Lite · 试弹、模型部署与微调实验](LITE.md)

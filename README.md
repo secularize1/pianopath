@@ -493,22 +493,7 @@ PianoPath/
 └── data/pianopath.db
 ```
 
-## 部署
 
-### GitHub Pages
-
-上传至公共仓库后：
-
-1. 打开仓库 **Settings → Pages**。
-2. Source 选择 **Deploy from a branch**。
-3. Branch 选择 `main` / root。
-4. 保存后访问 `https://<username>.github.io/<repo>/`。
-
-GitHub Pages 无后端，应用会使用浏览器本地存储；前端功能完整可用。
-
-### 任意静态托管
-
-将以下文件上传到网站根目录即可：`index.html`、`styles.css`、`app.js`、`data.js`、`sw.js`、`manifest.webmanifest`、`assets/`。
 
 ## 素材说明
 

@@ -1,0 +1,58 @@
+[
+  {
+    "question": "C大调的 I 级三和弦原位，从低到高只写音名。",
+    "answer": "C E G"
+  },
+  {
+    "question": "C大调的 I 级三和弦第一转位，从低到高只写音名。",
+    "answer": "E G C"
+  },
+  {
+    "question": "C大调的 I 级三和弦第二转位，从低到高只写音名。",
+    "answer": "G C E"
+  },
+  {
+    "question": "C大调单八度左手上行，只写指法数字。",
+    "answer": "54321321"
+  },
+  {
+    "question": "C大调单八度右手上行，只写指法数字。",
+    "answer": "12312345"
+  },
+  {
+    "question": "C大调单八度左手下行，只写指法数字。",
+    "answer": "12312345"
+  },
+  {
+    "question": "C大调单八度右手下行，只写指法数字。",
+    "answer": "54321321"
+  },
+  {
+    "question": "G大调的 V 级三和弦原位，从低到高只写音名。",
+    "answer": "D F# A"
+  },
+  {
+    "question": "G大调的 V 级三和弦第一转位，从低到高只写音名。",
+    "answer": "F# A D"
+  },
+  {
+    "question": "G大调的 V 级三和弦第二转位，从低到高只写音名。",
+    "answer": "A D F#"
+  },
+  {
+    "question": "C4 的 MIDI 编号是多少？只写数字。",
+    "answer": "60"
+  },
+  {
+    "question": "C#4 的 MIDI 编号是多少？只写数字。",
+    "answer": "61"
+  },
+  {
+    "question": "D4 的 MIDI 编号是多少？只写数字。",
+    "answer": "62"
+  },
+  {
+    "question": "E4 的 MIDI 编号是多少？只写数字。",
+    "answer": "64"
+  }
+]

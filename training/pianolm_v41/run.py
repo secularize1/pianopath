@@ -40,7 +40,7 @@ def predict(model, tok, items, path, name, micro):
     return sum(r["scores"]["答案"] for r in records) / len(records)
 
 
-def fit(base, tok, rows, dev, out, cfg, resume=False, pause=0):
+def fit(base, tok, rows, dev, out, cfg, resume=False, pause=0, *, evaluator=predict, metric="direct"):
     seed = cfg["seed"]
     random.seed(seed)
     torch.manual_seed(seed)
@@ -123,13 +123,13 @@ def fit(base, tok, rows, dev, out, cfg, resume=False, pause=0):
         if check:
             with torch.random.fork_rng():
                 vloss = validate(model, valid, tok.eos_token_id, micro)
-                direct = predict(model, tok, dev, folder, "dev", micro)
+                direct = evaluator(model, tok, dev, folder, "dev", micro)
             improved = (direct, -vloss) > best
             if improved:
                 best = (direct, -vloss)
             history.append([step, window / count, vloss, direct, lr])
             print(
-                f"{step}/{total} train={window / count:.4f} dev={vloss:.4f} direct={direct:.2%}",
+                f"{step}/{total} train={window / count:.4f} dev={vloss:.4f} {metric}={direct:.2%}",
                 flush=True,
             )
             window, count = 0.0, 0
@@ -151,11 +151,11 @@ def fit(base, tok, rows, dev, out, cfg, resume=False, pause=0):
         tmp = out / "metrics.tmp"
         with tmp.open("w", encoding="utf8", newline="") as f:
             w = csv.writer(f)
-            w.writerow(["step", "train_loss", "dev_loss", "dev_direct", "lr"])
+            w.writerow(["step", "train_loss", "dev_loss", f"dev_{metric}", "lr"])
             w.writerows(history)
         tmp.replace(out / "metrics.csv")
         if check and improved:
-            atomic_json(out / "best.json", dict(checkpoint=folder.name, direct=direct, dev_loss=vloss))
+            atomic_json(out / "best.json", {"checkpoint": folder.name, metric: direct, "dev_loss": vloss})
         atomic_json(out / "latest.json", dict(checkpoint=folder.name, evaluated=check, done=done))
         if old:
             import re

@@ -17,10 +17,11 @@ from experiment import grade, load, report, sample, schedule
 SYSTEM = "你是知音钢琴老师。用简短中文回答钢琴和乐理问题。先给结论，必要时补一个练习。不确定时说明限制。"
 
 
-def prompt(tok, question):
+def prompt(tok, question, history=()):
     encoded = tok.apply_chat_template(
         [
             {"role": "system", "content": SYSTEM},
+            *history,
             {"role": "user", "content": question},
         ],
         tokenize=True,
@@ -37,7 +38,7 @@ def prompt(tok, question):
 
 
 def encode(tok, row):
-    prefix = prompt(tok, row["question"])
+    prefix = prompt(tok, row["question"], row.get("history", ()))
     target = tok.encode(row["answer"], add_special_tokens=False) + [tok.eos_token_id]
     if not prefix or len(prefix) + len(target) > 384:
         raise ValueError(row["question"])

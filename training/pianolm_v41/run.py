@@ -40,7 +40,7 @@ def predict(model, tok, items, path, name, micro):
     return sum(r["scores"]["答案"] for r in records) / len(records)
 
 
-def fit(base, tok, rows, dev, out, cfg, resume=False, pause=0, *, evaluator=predict, metric="direct"):
+def fit(base, tok, rows, dev, out, cfg, resume=False, pause=0, *, evaluator=predict, metric="direct", initialize=None):
     seed = cfg["seed"]
     random.seed(seed)
     torch.manual_seed(seed)
@@ -69,7 +69,10 @@ def fit(base, tok, rows, dev, out, cfg, resume=False, pause=0, *, evaluator=pred
     else:
         out.mkdir(parents=True, exist_ok=False)
         atomic_json(out / "config.json", cfg)
-        model = PeftModel.from_pretrained(base, cfg["init"], is_trainable=True, local_files_only=True)
+        if initialize is None:
+            model = PeftModel.from_pretrained(base, cfg["init"], is_trainable=True, local_files_only=True)
+        else:
+            model = initialize(base)
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=5e-5)
     scheduler = torch.optim.lr_scheduler.LambdaLR(opt, lambda step: curve(step, total))

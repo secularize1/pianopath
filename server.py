@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import lite
+import tutor_api
 import os
 import re
 import secrets
@@ -39,7 +40,7 @@ LOCK = threading.Lock()
 ATTEMPTS: dict[str, list[float]] = {}
 ATTEMPTS_LOCK = threading.Lock()
 PUBLIC_FILES = {
-    "lake.js", "coach-model.js", "assets/serif.woff2", "assets/OFL.txt", "assets/THREE-LICENSE.txt",
+    "knowledge.js", "tutor.js", "tutor-ui.js", "lake.js", "coach-model.js", "assets/serif.woff2", "assets/OFL.txt", "assets/THREE-LICENSE.txt",
     "index.html", "styles.css", "legal.css", "app.js", "data.js", "manifest.webmanifest",
     "sw.js", "privacy.html", "terms.html", "琴阶PianoPath.html",
     "assets/hero-piano.jpg", "assets/icon.svg", "assets/icon-192.png",
@@ -160,6 +161,7 @@ def db() -> sqlite3.Connection:
 
 def init_db() -> None:
     with db() as connection:
+        tutor_api.seed(connection)
         connection.executescript(
             """
             CREATE TABLE IF NOT EXISTS users (
@@ -256,7 +258,7 @@ def public_path(path: str) -> bool:
 
 
 class Handler(SimpleHTTPRequestHandler):
-    server_version = "PianoPath/2.2.1"
+    server_version = "PianoPath/2.3.0"
     # Some Windows registries classify .js as text/plain. Keep nosniff enabled.
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,
@@ -442,6 +444,17 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_error_json(403, "invalid_origin")
         ip = self.client_address[0]
         try:
+            if path in ("/api/tutor/lookup", "/api/tutor/web"):
+                if self.headers.get_content_type() != "application/json" or not 0 < int(self.headers.get("Content-Length", "0")) <= 2048:
+                    return self.send_error_json(400, "invalid_request")
+                query = self.read_json().get("q")
+                if not isinstance(query, str) or not 1 <= len(query.strip()) <= 100:
+                    return self.send_error_json(400, "invalid_query")
+                if path.endswith("/web"):
+                    status, result = tutor_api.web(query.strip())
+                    return self.send_json(result, status)
+                with db() as connection:
+                    return self.send_json({"cards": tutor_api.lookup(connection, query)})
             if path == "/api/lite" and lite.ENABLED:
                 if self.headers.get_content_type() != "application/json" or int(self.headers.get("Content-Length", "0")) > 512:
                     return self.send_error_json(400, "invalid_request")

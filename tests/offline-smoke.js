@@ -158,6 +158,11 @@ async function waitForOfflineState(page, expectedCache, { coreReady = false, ful
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.waitForTimeout(1000);
     assert.equal(await page.locator('#todayPage').isVisible(), true, 'offline home unavailable');
+    await page.click('#tutorOpen');
+    await page.fill('#tutorInput','D 大调 vi 级第二转位');
+    await page.press('#tutorInput','Enter');
+    assert.match(await page.innerText('#tutorAnswer'),/F#\s+B\s+D/);
+    await page.click('#tutorClose');
     for (const [route, title] of pages) {
       await legal.goto(new URL(`${route}?source=offline`, appOrigin).href);
       assert.equal(await legal.locator('h1').innerText({ timeout: 3000 }), title, `wrong offline page: ${route}`);

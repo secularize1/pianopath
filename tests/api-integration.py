@@ -60,10 +60,15 @@ def main():
             time.sleep(.1)
         else:
             raise RuntimeError("server did not start")
-        for script in ("app.js", "data.js", "sw.js"):
+        for script in ("app.js", "data.js", "sw.js", "tutor.js", "knowledge.js", "tutor-ui.js"):
             with urllib.request.urlopen(f"{base}/{script}", timeout=10) as response:
                 assert response.headers.get_content_type() == "text/javascript"
                 assert response.headers["X-Content-Type-Options"] == "nosniff"
+        status, result, _ = request(base, "/api/tutor/lookup", "POST", {"q": "三连音怎么练"})
+        assert status == 200 and "三份" in result["cards"][0]["answer"]
+        for route in ("web", "lookup"):
+            for invalid in ("", "a" * 101, 3):
+                assert request(base, "/api/tutor/" + route, "POST", {"q": invalid})[0] == 400
         assert health["accounts"] is True
         assert health["legalVersion"] == "2026-11-08"
         privacy_status, privacy_html = request_html(base, "/privacy.html")

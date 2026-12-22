@@ -2503,3 +2503,68 @@ body:has(#todayPage:not(.hidden)) {background:var(--night)}
   #playAlongCard .playalong-result-actions .btn {min-width:0;flex:1 0 38%}
   #playAlongCard .playalong-key.black span {font-size:8px;writing-mode:vertical-rl;left:50%;right:auto;transform:translateX(-50%)}
 }
+
+/* 知音 · 本地问答与按需检索 */
+#tutorOpen {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  border:1px solid #efcc90a8;color:#ffe3b9;background:linear-gradient(115deg,#f0aa5233,#edbb7612);
+  min-height:42px;padding:0 15px;border-radius:24px;font-size:14px;white-space:nowrap;
+}
+#tutorOpen:hover {box-shadow:0 0 22px #eab76233}
+#coachEntry {background:transparent;color:#dae4e8;border-color:#ffffff36;padding:0 13px;white-space:nowrap}
+body:has(#tutor[open]) {overflow:hidden}
+#tutor {
+  margin:auto;width:min(608px,94vw);max-width:94vw;max-height:88dvh;
+  color:#f5f0e7;border:1px solid #93b8c450;padding:clamp(18px,4vw,32px);
+  border-radius:24px;overscroll-behavior:contain;box-shadow:0 32px 100px #0007;
+  background:radial-gradient(ellipse at top right,#28464b,transparent 60%),#0c1c26;
+  font-size:15px;line-height:1.65;color-scheme:dark;
+}
+#tutor::backdrop {background:#010c16ac;backdrop-filter:blur(8px)}
+#tutor :focus-visible {outline:2px solid #ecbd76;outline-offset:3px}
+#tutor button {font:inherit;cursor:pointer}
+#tutor .tutor-head,#tutorForm,#tutor .tutor-web,#tutorLinks>div {display:flex;align-items:center;gap:14px}
+#tutor .tutor-head {justify-content:space-between;align-items:flex-start}
+#tutor .tutor-brand {font:600 11px system-ui;letter-spacing:.16em;color:#f0cb91}
+#tutor h2 {font-family:serif;font-size:clamp(24px,5vw,32px);font-weight:500;margin:6px 0 17px;letter-spacing:.025em}
+#tutor #tutorClose {background:#ffffff0c;color:#eaf3ef;border:1px solid #ffffff30;width:38px;height:38px;border-radius:50%;font-size:24px;line-height:1}
+#tutorForm {padding:5px;border-radius:15px;background:#06151dc9;border:1px solid #9cbdc865;gap:4px}
+#tutorForm input {background:none;color:white;border:0;min-width:0;flex:1;font:inherit;font-size:16px;padding:7px 9px}
+#tutorForm input::placeholder {color:#a7bbc2;font-size:14px}
+#tutor #tutorInput:focus {outline:none}
+#tutorForm:focus-within {border-color:#ffdb9d}
+#tutor #tutorForm button {background:#f5d39e;color:#172a32;font-weight:650;border-radius:11px;padding:9px 16px}
+#tutorChips {display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+#tutor #tutorChips button,#tutor #tutorSearch {background:#19313b;color:#d9e9ed;border:1px solid #ffffff25;border-radius:24px;padding:6px 12px;font-size:13px}
+#tutor #tutorSearch {flex:none;color:#ffdda6;border-color:#ebc68655;padding:9px 13px}
+#tutor button:hover {filter:brightness(1.22)}
+#tutor button:disabled {opacity:.6;cursor:default}
+#tutor p {margin:0;color:#bdced3;font-size:14px}
+#tutor article {background:#e2ede909;border:1px solid #b1d4ca24;padding:17px 19px;border-radius:16px;margin:12px 0}
+#tutor h3 {font-size:18px;color:#f8f4ea;margin:4px 0 7px}
+#tutor article p {color:#f8f4ea;font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+#tutor article div {margin-top:12px;border-left:2px solid #78baaf;padding-left:12px;color:#cadfe0;white-space:pre-wrap}
+#tutor small {font-size:12px;color:#a7c2c8;line-height:1.55}
+#tutor article small {color:#85d3c0}
+#tutor .tutor-web {border-top:1px solid #ffffff24;padding-top:18px;margin-top:21px}
+#tutorLinks:not(:empty) {margin-top:16px;color:#b5c9ce}
+#tutorLinks a {color:#ffdb9d;display:block;padding:8px 0;text-decoration:none;overflow-wrap:anywhere}
+#tutorLinks a:hover {text-decoration:underline}
+#tutorLinks section a {border-top:1px solid #ffffff20;margin-top:10px}
+@media(max-width:1240px) {
+  #tutorOpen .orbit {display:none}
+  #tutorOpen,#coachEntry {min-height:38px;padding:0 10px;font-size:13px}
+  .topbar #searchButton {display:none}
+}
+@media(min-width:821px) and (max-width:980px) {
+  .topbar .main-nav {gap:11px}
+  .topbar #themeToggle,.topbar #streakButton {display:none}
+}
+@media(max-width:460px) {
+  #coachEntry {padding:0 7px;font-size:12px}
+  #tutor #tutorForm button {padding:9px 11px;font-size:14px}
+  #tutor article {padding:13px}
+  #tutor #tutorChips button {padding:5px 9px}
+}
+
+#tutor aside a {display:block;color:#ffdb9d;font-size:14px;margin-top:5px;overflow-wrap:anywhere}

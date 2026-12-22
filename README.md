@@ -1,5 +1,15 @@
 # 琴阶 PianoPath
 
+## 2.3 · 问知音
+
+打开顶部「问知音」，输入「C 大调指法」「D 大调 vi 级第二转位」「低音谱号第 2 间」「三连音」或「双手配合」。本地查在浏览器匹配 42 张知识卡、站内教学资源并按乐理规则计算，不调用模型，不上传问题。支持大调和三种常用小调音阶，C、G、D、A、E 大调一至两八度指法，大调调内三和弦与七和弦转位，无升降记号的谱表位置，以及指定拍号、BPM 和小节数的时长。超出范围时请拆成单个问题，结果不作医学诊断。
+
+只有点击「联网查资料」才请求中文维基百科的搜索摘要和原文链接。百度和哔哩哔哩为另行打开的搜索入口。第三方服务可用性依所在网络而异。请勿输入隐私信息。GitHub Pages 和单文件版直接请求百科，本地 Python 版经本站接口请求。不保存查询记录，不需要 API 密钥。跟弹复盘保持原有独立逻辑。
+
+- 静态接口为 `window.PianoTutor.lookup("D大调vi级第二转位")`。编辑 `knowledge.js` 的纯 JSON 数组可更新卡片。发布前执行 `npm run build:standalone`，并按发布版本更新离线缓存。
+- 执行 `python server.py` 会同步卡片到 SQLite 的 tutor_cards 表。可向 `/api/tutor/lookup` 或 `/api/tutor/web` 发送 JSON POST，例如 `{"q":"三连音"}`。前者只检索知识卡，返回 cards。后者返回最多五条 pages，包含 title 和 excerpt。限 1 至 100 字。Pages 不托管 Python 接口。
+- 自动检查可运行 `npm run check`、`npm run test:api`、`npm run test:offline`。启动本地服务后用 `npm run test:tutor` 检查界面。可用 CHROME_PATH 指定浏览器，TUTOR_URL 指定测试地址。
+
 [知音 PianoLM V4 · 本地课程学习对照实验](training/pianolm_v4/README.md)
 
 [2.2.1 · 在本机训练知音钢琴问答模型](training/tutor/README.md)

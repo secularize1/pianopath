@@ -62,7 +62,8 @@
           <h1 id="greeting">晚上好，练琴人</h1>
         </div>
         <div class="topbar-actions">
-          <button id="coachEntry" type="button" aria-haspopup="dialog"><span class="orbit" aria-hidden="true">✦</span>知音陪练<small>AI</small></button>
+          <button id="tutorOpen" aria-haspopup="dialog" type="button"><span class="orbit" aria-hidden="true">✦</span>问知音</button>
+          <button id="coachEntry" type="button" aria-haspopup="dialog">跟弹陪练</button>
           <button class="icon-button" id="themeToggle" aria-label="切换深色模式" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 15.2A8 8 0 0 1 8.8 4a8.5 8.5 0 1 0 11.2 11.2Z"/></svg></button>
           <button class="icon-button" id="searchButton" aria-label="搜索教学">
             <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
@@ -783,7 +784,7 @@
         <div class="form-actions"><button type="submit" class="btn btn-primary">保存计划</button></div>
       </form>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 2.2.1 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
+      <div class="app-version">琴阶 2.3.0 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -900,12 +901,31 @@
     </div>
   </div>
   <script src="coach-model.js"></script>
+  <dialog id="tutor" aria-labelledby="tutorTitle">
+    <div class="tutor-head">
+      <div><span class="tutor-brand">PIANOPATH &nbsp; / &nbsp; 知音助教</span><h2 id="tutorTitle">今天想弄懂什么？</h2></div>
+      <button id="tutorClose" aria-label="关闭知音助教" type="button">×</button>
+    </div>
+    <form id="tutorForm">
+      <input type="search" id="tutorInput" maxlength="100" aria-label="钢琴问题或搜索词" placeholder="问音阶、指法、和弦或练琴方法" required autofocus autocomplete="off">
+      <button type="submit">本地查</button>
+    </form>
+    <div id="tutorChips" aria-label="常见问题">
+      <button>C 大调指法</button><button>D 大调 vi 级第二转位</button><button>三连音</button><button>双手配合</button><button>低音谱号第 2 间</button><button>踏板</button>
+    </div>
+    <div id="tutorAnswer" aria-live="polite"></div>
+    <div class="tutor-web"><button id="tutorSearch" type="button">联网查资料 ↗</button><small>点击后将输入内容发给中文维基百科。请勿输入个人信息。</small></div>
+    <div id="tutorLinks" aria-live="polite"></div>
+  </dialog>
+  <script src="knowledge.js"></script>
+  <script src="tutor.js"></script>
+  <script src="tutor-ui.js"></script>
   <script src="app.js"></script>
   <script src="lake.js" defer></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const status = document.querySelector('#storageStatus');
-      const expectedCache = 'pianopath-v2.2.1';
+      const expectedCache = 'pianopath-v2.3.0';
       let refreshing = false;
       const hadController = Boolean(navigator.serviceWorker.controller);
       const setStatus = (text, state = '') => {

@@ -79,6 +79,11 @@ npm run test:content
 
 ## 快速开始
 
+### 访问网址
+```
+https://secularize1.github.io/pianopath/
+```
+
 ### 本地静态版
 
 ```bash
@@ -135,30 +140,6 @@ curl -X POST http://127.0.0.1:8787/api/plan \
   -d '{"daysPerWeek":4,"sessionMinutes":60,"level":"zero","style":"classical","goal":"半年内完整弹一首小奏鸣曲"}'
 ```
 
-## 资源策略
-
-默认资源只包含国内可访问或官方来源。48 节课的主路径由 `tests/content-audit.js` 强制审计：每课必须有国内或官方来源，且不得混入 YouTube。
-
-## 项目结构
-
-```text
-PianoPath/
-├── index.html
-├── styles.css
-├── app.js
-├── data.js
-├── server.py
-├── sw.js
-├── manifest.webmanifest
-├── assets/
-│   ├── hero-piano.jpg
-│   ├── icon.svg
-│   ├── icon-192.png
-│   ├── icon-512.png
-│   ├── covers/
-│   └── audio/piano/
-└── data/pianopath.db
-```
 
 
 

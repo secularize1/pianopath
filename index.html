@@ -791,7 +791,7 @@
         <div class="form-actions"><button type="submit" class="btn btn-primary">保存计划</button></div>
       </form>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 2.4.0 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
+      <div class="app-version">琴阶 2.4.1 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -918,6 +918,9 @@
     <button type="button" id="tutorLesson"><span>今日主课</span><strong></strong><span>跟我练 →</span></button>
     <div id="tutorAnswer" role="log" aria-label="与知音的对话" aria-live="polite" tabindex="0"></div>
     <footer class="tutor-bottom">
+      <button id="tutorLatest" type="button" aria-label="回到最新消息" title="回到最新消息" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg>
+      </button>
       <div id="tutorChips" aria-label="接着问"></div>
       <form id="tutorForm">
         <input type="text" id="tutorInput" maxlength="100" aria-label="发消息给知音" placeholder="问知音，或说「带我练今天的课」" required autocomplete="off" enterkeyhint="send">
@@ -935,7 +938,7 @@
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const status = document.querySelector('#storageStatus');
-      const expectedCache = 'pianopath-v2.4.0';
+      const expectedCache = 'pianopath-v2.4.1';
       let refreshing = false;
       const hadController = Boolean(navigator.serviceWorker.controller);
       const setStatus = (text, state = '') => {

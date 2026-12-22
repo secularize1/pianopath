@@ -2551,7 +2551,14 @@ body:has(#tutor[open]) {overflow:hidden}
 #tutor .reply-actions button,#tutorChips button,#tutor .add-source {background:#1a323d;color:#dce9ef;border:1px solid #ffffff26;border-radius:20px;font-size:13px;padding:6px 13px}
 #tutor .reply-actions .gold {color:#16232b;background:var(--honey);font-weight:600}
 #tutor button:hover {filter:brightness(1.18)}
-#tutor .tutor-bottom {flex:none;padding:0 22px 14px;background:#0a1a22b3;border-top:1px solid var(--rim)}
+#tutor #tutorLatest {
+  position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);z-index:3;
+  width:40px;height:40px;padding:9px;border-radius:50%;border:1px solid #759294;
+  background:#19343e;color:#fff3dd;box-shadow:0 3px 14px #0006;
+}
+#tutorLatest[hidden] {display:none}
+#tutorLatest svg {display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tutor .tutor-bottom {position:relative;flex:none;padding:0 22px 14px;background:#0a1a22b3;border-top:1px solid var(--rim)}
 #tutorChips {padding:13px 0;gap:7px;overflow-x:auto;scrollbar-width:thin}
 #tutorChips button {flex:none}
 #tutorForm {border:1px solid #8ba4ae61;background:#081923;border-radius:18px;padding:7px}

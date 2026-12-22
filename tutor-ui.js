@@ -20,7 +20,70 @@
     a.href=href;a.target='_blank';a.rel='noopener noreferrer';
     return a;
   }
-  function bottom() { feed.scrollTop=feed.scrollHeight; }
+  // Keep the beginning of a long answer in view. Scrolling by hand takes
+  // precedence over both the animation and any late content (e.g. sources).
+  const latest=$('tutorLatest');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let following=true, capped=false, frame=0, lastTime=0, lastWrite=0, firstReply=null;
+  const gap=()=>feed.scrollHeight-feed.clientHeight-feed.scrollTop;
+  function updateArrow() {
+    latest.hidden=following || gap()<=3;
+  }
+  function pauseFollow(atStart=false) {
+    capped=atStart;
+    cancelAnimationFrame(frame);
+    frame=0;
+    following=false;
+    updateArrow();
+  }
+  function trackReply(time) {
+    frame=0;
+    if(!dialog.open)return;
+    if(!following){updateArrow();return;}
+    const space=gap();
+    if(space<=1)return;
+    const limit=firstReply ? firstReply.getBoundingClientRect().top-feed.getBoundingClientRect().top-10 : space;
+    const distance=Math.min(space,limit);
+    if(distance<1){pauseFollow(true);return;}
+    // Keep the easing similar on 60 Hz, 120 Hz and slower screens.
+    const elapsed=Math.min(64,time-lastTime);
+    lastTime=time;
+    const fraction=1-Math.exp(-elapsed/74);
+    feed.scrollTop+=reduced.matches ? distance : Math.max(1,distance*fraction);
+    lastWrite=feed.scrollTop;
+    if(gap()>1)frame=requestAnimationFrame(trackReply);
+  }
+  function scheduleFollow() {
+    if(!frame && dialog.open){
+      lastTime=performance.now()-10;
+      frame=requestAnimationFrame(trackReply);
+    }
+  }
+  function resumeFollow() {
+    following=true;
+    capped=false;
+    firstReply=null;
+    latest.hidden=true;
+    scheduleFollow();
+  }
+  feed.addEventListener('scroll',()=>{
+    if(!dialog.open || (following && feed.scrollTop===lastWrite))return;
+    if(gap()<=3)resumeFollow();
+    else pauseFollow();
+  },{passive:true});
+  feed.addEventListener('wheel',e=>{
+    if(e.deltaY<0 && feed.scrollTop>0)pauseFollow();
+  },{passive:true});
+  feed.addEventListener('touchmove',()=>{
+    if(frame && gap()>3)pauseFollow();
+  },{passive:true});
+  latest.onclick=()=>{
+    feed.focus({preventScroll:true});
+    resumeFollow();
+  };
+  new MutationObserver(scheduleFollow).observe(feed,{subtree:true,childList:true});
+  new ResizeObserver(scheduleFollow).observe(feed);
+
   function choices(questions) {
     $('tutorChips').replaceChildren(...questions.map(q=>button(q,()=>send(q))));
     $('tutorChips').scrollLeft=0;
@@ -29,9 +92,11 @@
     finishText?.();
     const row=element('div','turn '+who);
     const body=element('div','bubble'), paragraph=element('p');
+    if(who==='student' && capped)resumeFollow();
+    firstReply=who==='student'?null:row;
     if(who==='guide')row.append(element('span','spark','✦'));
     body.append(paragraph);row.append(body);feed.append(row);
-    if (!animate || who==='student' || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!animate || who==='student' || reduced.matches) {
       paragraph.textContent=text;
     } else {
       const chars=Array.from(text);
@@ -39,19 +104,16 @@
       paragraph.setAttribute('aria-label',text);
       paragraph.classList.add('typing');
       const timer=setInterval(()=>{
-        const near=feed.scrollHeight-feed.scrollTop-feed.clientHeight<55;
         paragraph.textContent=chars.slice(0,i+=4).join('');
         if(i>=chars.length)finishText();
-        if(near)bottom();
       },32);
       finishText=()=>{clearInterval(timer);paragraph.textContent=text;paragraph.classList.remove('typing');finishText=null;};
     }
-    bottom();
     return body;
   }
   function actions(body,...buttons) {
     const row=element('div','reply-actions');
-    row.append(...buttons);body.append(row);bottom();
+    row.append(...buttons);body.append(row);
   }
   function refreshLesson() {
     const ctx=app().tutorLesson();
@@ -75,7 +137,7 @@
     if (!feed.children.length)welcome();
     if (lesson) send('今天练什么？');
     else if (innerWidth>640)field.focus();
-    requestAnimationFrame(bottom);
+    scheduleFollow();
   }
   function leave() {
     stopSound?.();finishText?.();
@@ -118,6 +180,7 @@
     if(score && (!ctx.active || index===0)) {
       const piano=message((last!=null?'上次音高准确率 '+last+'%。':'')+'先试试「'+score.title+'」的音序。只检查音高，节奏和手型在本课里练。','guide',false);
       keyboard(piano,{notes:score.notes,ctx});
+      firstReply=body.parentElement; // The lesson and its piano are one answer.
     }
     choices(['这一步怎么做？','怎么过关？','我的成绩','双手配合','如何慢练？']);
   }
@@ -216,7 +279,7 @@
     const buttons=[demo,practice];
     if(chord)buttons.push(button('一起响',()=>{stopSound?.();notes.forEach(n=>app().tutorTone(n));highlight(notes);stopSound=stop;timer=setTimeout(stop,800);}));
     actions(piano,...buttons);
-    body.append(piano);bottom();
+    body.append(piano);
   }
   async function enrich({topic,box}) {
     if(!linked||!topic.query||box.dataset.loaded)return;
@@ -226,7 +289,7 @@
     activeSearches.add(ctl);
     const timer=setTimeout(()=>ctl.abort(),6500);
     const result=element('div','web-note','正在核对「'+topic.query+'」的出处…');
-    box.append(result);bottom();
+    box.append(result);
     try {
       const options={signal:ctl.signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'};
       const response=window.PIANO_BACKEND_AVAILABLE
@@ -236,14 +299,12 @@
       const pages=guide.filterPages(topic,(await response.json()).pages);
       if(!pages.length){result.textContent='没找到标题相符的百科条目，已略过其他结果。';return;}
       const page=pages[0];
-      const near=feed.scrollHeight-feed.scrollTop-feed.clientHeight<60;
       result.replaceChildren(link('中文维基百科 · '+page.title,'https://zh.wikipedia.org/wiki/'+encodeURIComponent(page.title)));
       if(page.text){
         const excerpt=element('details','lesson-outline');
         excerpt.append(element('summary','','查看原文摘录 · CC BY-SA'),element('p','',page.text));
         result.append(excerpt);
       }
-      if(near)bottom();
     }catch{
       result.textContent='暂时无法连接百科，本地练习仍可使用。';
       delete box.dataset.loaded;
@@ -309,10 +370,9 @@
     const suggestions=reply.extra?[reply.extra[0]]:reply.play?.chord?['原位呢？','第一转位呢？','第二转位呢？']:
       reply.card?.title.includes('八度')?['左手呢？','下行呢？','两个八度呢？']:['今天练什么？','C 大调指法','三连音','踏板'];
     choices([...suggestions,'今天练什么？'].filter((q,i,a)=>a.indexOf(q)===i));
-    bottom();
   }
   function reset() {
-    leave();feed.replaceChildren();field.value='';previous=lastTopic=null;network(false);welcome();
+    leave();feed.replaceChildren();resumeFollow();field.value='';previous=lastTopic=null;network(false);welcome();
   }
   $('tutorOpen').onclick=()=>open();
   for(const id of ['lessonTutor','pathTutor','homeTutor'])$(id).onclick=()=>open(true);

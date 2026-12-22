@@ -40,7 +40,7 @@ LOCK = threading.Lock()
 ATTEMPTS: dict[str, list[float]] = {}
 ATTEMPTS_LOCK = threading.Lock()
 PUBLIC_FILES = {
-    "knowledge.js", "tutor.js", "tutor-ui.js", "lake.js", "coach-model.js", "assets/serif.woff2", "assets/OFL.txt", "assets/THREE-LICENSE.txt",
+    "tutor-guide.js", "knowledge.js", "tutor.js", "tutor-ui.js", "lake.js", "coach-model.js", "assets/serif.woff2", "assets/OFL.txt", "assets/THREE-LICENSE.txt",
     "index.html", "styles.css", "legal.css", "app.js", "data.js", "manifest.webmanifest",
     "sw.js", "privacy.html", "terms.html", "琴阶PianoPath.html",
     "assets/hero-piano.jpg", "assets/icon.svg", "assets/icon-192.png",
@@ -258,7 +258,7 @@ def public_path(path: str) -> bool:
 
 
 class Handler(SimpleHTTPRequestHandler):
-    server_version = "PianoPath/2.3.0"
+    server_version = "PianoPath/2.4.0"
     # Some Windows registries classify .js as text/plain. Keep nosniff enabled.
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,

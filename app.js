@@ -718,6 +718,14 @@
 
   function renderPath() {
     const current = currentWeekData().week.id;
+    const next = currentSessionData();
+    if (next) {
+      const score = state.playAlong?.[next.id];
+      $('#guideWeek').textContent = (isComplete(next.id) ? '回顾' : '当前课') + ' · 第 ' + current + ' 周 / 第 ' + next.day + ' 课';
+      $('#guideTitle').textContent = next.title;
+      $('#guideGoal').textContent = sessionPassStandard(next);
+      $('#guideScore').textContent = score ? '上次音高 ' + score.lastAccuracy + '%' : '跟弹音高';
+    }
     $('#phaseTabs').innerHTML = ['全部', ...DATA.phases].map((phase) => `<button class="phase-tab ${currentPhase === phase ? 'active' : ''}" data-phase="${escapeHtml(phase)}">${escapeHtml(phase)}</button>`).join('');
     const filtered = DATA.weeks.filter((week) => currentPhase === '全部' || week.phase === currentPhase);
     $('#journey').innerHTML = filtered.map((week) => {
@@ -730,7 +738,9 @@
       const firstOpenIndex = sessions.findIndex((session) => !isComplete(session.id));
       const dayButtons = sessions.map((session, sessionIndex) => {
         const dayLocked = locked || (sessionIndex > firstOpenIndex && firstOpenIndex !== -1 && !isComplete(session.id));
-        return `<button class="week-day-btn ${isComplete(session.id) ? 'done' : ''} ${dayLocked ? 'locked' : ''}" data-session="${escapeHtml(session.id)}" ${dayLocked ? 'aria-disabled="true" tabindex="-1"' : ''}><strong>${isComplete(session.id) ? '✓ ' : ''}${escapeHtml(session.title)}</strong><span>${session.duration} 分钟 · ${escapeHtml(session.goal)}</span></button>`;
+        const result = state.playAlong?.[session.id]?.lastAccuracy;
+        const progress = Number.isFinite(result) ? ' · 上次音高 ' + result + '%' : '';
+        return `<button class="week-day-btn ${isComplete(session.id) ? 'done' : ''} ${dayLocked ? 'locked' : ''}" data-session="${escapeHtml(session.id)}" ${dayLocked ? 'aria-disabled="true" tabindex="-1"' : ''}><strong>${isComplete(session.id) ? '✓ ' : ''}${escapeHtml(session.title)}</strong><span>${session.duration} 分钟${progress} · ${escapeHtml(session.goal)}</span></button>`;
       }).join('');
       return `<div class="week-row"><div class="week-node ${nodeClass}">${done === sessions.length ? '✓' : String(weekNumber).padStart(2, '0')}</div><article class="week-panel ${locked ? 'locked' : ''}"><div class="week-panel-head"><div><span class="eyebrow">${escapeHtml(week.phase)}</span><h3>${escapeHtml(week.title)}</h3><p>${escapeHtml(week.goal)}</p><div class="week-tags">${tags}</div></div><div class="week-meta"><strong>${done} / ${sessions.length}</strong>完成</div></div><div class="week-days">${dayButtons}</div></article></div>`;
     }).join('');
@@ -1118,7 +1128,7 @@
         ['保存什么', '学习计划、进度、练习记录与可选账户信息。主动录音时，音频只存本机；录音记录信息可随进度同步，但不含音频。注册账户时，服务端保存邮箱、昵称和密码哈希，不保存明文密码。'],
         ['保存在哪里', '游客数据默认保存在当前浏览器。学习进度可同步到账户服务；录音音频只进入本机 IndexedDB，不上传。录音的记录信息随学习记录同步，不包含音频。'],
         ['麦克风', '只有点击“开始录音”后才请求麦克风。音频不会上传，也不会用于模型训练；只在本机做音量、削波和静音等基础检测，帮助你复盘。你可以随时回放、下载或删除。'],
-        ['知音助教', '本地查不上传问题。联网查资料将关键词发送给中文维基百科，外部搜索链接由所选网站处理。'],
+        ['知音助教', '知音在本页临时保留对话，本地回答不上传问题。开启联网补充后，本次打开期间仅将匹配的预设主题词经浏览器或本站服务发送给中文维基百科，关闭对话框后停止联网。'],
         ['知音 Lite', '默认在本机分析按键。点击请求 AI 练法时，本站模型会收到本轮短音列、错音和次数。应用不保存请求正文或回复，也不用于训练。'],
         ['用于什么', '课程进度、跨设备同步、复习提醒、数据恢复与账户安全。不接入广告画像，不出售个人数据。'],
         ['你能做什么', '随时导出备份、查看或删除本机录音、清除本机数据、退出登录或删除账户与云端进度。删除账户不会自动清除本机记录。'],
@@ -2133,7 +2143,7 @@
   function startTimer() {
     clearInterval(intervalId);
     intervalId = setInterval(() => {
-      if (paused || !session) return;
+      if (paused || !session || document.getElementById('tutor').open) return;
       remaining -= 1;
       if (remaining <= 0) {
         if (stepIndex >= session.steps.length - 1) {
@@ -2452,6 +2462,7 @@
     $('#lessonKicker').textContent = reviewing ? '到期复习' : `第 ${session.week} 周 · 第 ${session.day} 次`;
     $('#lessonTitle').textContent = session.title;
     $('#lessonGoal').textContent = session.goal;
+    $('#lessonTutor').hidden = !isNormalLesson(session);
     const planLength = document.querySelector('#lessonPlanLength');
     if (planLength) {
       const kind = reviewing ? '定向复习' : session.repertoireId ? '曲目训练' : session.stageId ? '阶段训练' : '';
@@ -5381,14 +5392,18 @@
   }
 
   function savePlayAlong(total, accuracy, xp, stars) {
-    const key = playAlongLesson?.id || session?.id || 'free-play';
+    recordPitchPractice(playAlongLesson || session, playAlongPattern.title, total, accuracy, xp, stars, playAlongBestStreak);
+  }
+
+  function recordPitchPractice(lesson, title, total, accuracy, xp, stars, streak, minutes = 2) {
+    const key = lesson?.id || 'free-play';
     const old = state.playAlong?.[key] || { attempts: 0, bestAccuracy: 0, bestStreak: 0, xp: 0 };
     state.playAlong = {
       ...(state.playAlong || {}),
       [key]: {
         attempts: old.attempts + 1,
         bestAccuracy: Math.max(old.bestAccuracy, accuracy),
-        bestStreak: Math.max(old.bestStreak, playAlongBestStreak),
+        bestStreak: Math.max(old.bestStreak, streak),
         lastAccuracy: accuracy,
         xp: Math.max(old.xp, xp),
         updatedAt: new Date().toISOString()
@@ -5398,13 +5413,13 @@
     state.history = [{
       id: `playalong-${Date.now()}`,
       type: 'playalong',
-      title: `跟弹练习：${playAlongPattern.title}`,
-      week: playAlongLesson?.week || session?.week || 0,
+      title: `跟弹练习：${title}`,
+      week: lesson?.week || 0,
       date: today,
-      minutes: 2,
+      minutes,
       rating: stars,
       ratingLabel: '跟弹',
-      notes: `${playAlongCorrect}/${total} 音正确，连对 ${playAlongBestStreak}`,
+      notes: `共 ${total} 音，音高准确率 ${accuracy}%，连对 ${streak}`,
       sightDone: 0,
       completedAt: new Date().toISOString()
     }, ...state.history].slice(0, 400);
@@ -5733,6 +5748,7 @@
     const modalObserver = new MutationObserver(syncModalFocus);
     $$('.modal-backdrop').forEach((modal) => modalObserver.observe(modal, { attributes: true, attributeFilter: ['class'] }));
     document.addEventListener('focusin', (event) => {
+      if (document.getElementById('tutor').open) return;
       const modal = modalFocusState.currentModal;
       if (!modal || modal.classList.contains('hidden')) return;
       if (event.target.closest('.modal-backdrop') !== modal) activateModalFocus(modal);
@@ -6113,6 +6129,33 @@
     });
   }
 
+  APP.tutorLesson = () => {
+    const active = session && !$('#lessonModal').classList.contains('hidden');
+    const lesson = active ? session : APP.currentSessionData();
+    if (!lesson) return null;
+    const saved = state.activeSession?.id === lesson.id ? state.activeSession.stepIndex : 0;
+    const index = active ? stepIndex : Number(saved) || 0;
+    const score = PLAY_ALONG_LESSON_NOTES[lesson.id.replace(/-p\d+$/, '')];
+    return {lesson, index, active: Boolean(active), step:lesson.steps[index], score,
+      pass:APP.sessionPassStandard(lesson), last:state.playAlong?.[lesson.id]?.lastAccuracy};
+  };
+  APP.tutorNext = () => {
+    if (!session || stepIndex >= session.steps.length - 1) return;
+    stopMetronome();
+    stepIndex += 1;
+    renderStep();
+    rememberActiveSession(true);
+  };
+  APP.tutorTone = midi => playTone(440 * 2 ** ((midi - 69) / 12), .45, midi);
+  APP.tutorRecord = (id, mistakes, streak, seconds) => {
+    const current = APP.tutorLesson();
+    if (!current?.score || current.lesson.id !== id) return false;
+    const total = current.score.notes.length;
+    const accuracy = Math.round(100 * total / (total + mistakes));
+    recordPitchPractice(current.lesson, current.score.title, total, accuracy, 0,
+      accuracy >= 92 ? 3 : accuracy >= 75 ? 2 : 1, streak, Math.floor(seconds / 60));
+    return true;
+  };
   APP.openPlayAlong = openPlayAlong;
   APP.getModalFocusState = () => ({ currentModal: modalFocusState.currentModal?.id || null, lastTrigger: modalFocusState.lastTrigger?.id || null });
   APP.openRhythmPiano = openRhythmPiano;

@@ -161,6 +161,7 @@ async function waitForOfflineState(page, expectedCache, { coreReady = false, ful
     await page.click('#tutorOpen');
     await page.fill('#tutorInput','D 大调 vi 级第二转位');
     await page.press('#tutorInput','Enter');
+    await page.waitForFunction(()=>!document.querySelector('#tutor .typing'));
     assert.match(await page.innerText('#tutorAnswer'),/F#\s+B\s+D/);
     await page.click('#tutorClose');
     for (const [route, title] of pages) {

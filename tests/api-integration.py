@@ -60,7 +60,7 @@ def main():
             time.sleep(.1)
         else:
             raise RuntimeError("server did not start")
-        for script in ("app.js", "data.js", "sw.js", "tutor.js", "knowledge.js", "tutor-ui.js"):
+        for script in ("app.js", "data.js", "sw.js", "tutor.js", "knowledge.js", "tutor-guide.js", "tutor-ui.js"):
             with urllib.request.urlopen(f"{base}/{script}", timeout=10) as response:
                 assert response.headers.get_content_type() == "text/javascript"
                 assert response.headers["X-Content-Type-Options"] == "nosniff"

@@ -2514,43 +2514,83 @@ body:has(#todayPage:not(.hidden)) {background:var(--night)}
 #coachEntry {background:transparent;color:#dae4e8;border-color:#ffffff36;padding:0 13px;white-space:nowrap}
 body:has(#tutor[open]) {overflow:hidden}
 #tutor {
-  margin:auto;width:min(608px,94vw);max-width:94vw;max-height:88dvh;
-  color:#f5f0e7;border:1px solid #93b8c450;padding:clamp(18px,4vw,32px);
-  border-radius:24px;overscroll-behavior:contain;box-shadow:0 32px 100px #0007;
-  background:radial-gradient(ellipse at top right,#28464b,transparent 60%),#0c1c26;
-  font-size:15px;line-height:1.65;color-scheme:dark;
+  --honey:#f6cf92;--mint:#a0dfcd;--rim:#d5eee221;
+  background:linear-gradient(140deg,#132c36,#0b1b25 45%,#10242c);color:#f1eee6;
+  width:min(648px,96vw);height:min(810px,92dvh);max-height:96dvh;max-width:100%;
+  margin:auto;border:1px solid #a4cfc642;border-radius:26px;padding:0;
+  box-shadow:0 35px 110px #0008;overflow:hidden;font-size:15px;line-height:1.7;
 }
-#tutor::backdrop {background:#010c16ac;backdrop-filter:blur(8px)}
-#tutor :focus-visible {outline:2px solid #ecbd76;outline-offset:3px}
-#tutor button {font:inherit;cursor:pointer}
-#tutor .tutor-head,#tutorForm,#tutor .tutor-web,#tutorLinks>div {display:flex;align-items:center;gap:14px}
-#tutor .tutor-head {justify-content:space-between;align-items:flex-start}
-#tutor .tutor-brand {font:600 11px system-ui;letter-spacing:.16em;color:#f0cb91}
-#tutor h2 {font-family:serif;font-size:clamp(24px,5vw,32px);font-weight:500;margin:6px 0 17px;letter-spacing:.025em}
-#tutor #tutorClose {background:#ffffff0c;color:#eaf3ef;border:1px solid #ffffff30;width:38px;height:38px;border-radius:50%;font-size:24px;line-height:1}
-#tutorForm {padding:5px;border-radius:15px;background:#06151dc9;border:1px solid #9cbdc865;gap:4px}
-#tutorForm input {background:none;color:white;border:0;min-width:0;flex:1;font:inherit;font-size:16px;padding:7px 9px}
-#tutorForm input::placeholder {color:#a7bbc2;font-size:14px}
-#tutor #tutorInput:focus {outline:none}
-#tutorForm:focus-within {border-color:#ffdb9d}
-#tutor #tutorForm button {background:#f5d39e;color:#172a32;font-weight:650;border-radius:11px;padding:9px 16px}
-#tutorChips {display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
-#tutor #tutorChips button,#tutor #tutorSearch {background:#19313b;color:#d9e9ed;border:1px solid #ffffff25;border-radius:24px;padding:6px 12px;font-size:13px}
-#tutor #tutorSearch {flex:none;color:#ffdda6;border-color:#ebc68655;padding:9px 13px}
-#tutor button:hover {filter:brightness(1.22)}
-#tutor button:disabled {opacity:.6;cursor:default}
-#tutor p {margin:0;color:#bdced3;font-size:14px}
-#tutor article {background:#e2ede909;border:1px solid #b1d4ca24;padding:17px 19px;border-radius:16px;margin:12px 0}
-#tutor h3 {font-size:18px;color:#f8f4ea;margin:4px 0 7px}
-#tutor article p {color:#f8f4ea;font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere}
-#tutor article div {margin-top:12px;border-left:2px solid #78baaf;padding-left:12px;color:#cadfe0;white-space:pre-wrap}
-#tutor small {font-size:12px;color:#a7c2c8;line-height:1.55}
-#tutor article small {color:#85d3c0}
-#tutor .tutor-web {border-top:1px solid #ffffff24;padding-top:18px;margin-top:21px}
-#tutorLinks:not(:empty) {margin-top:16px;color:#b5c9ce}
-#tutorLinks a {color:#ffdb9d;display:block;padding:8px 0;text-decoration:none;overflow-wrap:anywhere}
-#tutorLinks a:hover {text-decoration:underline}
-#tutorLinks section a {border-top:1px solid #ffffff20;margin-top:10px}
+#tutor[open] {display:flex;flex-direction:column}
+#tutor::backdrop {background:#010c16b3;backdrop-filter:blur(8px)}
+#tutor button {color:inherit;font:inherit;cursor:pointer}
+#tutor :focus-visible {outline:2px solid var(--honey);outline-offset:2px}
+#tutor .tutor-head,#tutorLesson,#tutorForm,.tutor-network,.reply-actions,#tutorChips,.turn {display:flex;align-items:center;gap:10px}
+#tutor .tutor-head {padding:19px 23px;flex:none}
+#tutor h2 {font:600 21px/1.2 serif;margin:0;letter-spacing:.12em}
+#tutor small {display:block;font:12px/1.6 system-ui;color:#a8bfc5}
+.tutor-seal,.spark {flex:none;display:grid;place-items:center;color:var(--honey);border:1px solid #ffd69259;border-radius:50%;background:radial-gradient(#dfb56524,transparent);text-shadow:0 0 10px #ffc985}
+.tutor-seal {width:44px;height:44px;font-size:22px}
+.spark {width:30px;height:30px;margin-top:3px}
+#tutor #tutorReset,#tutor #tutorSearch {border:0;background:transparent;padding:5px 0}
+#tutor #tutorReset {margin-left:auto;color:#c0d0d4;font-size:13px}
+ #tutor #tutorClose {border:1px solid var(--rim);width:36px;height:36px;border-radius:50%;background:#ffffff0b;font-size:23px;line-height:1}
+#tutor #tutorLesson {border:0;flex:none;padding:11px 24px;font-size:13px;color:var(--honey);background:#f3c4840a;border-block:1px solid var(--rim)}
+#tutorLesson[hidden] {display:none}
+#tutorLesson strong {font-weight:500;color:#fff3dd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tutorLesson span {flex:none}
+#tutorLesson span:last-child {margin-left:auto}
+#tutorAnswer {flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#53666b transparent;padding:22px 22px 8px}
+.turn {align-items:flex-start;margin-bottom:17px}
+.turn.student {justify-content:flex-end}
+.bubble {background:#ffffff08;border:1px solid var(--rim);padding:13px 17px;border-radius:5px 19px 19px;min-width:0;max-width:91%;overflow-wrap:anywhere}
+.student .bubble {background:#305258;border-color:#7aaea53b;color:#f1fffb;border-radius:19px 5px 19px 19px}
+.bubble p {white-space:pre-wrap;margin:0}
+.bubble .typing::after {content:"";display:inline-block;height:1em;width:2px;background:var(--mint);vertical-align:-.1em;margin-left:3px}
+.bubble:has(.tutor-piano) {flex:1}
+#tutor .reply-actions {gap:7px;flex-wrap:wrap;margin-top:12px}
+#tutor .reply-actions button,#tutorChips button,#tutor .add-source {background:#1a323d;color:#dce9ef;border:1px solid #ffffff26;border-radius:20px;font-size:13px;padding:6px 13px}
+#tutor .reply-actions .gold {color:#16232b;background:var(--honey);font-weight:600}
+#tutor button:hover {filter:brightness(1.18)}
+#tutor .tutor-bottom {flex:none;padding:0 22px 14px;background:#0a1a22b3;border-top:1px solid var(--rim)}
+#tutorChips {padding:13px 0;gap:7px;overflow-x:auto;scrollbar-width:thin}
+#tutorChips button {flex:none}
+#tutorForm {border:1px solid #8ba4ae61;background:#081923;border-radius:18px;padding:7px}
+#tutorForm:focus-within {border-color:#ddb77a}
+#tutor #tutorInput {background:transparent;outline:none;border:0;min-width:0;flex:1;color:#fff;font:16px/1.5 system-ui;padding:4px 8px}
+#tutorInput::placeholder {color:#a7bdc3;font-size:14px}
+#tutorForm button {display:grid;place-items:center;width:39px;height:39px;border-radius:13px;background:var(--honey)}
+#tutorForm svg {width:21px;fill:none;stroke:#10242f;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tutor-network {margin-top:9px}
+#tutor #tutorSearch {color:#bbcccf;font-size:13px;flex:none}
+#tutorSearch::before {content:'';display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;border:1px solid currentColor}
+#tutor #tutorSearch[aria-pressed=true] {color:var(--mint)}
+#tutorSearch[aria-pressed=true]::before {background:currentColor}
+#tutor .tutor-sources {font-size:13px;color:#afc5c9}
+.tutor-sources a,#tutor .tutor-sources button,.lesson-outline summary {display:block;color:var(--honey);cursor:pointer;text-decoration:none;margin-top:9px}
+#tutor .tutor-sources .add-source {padding:0;background:none;border:none;text-align:left;color:var(--mint)}
+.web-note,.lesson-outline {border-top:1px solid var(--rim);padding-top:6px;margin-top:12px}
+.lesson-outline {font-size:13px;color:#b6c9d0}
+.lesson-outline summary {margin-top:0}
+.lesson-outline summary:before {content:'+ ';font-size:16px}
+.lesson-outline[open] summary:before {content:'− '}
+.lesson-outline .now {color:var(--mint);font-weight:600}
+.tutor-roll {overflow-x:auto;border-radius:8px;margin:12px 0 6px;scrollbar-width:thin}
+.tutor-board {position:relative;height:108px}
+#tutor .tutor-board button {position:absolute;top:0;display:flex;align-items:flex-end;justify-content:center;padding:0 0 7px;border-radius:0 0 5px 5px;font:600 11px system-ui;touch-action:manipulation}
+#tutor .ivory {height:100%;background:linear-gradient(#b8c0c5,#fff9e8 55%);color:#3c454c;border:1px solid #192a33;box-shadow:inset 0 -4px #0002}
+#tutor .ebony {height:62%;background:linear-gradient(#0a1018,#253138);color:#ddd;z-index:1;box-shadow:0 4px 5px #0005,inset 0 -4px #0006}
+#tutor .tutor-board .in-score:before {content:'';position:absolute;width:6px;height:6px;background:#c58524;border-radius:50%;bottom:24px}
+#tutor .tutor-board .lit,#tutor .tutor-board button:active {background:#ffce80;color:#26313a}
+.key-info {color:var(--mint);font-size:13px}
+.guide-plan {display:flex;justify-content:space-between;align-items:center;gap:16px;padding:23px 26px;flex-wrap:wrap;margin:12px 0 24px;background:linear-gradient(115deg,#142733,#1e3d43);color:#fff2dd;border-radius:20px}
+.guide-plan>div:first-child {flex:1 1 205px}
+.guide-plan small {color:#f6cf92;font-weight:600}
+.guide-plan h3 {margin:6px 0;color:#fff2dd;font-size:21px}
+.guide-plan p {margin:0;font-size:14px;line-height:1.65;color:#cfdddf}
+.guide-rail {display:flex;align-items:center;gap:9px;color:#a9dfd3;font-size:13px}
+.guide-rail i {width:18px;height:1px;background:#a9dfd366}
+#pathTutor {border-radius:24px;padding:12px 19px;color:#142733;background:#f6cf92;font-weight:600}
+.timer-actions {flex-wrap:wrap}
 @media(max-width:1240px) {
   #tutorOpen .orbit {display:none}
   #tutorOpen,#coachEntry {min-height:38px;padding:0 10px;font-size:13px}
@@ -2560,11 +2600,24 @@ body:has(#tutor[open]) {overflow:hidden}
   .topbar .main-nav {gap:11px}
   .topbar #themeToggle,.topbar #streakButton {display:none}
 }
-@media(max-width:460px) {
+@media(max-width:620px) {
   #coachEntry {padding:0 7px;font-size:12px}
-  #tutor #tutorForm button {padding:9px 11px;font-size:14px}
-  #tutor article {padding:13px}
-  #tutor #tutorChips button {padding:5px 9px}
+  #tutor {width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0}
+  #tutor .tutor-head {padding:14px;gap:7px}
+  .tutor-seal {width:34px;height:34px}
+  #tutor #tutorLesson {border:0;padding:10px 15px;gap:7px}
+  #tutorAnswer {padding:16px 12px 0}
+  #tutor .tutor-bottom {padding:0 13px max(10px,env(safe-area-inset-bottom))}
+  #tutor small {font-size:11px}
+  .turn {gap:5px}
+  .spark {width:24px;height:24px;font-size:13px}
+  .bubble {padding:12px;max-width:calc(100% - 29px)}
+  .guide-plan {padding:18px}
+  #pathTutor {width:100%}
 }
-
-#tutor aside a {display:block;color:#ffdb9d;font-size:14px;margin-top:5px;overflow-wrap:anywhere}
+@media(max-height:500px) {
+  #tutor .tutor-head {padding:5px 14px}
+  #tutor #tutorLesson,#tutorChips,.tutor-head small {display:none}
+  #tutor .tutor-bottom {padding:6px 12px}
+  .tutor-network {margin-top:3px}
+}

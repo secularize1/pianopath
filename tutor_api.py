@@ -39,7 +39,7 @@ def web(query):
         return 429, {"error": "busy"}
     try:
         request = Request(WEB + urlencode({"q": query, "limit": 5}),
-                          headers={"User-Agent": "PianoPath/2.3 (https://github.com/secularize1/pianopath)"})
+                          headers={"User-Agent": "PianoPath/2.4 (https://github.com/secularize1/pianopath)"})
         with urlopen(request, timeout=5) as response:
             pages = json.loads(response.read(256_000))["pages"]
         if not isinstance(pages, list):

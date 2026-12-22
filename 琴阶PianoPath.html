@@ -2530,43 +2530,83 @@ body:has(#todayPage:not(.hidden)) {background:var(--night)}
 #coachEntry {background:transparent;color:#dae4e8;border-color:#ffffff36;padding:0 13px;white-space:nowrap}
 body:has(#tutor[open]) {overflow:hidden}
 #tutor {
-  margin:auto;width:min(608px,94vw);max-width:94vw;max-height:88dvh;
-  color:#f5f0e7;border:1px solid #93b8c450;padding:clamp(18px,4vw,32px);
-  border-radius:24px;overscroll-behavior:contain;box-shadow:0 32px 100px #0007;
-  background:radial-gradient(ellipse at top right,#28464b,transparent 60%),#0c1c26;
-  font-size:15px;line-height:1.65;color-scheme:dark;
+  --honey:#f6cf92;--mint:#a0dfcd;--rim:#d5eee221;
+  background:linear-gradient(140deg,#132c36,#0b1b25 45%,#10242c);color:#f1eee6;
+  width:min(648px,96vw);height:min(810px,92dvh);max-height:96dvh;max-width:100%;
+  margin:auto;border:1px solid #a4cfc642;border-radius:26px;padding:0;
+  box-shadow:0 35px 110px #0008;overflow:hidden;font-size:15px;line-height:1.7;
 }
-#tutor::backdrop {background:#010c16ac;backdrop-filter:blur(8px)}
-#tutor :focus-visible {outline:2px solid #ecbd76;outline-offset:3px}
-#tutor button {font:inherit;cursor:pointer}
-#tutor .tutor-head,#tutorForm,#tutor .tutor-web,#tutorLinks>div {display:flex;align-items:center;gap:14px}
-#tutor .tutor-head {justify-content:space-between;align-items:flex-start}
-#tutor .tutor-brand {font:600 11px system-ui;letter-spacing:.16em;color:#f0cb91}
-#tutor h2 {font-family:serif;font-size:clamp(24px,5vw,32px);font-weight:500;margin:6px 0 17px;letter-spacing:.025em}
-#tutor #tutorClose {background:#ffffff0c;color:#eaf3ef;border:1px solid #ffffff30;width:38px;height:38px;border-radius:50%;font-size:24px;line-height:1}
-#tutorForm {padding:5px;border-radius:15px;background:#06151dc9;border:1px solid #9cbdc865;gap:4px}
-#tutorForm input {background:none;color:white;border:0;min-width:0;flex:1;font:inherit;font-size:16px;padding:7px 9px}
-#tutorForm input::placeholder {color:#a7bbc2;font-size:14px}
-#tutor #tutorInput:focus {outline:none}
-#tutorForm:focus-within {border-color:#ffdb9d}
-#tutor #tutorForm button {background:#f5d39e;color:#172a32;font-weight:650;border-radius:11px;padding:9px 16px}
-#tutorChips {display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
-#tutor #tutorChips button,#tutor #tutorSearch {background:#19313b;color:#d9e9ed;border:1px solid #ffffff25;border-radius:24px;padding:6px 12px;font-size:13px}
-#tutor #tutorSearch {flex:none;color:#ffdda6;border-color:#ebc68655;padding:9px 13px}
-#tutor button:hover {filter:brightness(1.22)}
-#tutor button:disabled {opacity:.6;cursor:default}
-#tutor p {margin:0;color:#bdced3;font-size:14px}
-#tutor article {background:#e2ede909;border:1px solid #b1d4ca24;padding:17px 19px;border-radius:16px;margin:12px 0}
-#tutor h3 {font-size:18px;color:#f8f4ea;margin:4px 0 7px}
-#tutor article p {color:#f8f4ea;font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere}
-#tutor article div {margin-top:12px;border-left:2px solid #78baaf;padding-left:12px;color:#cadfe0;white-space:pre-wrap}
-#tutor small {font-size:12px;color:#a7c2c8;line-height:1.55}
-#tutor article small {color:#85d3c0}
-#tutor .tutor-web {border-top:1px solid #ffffff24;padding-top:18px;margin-top:21px}
-#tutorLinks:not(:empty) {margin-top:16px;color:#b5c9ce}
-#tutorLinks a {color:#ffdb9d;display:block;padding:8px 0;text-decoration:none;overflow-wrap:anywhere}
-#tutorLinks a:hover {text-decoration:underline}
-#tutorLinks section a {border-top:1px solid #ffffff20;margin-top:10px}
+#tutor[open] {display:flex;flex-direction:column}
+#tutor::backdrop {background:#010c16b3;backdrop-filter:blur(8px)}
+#tutor button {color:inherit;font:inherit;cursor:pointer}
+#tutor :focus-visible {outline:2px solid var(--honey);outline-offset:2px}
+#tutor .tutor-head,#tutorLesson,#tutorForm,.tutor-network,.reply-actions,#tutorChips,.turn {display:flex;align-items:center;gap:10px}
+#tutor .tutor-head {padding:19px 23px;flex:none}
+#tutor h2 {font:600 21px/1.2 serif;margin:0;letter-spacing:.12em}
+#tutor small {display:block;font:12px/1.6 system-ui;color:#a8bfc5}
+.tutor-seal,.spark {flex:none;display:grid;place-items:center;color:var(--honey);border:1px solid #ffd69259;border-radius:50%;background:radial-gradient(#dfb56524,transparent);text-shadow:0 0 10px #ffc985}
+.tutor-seal {width:44px;height:44px;font-size:22px}
+.spark {width:30px;height:30px;margin-top:3px}
+#tutor #tutorReset,#tutor #tutorSearch {border:0;background:transparent;padding:5px 0}
+#tutor #tutorReset {margin-left:auto;color:#c0d0d4;font-size:13px}
+ #tutor #tutorClose {border:1px solid var(--rim);width:36px;height:36px;border-radius:50%;background:#ffffff0b;font-size:23px;line-height:1}
+#tutor #tutorLesson {border:0;flex:none;padding:11px 24px;font-size:13px;color:var(--honey);background:#f3c4840a;border-block:1px solid var(--rim)}
+#tutorLesson[hidden] {display:none}
+#tutorLesson strong {font-weight:500;color:#fff3dd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tutorLesson span {flex:none}
+#tutorLesson span:last-child {margin-left:auto}
+#tutorAnswer {flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#53666b transparent;padding:22px 22px 8px}
+.turn {align-items:flex-start;margin-bottom:17px}
+.turn.student {justify-content:flex-end}
+.bubble {background:#ffffff08;border:1px solid var(--rim);padding:13px 17px;border-radius:5px 19px 19px;min-width:0;max-width:91%;overflow-wrap:anywhere}
+.student .bubble {background:#305258;border-color:#7aaea53b;color:#f1fffb;border-radius:19px 5px 19px 19px}
+.bubble p {white-space:pre-wrap;margin:0}
+.bubble .typing::after {content:"";display:inline-block;height:1em;width:2px;background:var(--mint);vertical-align:-.1em;margin-left:3px}
+.bubble:has(.tutor-piano) {flex:1}
+#tutor .reply-actions {gap:7px;flex-wrap:wrap;margin-top:12px}
+#tutor .reply-actions button,#tutorChips button,#tutor .add-source {background:#1a323d;color:#dce9ef;border:1px solid #ffffff26;border-radius:20px;font-size:13px;padding:6px 13px}
+#tutor .reply-actions .gold {color:#16232b;background:var(--honey);font-weight:600}
+#tutor button:hover {filter:brightness(1.18)}
+#tutor .tutor-bottom {flex:none;padding:0 22px 14px;background:#0a1a22b3;border-top:1px solid var(--rim)}
+#tutorChips {padding:13px 0;gap:7px;overflow-x:auto;scrollbar-width:thin}
+#tutorChips button {flex:none}
+#tutorForm {border:1px solid #8ba4ae61;background:#081923;border-radius:18px;padding:7px}
+#tutorForm:focus-within {border-color:#ddb77a}
+#tutor #tutorInput {background:transparent;outline:none;border:0;min-width:0;flex:1;color:#fff;font:16px/1.5 system-ui;padding:4px 8px}
+#tutorInput::placeholder {color:#a7bdc3;font-size:14px}
+#tutorForm button {display:grid;place-items:center;width:39px;height:39px;border-radius:13px;background:var(--honey)}
+#tutorForm svg {width:21px;fill:none;stroke:#10242f;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tutor-network {margin-top:9px}
+#tutor #tutorSearch {color:#bbcccf;font-size:13px;flex:none}
+#tutorSearch::before {content:'';display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;border:1px solid currentColor}
+#tutor #tutorSearch[aria-pressed=true] {color:var(--mint)}
+#tutorSearch[aria-pressed=true]::before {background:currentColor}
+#tutor .tutor-sources {font-size:13px;color:#afc5c9}
+.tutor-sources a,#tutor .tutor-sources button,.lesson-outline summary {display:block;color:var(--honey);cursor:pointer;text-decoration:none;margin-top:9px}
+#tutor .tutor-sources .add-source {padding:0;background:none;border:none;text-align:left;color:var(--mint)}
+.web-note,.lesson-outline {border-top:1px solid var(--rim);padding-top:6px;margin-top:12px}
+.lesson-outline {font-size:13px;color:#b6c9d0}
+.lesson-outline summary {margin-top:0}
+.lesson-outline summary:before {content:'+ ';font-size:16px}
+.lesson-outline[open] summary:before {content:'− '}
+.lesson-outline .now {color:var(--mint);font-weight:600}
+.tutor-roll {overflow-x:auto;border-radius:8px;margin:12px 0 6px;scrollbar-width:thin}
+.tutor-board {position:relative;height:108px}
+#tutor .tutor-board button {position:absolute;top:0;display:flex;align-items:flex-end;justify-content:center;padding:0 0 7px;border-radius:0 0 5px 5px;font:600 11px system-ui;touch-action:manipulation}
+#tutor .ivory {height:100%;background:linear-gradient(#b8c0c5,#fff9e8 55%);color:#3c454c;border:1px solid #192a33;box-shadow:inset 0 -4px #0002}
+#tutor .ebony {height:62%;background:linear-gradient(#0a1018,#253138);color:#ddd;z-index:1;box-shadow:0 4px 5px #0005,inset 0 -4px #0006}
+#tutor .tutor-board .in-score:before {content:'';position:absolute;width:6px;height:6px;background:#c58524;border-radius:50%;bottom:24px}
+#tutor .tutor-board .lit,#tutor .tutor-board button:active {background:#ffce80;color:#26313a}
+.key-info {color:var(--mint);font-size:13px}
+.guide-plan {display:flex;justify-content:space-between;align-items:center;gap:16px;padding:23px 26px;flex-wrap:wrap;margin:12px 0 24px;background:linear-gradient(115deg,#142733,#1e3d43);color:#fff2dd;border-radius:20px}
+.guide-plan>div:first-child {flex:1 1 205px}
+.guide-plan small {color:#f6cf92;font-weight:600}
+.guide-plan h3 {margin:6px 0;color:#fff2dd;font-size:21px}
+.guide-plan p {margin:0;font-size:14px;line-height:1.65;color:#cfdddf}
+.guide-rail {display:flex;align-items:center;gap:9px;color:#a9dfd3;font-size:13px}
+.guide-rail i {width:18px;height:1px;background:#a9dfd366}
+#pathTutor {border-radius:24px;padding:12px 19px;color:#142733;background:#f6cf92;font-weight:600}
+.timer-actions {flex-wrap:wrap}
 @media(max-width:1240px) {
   #tutorOpen .orbit {display:none}
   #tutorOpen,#coachEntry {min-height:38px;padding:0 10px;font-size:13px}
@@ -2576,14 +2616,27 @@ body:has(#tutor[open]) {overflow:hidden}
   .topbar .main-nav {gap:11px}
   .topbar #themeToggle,.topbar #streakButton {display:none}
 }
-@media(max-width:460px) {
+@media(max-width:620px) {
   #coachEntry {padding:0 7px;font-size:12px}
-  #tutor #tutorForm button {padding:9px 11px;font-size:14px}
-  #tutor article {padding:13px}
-  #tutor #tutorChips button {padding:5px 9px}
+  #tutor {width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0}
+  #tutor .tutor-head {padding:14px;gap:7px}
+  .tutor-seal {width:34px;height:34px}
+  #tutor #tutorLesson {border:0;padding:10px 15px;gap:7px}
+  #tutorAnswer {padding:16px 12px 0}
+  #tutor .tutor-bottom {padding:0 13px max(10px,env(safe-area-inset-bottom))}
+  #tutor small {font-size:11px}
+  .turn {gap:5px}
+  .spark {width:24px;height:24px;font-size:13px}
+  .bubble {padding:12px;max-width:calc(100% - 29px)}
+  .guide-plan {padding:18px}
+  #pathTutor {width:100%}
 }
-
-#tutor aside a {display:block;color:#ffdb9d;font-size:14px;margin-top:5px;overflow-wrap:anywhere}
+@media(max-height:500px) {
+  #tutor .tutor-head {padding:5px 14px}
+  #tutor #tutorLesson,#tutorChips,.tutor-head small {display:none}
+  #tutor .tutor-bottom {padding:6px 12px}
+  .tutor-network {margin-top:3px}
+}
 
 </style>
 <!-- Copyright 2012 Google Inc. All Rights Reserved.
@@ -2780,6 +2833,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
               <button id="liteHome" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg>选曲跟弹</button>
             </div>
             <div class="home-secondary">
+              <button class="home-warm-link" id="homeTutor" type="button">✦ 知音带练</button>
               <button class="home-warm-link quick-link" id="quickPractice" type="button">5 分钟快练 ↗</button>
               <span id="homeSecondaryDivider"></span>
               <button class="home-warm-link" id="studioPlan" type="button">定制练习计划</button>
@@ -2860,10 +2914,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <section class="page-intro">
           <div>
             <span class="eyebrow">12-WEEK PATH</span>
-            <h2>每周 4 小时，走成一条能力线</h2>
-            <p>每课先完成练习，再通过 2 / 3 掌握检查，才会进入下一次。</p>
+            <h2>我的练琴路线</h2>
+            <p>选当前课听示范、在琴键上试弹。完成课程并答对至少 2 道掌握题后解锁下一课。</p>
           </div>
           <button class="btn btn-primary" id="customizeTop" type="button">个性化我的计划</button>
+        </section>
+        <section class="guide-plan" id="guidePlan">
+          <div><small id="guideWeek"></small><h3 id="guideTitle"></h3><p id="guideGoal"></p></div>
+          <div class="guide-rail"><span>听示范</span><i></i><span id="guideScore">跟弹音高</span><i></i><span>掌握检查</span></div>
+          <button type="button" id="pathTutor">让知音带练 →</button>
         </section>
         <div class="path-toolbar">
           <div class="phase-tabs" id="phaseTabs"></div>
@@ -3110,6 +3169,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <div class="timer-actions">
               <button class="timer-control" id="timerToggle" aria-label="暂停计时"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
               <button class="metronome-button" id="metronomeToggle" type="button" aria-label="开启节拍器" aria-pressed="false"><span class="metro-icon">♩</span><span id="metronomeLabel">节拍</span></button>
+              <button class="playalong-button" id="lessonTutor" type="button">✦ 知音带练</button>
               <button class="playalong-button" id="openPlayAlong" type="button"><span>⌨</span> 跟弹练习</button>
               <button class="recording-button" id="openRecording" type="button" aria-expanded="false"><span>●</span> 录音复盘</button>
               <button class="checkpoint-button" id="openCheckpoint" type="button">◎ 掌握检查</button>
@@ -3450,7 +3510,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <div class="form-actions"><button type="submit" class="btn btn-primary">保存计划</button></div>
       </form>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 2.3.0 Lite · <span id="storageStatus" aria-live="polite" data-state="local">单文件离线版</span></div>
+      <div class="app-version">琴阶 2.4.0 Lite · <span id="storageStatus" aria-live="polite" data-state="local">单文件离线版</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -3557,7 +3617,7 @@ window.PIANO_DATA = {
     "totalWeeks": 12,
     "totalHours": 48,
     "tagline": "每周 4 小时，从第一颗音到能完整演奏",
-    "appVersion": "2.3.0",
+    "appVersion": "2.4.0",
     "resourceMode": "国内优先",
     "repertoireCount": 10
   },
@@ -9673,20 +9733,22 @@ window.PIANO_DATA = {
 window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "预读", "定位"]]], "拆分"];
 </script>
   <dialog id="tutor" aria-labelledby="tutorTitle">
-    <div class="tutor-head">
-      <div><span class="tutor-brand">PIANOPATH &nbsp; / &nbsp; 知音助教</span><h2 id="tutorTitle">今天想弄懂什么？</h2></div>
+    <header class="tutor-head">
+      <span class="tutor-seal" aria-hidden="true">✦</span>
+      <div><h2 id="tutorTitle">知音</h2><small>钢琴助教 · 本地知识库与乐理计算</small></div>
+      <button id="tutorReset" type="button">新对话</button>
       <button id="tutorClose" aria-label="关闭知音助教" type="button">×</button>
-    </div>
-    <form id="tutorForm">
-      <input type="search" id="tutorInput" maxlength="100" aria-label="钢琴问题或搜索词" placeholder="问音阶、指法、和弦或练琴方法" required autofocus autocomplete="off">
-      <button type="submit">本地查</button>
-    </form>
-    <div id="tutorChips" aria-label="常见问题">
-      <button>C 大调指法</button><button>D 大调 vi 级第二转位</button><button>三连音</button><button>双手配合</button><button>低音谱号第 2 间</button><button>踏板</button>
-    </div>
-    <div id="tutorAnswer" aria-live="polite"></div>
-    <div class="tutor-web"><button id="tutorSearch" type="button">联网查资料 ↗</button><small>点击后将输入内容发给中文维基百科。请勿输入个人信息。</small></div>
-    <div id="tutorLinks" aria-live="polite"></div>
+    </header>
+    <button type="button" id="tutorLesson"><span>今日主课</span><strong></strong><span>跟我练 →</span></button>
+    <div id="tutorAnswer" role="log" aria-label="与知音的对话" aria-live="polite" tabindex="0"></div>
+    <footer class="tutor-bottom">
+      <div id="tutorChips" aria-label="接着问"></div>
+      <form id="tutorForm">
+        <input type="text" id="tutorInput" maxlength="100" aria-label="发消息给知音" placeholder="问知音，或说「带我练今天的课」" required autocomplete="off" enterkeyhint="send">
+        <button type="submit" aria-label="发送"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+      </form>
+      <div class="tutor-network"><button id="tutorSearch" aria-pressed="false" type="button">联网补充</button><small id="tutorPrivacy">关闭时不联网 · 对话仅在本页保留</small></div>
+    </footer>
   </dialog>
   <script>window.PIANO_KNOWLEDGE = [
   [
@@ -9721,7 +9783,9 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
       "指号",
       "指法",
       "几指",
-      "手指数字"
+      "手指数字",
+      "手指怎么放",
+      "几号指"
     ],
     "两只手都从拇指开始编号，拇指 1、食指 2、中指 3、无名指 4、小指 5。",
     "把双手放在桌面，分别轻点 1、3、5 指，再换成 5、3、1 指。"
@@ -9793,7 +9857,9 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
     [
       "三连音",
       "三个音弹不匀",
-      "三联音"
+      "三联音",
+      "三联音",
+      "三连奏"
     ],
     "常见的八分三连音把一个四分音符的时值均分成三份，三个音可以是任意音高。",
     "节拍器设为每分钟 60 拍，每拍匀速念“哒哒哒”。先在一个键上弹，下一组首音对齐下一拍。"
@@ -9919,7 +9985,14 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
       "合手",
       "两只手",
       "合起来",
-      "两手配合"
+      "两手配合",
+      "两手一起",
+      "两只手一起",
+      "合起来就乱",
+      "双手不协调",
+      "左手跟不上",
+      "两只手不协调",
+      "合不起来"
     ],
     "先圈出一小节里左右手需要同时落键的位置，慢速只弹这些落点。",
     "再让左手只弹每拍第一个音，右手恢复原节奏。稳定后逐拍补回左手省略的音。"
@@ -10166,6 +10239,319 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
     ],
     "先把上一行最后一拍和下一行第一拍连起来慢练。",
     "不多加休止就能进入下一行。"
+  ],
+  [
+    "练习",
+    "弱起小节进不准",
+    [
+      "弱起",
+      "不完全小节",
+      "曲子开头不在第一拍，怎么开始"
+    ],
+    "先确定弱起占几拍，口数一个完整小节，在对应拍点唱出开头。",
+    "检查后面第一个完整小节的强拍能否对齐。"
+  ],
+  [
+    "练习",
+    "弹装饰音会拖拍",
+    [
+      "装饰音",
+      "倚音",
+      "加了倚音就晚了"
+    ],
+    "先确认版本对倚音落拍的要求，去掉装饰音弹稳主干节奏。",
+    "恢复倚音后检查下一拍有没有延迟。"
+  ],
+  [
+    "练习",
+    "反复记号容易走错",
+    [
+      "反复记号",
+      "一房二房",
+      "反复跳转",
+      "一房二房怎么练"
+    ],
+    "先用笔沿着谱子走一遍，标出第一次和第二次的不同路线。",
+    "不弹琴也能按顺序指出每次跳转。"
+  ],
+  [
+    "练习",
+    "手指换位后丢了节拍",
+    [
+      "移手",
+      "移位",
+      "换位",
+      "移手总多停一拍"
+    ],
+    "单独圈出移动前后的两个音，提前看下一位置，慢速按拍移动。",
+    "录下衔接处，确认没有额外空拍。"
+  ],
+  [
+    "练习",
+    "谱面临时升降总漏",
+    [
+      "看错临时记号",
+      "老是忘记还原号"
+    ],
+    "在练习谱上标出变音记号的作用范围，先唱出受影响的同音高音。",
+    "弹到下一小节时重新核对调号和连音线。"
+  ],
+  [
+    "练习",
+    "附点总弹成平均两音",
+    [
+      "附点八分加十六分",
+      "附点八分加十六分弹不准"
+    ],
+    "按四个十六分细分来数，第一音占前三格，第二音落在第四格。",
+    "下一拍准时进入，两个音的时值比例为三比一。"
+  ],
+  [
+    "练习",
+    "左手休止时右手也停",
+    [
+      "左手休止",
+      "右手也停",
+      "一只手停另一只也跟着停"
+    ],
+    "先让右手独奏，左手只在该进入的时候轻点桌面。",
+    "检查左手休止期间右手是否连贯。"
+  ],
+  [
+    "练习",
+    "同音连线总是重复弹",
+    [
+      "同音连线",
+      "看到延音线我还要按第二次吗"
+    ],
+    "先确认连线两端是同一音高且为延音线，只起音一次，把两个时值加起来。",
+    "用嘴数拍，第二个音符处听不到再次起音。"
+  ],
+  [
+    "练习",
+    "左手旋律被右手盖住",
+    [
+      "左手旋律",
+      "低声部",
+      "低声部的旋律怎么突出"
+    ],
+    "先弹左手并哼唱旋律，再把右手和声轻轻加入。",
+    "回放时能跟唱低声部的完整乐句。"
+  ],
+  [
+    "练习",
+    "弹渐弱最后几音消失",
+    [
+      "渐弱",
+      "渐弱总是断掉"
+    ],
+    "先确定最后一个音能稳定发声的力度，再从稍响的起点逐步减弱。",
+    "每个音都清楚且速度没有变慢。"
+  ],
+  [
+    "练习",
+    "重复段落每次都一样",
+    [
+      "重复段落",
+      "相似乐句",
+      "相似的乐句怎么处理"
+    ],
+    "对照谱上的力度、和声与结尾，先唱出两次乐句各自的走向。",
+    "录音检查两次处理是否符合谱面。"
+  ],
+  [
+    "练习",
+    "慢练没问题提速就错",
+    [
+      "提速",
+      "加速就错",
+      "从慢速过渡到原速怎么办"
+    ],
+    "先记下能稳定弹完的速度，选一个短句，小幅提高节拍器速度。",
+    "连贯、准确且身体放松时再增加速度。"
+  ],
+  [
+    "练习",
+    "看谱总看错升号调号",
+    [
+      "调号",
+      "升号多",
+      "升号多就记不住"
+    ],
+    "弹之前先说出调号里所有升音，在键盘上逐个找到，再弹一遍对应音阶。",
+    "抽查乐句中的同名音是否按调号处理。"
+  ],
+  [
+    "练习",
+    "练复调听不见内声部",
+    [
+      "复调",
+      "内声部",
+      "三声部",
+      "三声部怎么分开练"
+    ],
+    "先单弹内声部并唱出起伏，再把它分别与高声部、低声部配对。",
+    "任意两声部合奏时仍能跟唱内声部。"
+  ],
+  [
+    "练习",
+    "曲尾总是突然结束",
+    [
+      "曲尾",
+      "收尾",
+      "结束音",
+      "怎么练最后一句的收束"
+    ],
+    "先查谱面是否有渐慢、延长或渐弱，慢数最后一个音的完整时值。",
+    "录音听末音和放键是否在预想的位置。"
+  ],
+  [
+    "练习",
+    "和弦转换很慢",
+    [
+      "和弦转换",
+      "换和弦",
+      "和弦连接",
+      "换和弦时每个音都要重新找"
+    ],
+    "先找两个和弦的共同音和各声部移动方向，慢速无声预摆下一组手位。",
+    "能在拍点同时落下各音再连起来。"
+  ],
+  [
+    "练习",
+    "踏板越踩越深",
+    [
+      "半踏板",
+      "半踏板怎么找"
+    ],
+    "先确认琴和踏板支持连续控制，单弹一个音，慢慢抬踏板听止音变化。",
+    "能听辨全踩和部分抬起的余音差异。"
+  ],
+  [
+    "练习",
+    "两拍一组老弹成三拍",
+    [
+      "换拍号",
+      "拍号换了就乱"
+    ],
+    "在换拍号前后分别标出每小节拍数和拍单位，先拍手再弹。",
+    "换拍号处第一拍能和口数对齐。"
+  ],
+  [
+    "练习",
+    "视奏遇错就卡住",
+    [
+      "视奏",
+      "视奏时要不要停下来改"
+    ],
+    "专门做视奏时先选容易的短段，保持基本拍，漏音后在下一个明确拍点重新进入。",
+    "结束后回头标出错音，另做慢练。"
+  ],
+  [
+    "练习",
+    "节拍器一关就不稳",
+    [
+      "节拍器依赖",
+      "节拍器一关",
+      "如何摆脱节拍器依赖"
+    ],
+    "交替练两小节有提示、两小节无提示，始终保持内心数拍。",
+    "提示恢复时检查自己是提前还是落后。"
+  ],
+  [
+    "乐理",
+    "钢琴上的八度",
+    [
+      "什么是八度",
+      "八度是什么",
+      "隔一个八度"
+    ],
+    "同一音名向上或向下相隔 12 个半音，就是一个纯八度。例如中央 C 到它右侧最近的 C。",
+    "先分别找到两个 C，听一听，不必伸手同时按。"
+  ],
+  [
+    "练习",
+    "和弦怎么一起弹？",
+    [
+      "同时按",
+      "和弦怎么弹",
+      "弹和弦",
+      "和弦怎么按"
+    ],
+    "先将指尖轻放在三个目标键上，确认手型自然。慢慢让三个键同时下沉，再同时放开。",
+    "先练两音，听不到先后次序时再加第三音。若不舒服，请停下。"
+  ],
+  [
+    "入门",
+    "从哪开始学琴？",
+    [
+      "零基础",
+      "初学",
+      "入门",
+      "刚学",
+      "怎么学钢琴",
+      "第一次学"
+    ],
+    "从找到中央 C 开始。右手拇指放在 C 上，其余四指自然放到右侧相邻白键。",
+    "点上方课程条，我会用你今天的片段带你听一遍、弹一遍。"
+  ],
+  [
+    "乐理",
+    "大调和小调的区别",
+    [
+      "大小调",
+      "大调和小调",
+      "小调和大调"
+    ],
+    "先比较主音上方的三度。C 大调的第三音是 E，C 自然小调的第三音是 E♭，相差半音。",
+    "分别听 C E G 和 C E♭ G，留意中间音的色彩。"
+  ],
+  [
+    "练习",
+    "练琴时间怎么安排？",
+    [
+      "练多久",
+      "练多长时间",
+      "练琴时间",
+      "练习时间",
+      "练习计划",
+      "每天练"
+    ],
+    "先定一个能听见变化的小目标。只有十分钟时，可以用两分钟找音和数拍，六分钟慢练难点，最后两分钟连起来听。",
+    "长时间练习要分段休息。点上方课程条，可以看今天的实际安排。"
+  ],
+  [
+    "识谱",
+    "力度记号怎么读？",
+    [
+      "力度记号",
+      "强弱记号",
+      "pp和ff"
+    ],
+    "p 表示弱，f 表示强。mp 是中弱，mf 是中强。pp 比 p 更轻，ff 比 f 更响。",
+    "保持同一拍速，在一个键上轮流弹 p 和 f，听音量变化。"
+  ],
+  [
+    "乐理",
+    "什么是十二平均律？",
+    [
+      "十二平均律"
+    ],
+    "把一个八度按相等的频率比分成十二个半音。向上一个八度，频率变为两倍。",
+    "从中央 C 依次弹相邻的黑白键，向上走 12 步，停在下一个 C。"
+  ],
+  [
+    "入门",
+    "键盘上的 Do 在哪里？",
+    [
+      "do在哪里",
+      "do在哪",
+      "唱名",
+      "简谱123",
+      "简谱的1"
+    ],
+    "固定唱名中 Do 对应 C。简谱的 1 要看调号，例如 1=G 时，1 是 G。",
+    "以 1=C 为例，1 2 3 4 5 6 7 依次是 C D E F G A B。"
   ]
 ];
 </script>
@@ -10278,115 +10664,760 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
 })();
 </script>
   <script>(() => {
-  const el = id => document.getElementById(id);
-  const modal = el('tutor'), field = el('tutorInput'), answer = el('tutorAnswer'), links = el('tutorLinks');
-  const search = el('tutorSearch');
-  let pending;
-  function node(tag, text) {
-    const item = document.createElement(tag);
-    item.textContent = text;
-    return item;
-  }
-  function external(title, href) {
-    const link = node('a',title+' ↗');
-    link.href = href;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    return link;
-  }
-  function cancel() {
-    pending?.abort();
-    pending = null;
-    search.disabled = false;
-    links.replaceChildren();
-  }
-  function home() {
-    answer.replaceChildren(node('p','本机可查 '+window.PIANO_KNOWLEDGE.length+' 条教学卡，还能计算音阶、和弦、转位和谱位。无需下载模型。'));
-  }
-  function lookup() {
-    cancel();
-    const q = field.value.trim();
-    if (!q) { home(); field.focus(); return; }
-    const cards = window.PianoTutor.lookup(q);
-    answer.replaceChildren();
-    if (!cards.length) answer.append(node('p','本地还没有匹配的答案。试试“G7 第一转位”或用简短关键词联网查资料。'));
-    for (const {category,title,answer:body,tip} of cards) {
-      const card = node('article','');
-      card.append(node('small','本地  /  '+category),node('h3',title),node('p',body));
-      if (tip) card.append(node('div',tip));
-      answer.append(card);
-    }
-    if (window.PianoTutor.danger(q)) {search.disabled=true; return;}
-    const videos=window.PIANO_DATA.resources.videos;
-    const keyword=q.replace(/怎么|如何|教学|视频|教程|练习|[？?]/g,'').trim().toLowerCase();
-    if (keyword.length>=2) {
-      const matches=videos.filter(v=>v.url?.startsWith('https://') &&
-        [v.title,v.creator,...(v.topics||[])].some(t=>t?.toLowerCase().includes(keyword))).slice(0,2);
-      if (matches.length) {
-        const aside=node('aside','');
-        aside.append(node('small','教学库 · 站外原课'));
-        for(const video of matches) aside.append(external(video.title,video.url));
-        if(!cards.length) answer.replaceChildren();
-        answer.append(aside);
-      }
-    }
-    field.blur();
-    modal.scrollTop=0;
-  }
-  async function online() {
-    const q=field.value.trim();
-    if (!q) {field.focus(); field.reportValidity(); return;}
-    if (window.PianoTutor.danger(q)) {lookup(); return;}
-    cancel();
-    const request=new AbortController();
-    pending=request;
-    const timeout=setTimeout(()=>request.abort(),7500);
-    const encoded=encodeURIComponent(q);
-    const results=node('section','正在查找中文维基百科条目…');
-    const more=node('div','');
-    more.append(external('百度搜索','https://www.baidu.com/s?wd='+encoded),
-      external('哔哩哔哩','https://search.bilibili.com/all?keyword='+encoded));
-    links.append(more,results);
-    search.disabled=true;
-    try {
-      const options={signal:request.signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'};
-      const response=window.PIANO_BACKEND_AVAILABLE
-        ? await fetch('/api/tutor/web',{...options,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q})})
-        : await fetch('https://zh.wikipedia.org/w/rest.php/v1/search/page?q='+encoded+'&limit=5',options);
-      if (!response.ok) throw new Error('offline');
-      const {pages}=await response.json();
-      if (pending!==request) return;
-      if (!Array.isArray(pages)) throw new Error('format');
-      results.replaceChildren(node('small',pages.length?'中文维基百科 · 外部资料 · CC BY-SA':'没有匹配条目，试试上方其他搜索入口。'));
-      for (const page of pages.slice(0,5)) {
-        if (typeof page?.title!=='string'||!page.title) continue;
-        const link=external(page.title,'https://zh.wikipedia.org/wiki/'+encodeURIComponent(page.title));
-        link.append(node('p',String(page.excerpt||'').replace(/<[^>]*>/g,'').slice(0,180)));
-        results.append(link);
-      }
-    } catch {
-      if (pending===request) results.textContent='暂时无法连接百科。可换用上方搜索入口，本地查仍可使用。';
-    } finally {
-      clearTimeout(timeout);
-      if (pending===request) {pending=null; search.disabled=false;}
-    }
-  }
-  el('tutorOpen').addEventListener('click',()=>{
-    modal.showModal();
-    modal.scrollTop=0;
-    field.focus();
-    field.select();
-  });
-  el('tutorClose').onclick=()=>modal.close();
-  modal.addEventListener('close',()=>{cancel();field.value='';home();});
-  modal.addEventListener('keydown',event=>event.stopPropagation());
-  field.addEventListener('input',()=>{cancel();home();});
-  el('tutorForm').onsubmit=event=>{event.preventDefault();lookup();};
-  el('tutorChips').onclick=event=>{
-    if (event.target.tagName==='BUTTON') {field.value=event.target.textContent;lookup();}
+  const followups = new Map([
+  [
+    "右手音阶穿指总有重音",
+    [
+      "还是能听见重音。",
+      "先只练换指的两个音，轻弹第二音，再把前后两音接回去，保持手腕自然。"
+    ]
+  ],
+  [
+    "左手伴奏盖住旋律",
+    [
+      "左手一轻就漏音。",
+      "单独弹左手，先找到每个音都能发声的轻力度，再只加右手每拍的旋律音。"
+    ]
+  ],
+  [
+    "踏板踩得很浑",
+    [
+      "抬踏板时声音断了。",
+      "保持新和弦的琴键按下再换踏板，先慢练两次换和弦，只听衔接处。"
+    ]
+  ],
+  [
+    "弹和弦总有一个音慢一点",
+    [
+      "小指还是晚。",
+      "单练小指和另一个手指的双音，先接触键面再同时弹，稳定后补回第三音。"
+    ]
+  ],
+  [
+    "大跳总是找不到落点",
+    [
+      "一加速就跳偏。",
+      "先保留移动后的停顿，把看向目标的时间提前到前一个音刚弹完，再逐渐缩短停顿。"
+    ]
+  ],
+  [
+    "弹断奏手很僵",
+    [
+      "听起来又短又砸。",
+      "把力度放轻，指尖先贴键再弹，试着用相同的力度交替弹长音和短音。"
+    ]
+  ],
+  [
+    "连奏中间总有缝",
+    [
+      "现在两个音粘在一起。",
+      "慢弹两个音，把前一个手指离键的时刻稍微提前，听到清楚的交接再加第三音。"
+    ]
+  ],
+  [
+    "练着练着就抢拍",
+    [
+      "最后一拍总是提前。",
+      "只循环最后一拍到下一小节第一拍，口数细分拍，把最后一拍的时值留足。"
+    ]
+  ],
+  [
+    "遇到休止符总是少停",
+    [
+      "停完我又进晚了。",
+      "把休止前一拍和后一拍放在一起练，休止时手提前移到下一音的位置。"
+    ]
+  ],
+  [
+    "读谱时老低头",
+    [
+      "曲子里有大跳怎么办？",
+      "提前标出大跳的目标音，允许在跳跃前短暂看键盘，落稳后把视线移回谱面。"
+    ]
+  ],
+  [
+    "弹错就从头开始",
+    [
+      "单练会了，接回去又错。",
+      "换三个不同的起点进入难点，先不提速，找出哪一个衔接最容易让你停下。"
+    ]
+  ],
+  [
+    "背谱时突然断片",
+    [
+      "右手记住了，左手忘。",
+      "先写下每个起点的低音，单弹低音并唱旋律，再恢复完整伴奏。"
+    ]
+  ],
+  [
+    "弱奏总是弹不响",
+    [
+      "只有无名指容易漏音。",
+      "用相邻两个手指轮流慢弹，先让两个音都能听清，再一起减弱，不强抬手指。"
+    ]
+  ],
+  [
+    "弹琴时肩膀越抬越高",
+    [
+      "一到难点又耸肩。",
+      "把难点缩到两个音，弹之前呼气，弹完就停。若有疼痛，先停止练习。"
+    ]
+  ],
+  [
+    "八度够不到怎么办",
+    [
+      "谱子要求同时响。",
+      "看看另一只手能否接其中一个音。若两手都忙，和老师商量替代版本，不要强行扩张。"
+    ]
+  ],
+  [
+    "同音反复越弹越卡",
+    [
+      "慢速可以，快了就卡。",
+      "每次只弹两下再休息，试试交替用两个手指，确认琴键能回升后再串成四下。"
+    ]
+  ],
+  [
+    "渐强时总会加速",
+    [
+      "换回曲子就加速。",
+      "先只弹原曲每拍第一个音做渐强，再逐拍恢复其余音，保持节拍器速度不变。"
+    ]
+  ],
+  [
+    "弹琶音时手指总够不到下一音",
+    [
+      "两组之间总有停顿。",
+      "只练上一组最后一音和下一组第一音，提前看落点，连接顺畅后各加一个音。"
+    ]
+  ],
+  [
+    "两手交叉时总撞在一起",
+    [
+      "上面的手落错了。",
+      "先让下方的手停在目标位置，上方的手单独练移动和落键，再合起来。"
+    ]
+  ],
+  [
+    "换行看谱时总停顿",
+    [
+      "眼睛找不到下一行。",
+      "给下一行开头做标记，在上一行最后一拍之前预看新起点。"
+    ]
+  ],
+  [
+    "弱起小节进不准",
+    [
+      "一弹就把弱起弹重。",
+      "先轻唱弱起，把重心放到后面第一拍，再用一个键模仿这个强弱关系。"
+    ]
+  ],
+  [
+    "弹装饰音会拖拍",
+    [
+      "不知道该从哪里挤时间。",
+      "先核对谱例和版本。标出必须对齐的拍点，再决定装饰音与主音各用多少时值。"
+    ]
+  ],
+  [
+    "反复记号容易走错",
+    [
+      "第二遍又进了一房。",
+      "单独练分岔前一拍直接接二房，重复几次再从反复开始处试。"
+    ]
+  ],
+  [
+    "手指换位后丢了节拍",
+    [
+      "要不要缩短前一个音？",
+      "先看谱面时值和奏法，尽量保持原时值。可先无声预演移动路径，再降低速度试。"
+    ]
+  ],
+  [
+    "谱面临时升降总漏",
+    [
+      "隔了一个八度也要跟着变吗？",
+      "通常临时记号只管本小节内相同八度的同名音，其他八度看各自记号和调号。"
+    ]
+  ],
+  [
+    "附点总弹成平均两音",
+    [
+      "短音落在第三格。",
+      "先用手拍出四格，口念一、二、三、短，只在第一和第四格按键。"
+    ]
+  ],
+  [
+    "左手休止时右手也停",
+    [
+      "左手回来时右手抢了。",
+      "把左手重新进入前后一拍圈起来，放慢，在共同拍点对齐后再接回。"
+    ]
+  ],
+  [
+    "同音连线总是重复弹",
+    [
+      "延音线跨了小节。",
+      "继续按住到连线结束，在小节线上照常数下一小节第一拍，不要重新按键。"
+    ]
+  ],
+  [
+    "左手旋律被右手盖住",
+    [
+      "右手和弦很重。",
+      "先只加右手每个和弦的一个音，保持左手的句子，再逐个补进其余和弦音。"
+    ]
+  ],
+  [
+    "弹渐弱最后几音消失",
+    [
+      "最后一下总没声音。",
+      "先单弹末音三次，让它每次都响，再从倒数第二音接到它。"
+    ]
+  ],
+  [
+    "重复段落每次都一样",
+    [
+      "谱面没有写不同力度。",
+      "可以试录两种层次，比较哪种更能表达句子的起伏，保留符合风格的版本。"
+    ]
+  ],
+  [
+    "慢练没问题提速就错",
+    [
+      "提了一点就乱了。",
+      "退回稳定速度，找出第一个错音，只把它前后两个动作连成短组练。"
+    ]
+  ],
+  [
+    "看谱总看错升号调号",
+    [
+      "碰见还原号呢？",
+      "在它的有效范围内按还原后的音弹，下一小节再按调号检查，注意跨小节的延音线。"
+    ]
+  ],
+  [
+    "练复调听不见内声部",
+    [
+      "三声部加起来又丢了。",
+      "先把外声部缩成每拍的骨干音，保留完整内声部，再逐步恢复其他音。"
+    ]
+  ],
+  [
+    "曲尾总是突然结束",
+    [
+      "两手放键不齐。",
+      "若谱面要求同时结束，单练末和弦，口数时值并用同一个手势离键。"
+    ]
+  ],
+  [
+    "和弦转换很慢",
+    [
+      "没有共同音。",
+      "先选最近的一个目标音当定位点，再围绕它找到其余音，手掌不要一直绷住。"
+    ]
+  ],
+  [
+    "踏板越踩越深",
+    [
+      "电子琴没有变化。",
+      "查踏板型号和电子琴设置，开关式踏板通常只有开和关，先练清楚的全换踏板。"
+    ]
+  ],
+  [
+    "两拍一组老弹成三拍",
+    [
+      "拍单位也变了。",
+      "先查谱上有无速度换算标记，把前后各一小节按共同细分写出来再练。"
+    ]
+  ],
+  [
+    "视奏遇错就卡住",
+    [
+      "整小节都跟丢了。",
+      "先跳到下一条小节线，找到低音或旋律起点，跟着拍子从那里进入。"
+    ]
+  ],
+  [
+    "节拍器一关就不稳",
+    [
+      "没有静音功能。",
+      "录下自己关掉节拍器后的四小节，再跟原速度的节拍器回放对照。"
+    ]
+  ]
+]);
+  followups.set('三连音怎么弹匀？',['最后一个音总是抢拍。','先只拍每组的第一下，嘴里不停地匀速念“一二三”。再把第二、第三下轻轻补进去，下一组的“一”要落在节拍器上。']);
+  followups.set('两手合起来就乱怎么办？',['合手还是跟不上。','把左手缩到第一个低音，右手只弹前三个音。第一下同时落键，后两下保持左手不动。连续三遍稳定再多加一个低音。']);
+  const facts = {
+    '致爱丽丝':'《致爱丽丝》是贝多芬的 a 小调钢琴小品，作品编号 WoO 59。开头的 E 和 D♯ 只差半音，可以先单练这两个键。',
+    '小星星变奏曲':'莫扎特的《小星星变奏曲》K.265 包含主题和十二段变奏。先唱出主题，再听每段变奏把旋律藏在了哪里。',
+    '绿袖子':'《绿袖子》是英国传统民歌，作者没有定论。先唱旋律，留意弱起音怎样引向第一拍。',
+    '欢乐颂':'常见钢琴简谱《欢乐颂》的旋律来自贝多芬第九交响曲末乐章。移到 C 大调后，可以先弹 E E F G。',
+    '哈农':'哈农是《钢琴练指法》的作者。初练时先选一个短音型，单手慢弹，听每个音的音量是否均匀。手腕紧张就停下来。',
+    '车尔尼':'车尔尼是奥地利钢琴家和教育家。初学可以从作品 599 中挑一小段，先分手读准音和节奏。',
+    '费迪南德·拜厄':'拜厄的《钢琴基本教程》作品 101 适合入门。先辨认每行的谱号和起始音，再分手数拍。',
+    '贝多芬':'贝多芬是德国作曲家，写有 32 首编号钢琴奏鸣曲。可以从《月光》奏鸣曲第一乐章听起，找出持续的三连音。',
+    '肖邦':'肖邦是波兰作曲家和钢琴家。听他的夜曲时，可以分别跟唱右手旋律、轻拍左手伴奏。',
+    '莫扎特':'莫扎特是古典主义时期的作曲家。可以听他的 C 大调钢琴奏鸣曲 K.545，分辨旋律和分解和弦伴奏。',
+    '约翰·塞巴斯蒂安·巴赫':'巴赫是巴洛克时期的作曲家。听他的二部创意曲时，可以先跟一个声部，再听另一个声部怎样回应。'
   };
-  search.onclick=online;
-  home();
+  // Search only approved topic names. Never pass a conversation to a search provider.
+  const topics = [
+    [/三连音|三联音|三連音/,'三连音','連音 (節奏)|连音 (节奏)|三连音|三連音'],
+    [/切分/,'切分音'], [/节拍器|BPM/i,'节拍器','節拍器'],
+    [/踏板/,'延音踏板','延音踏板|鋼琴踏板','pedal-domestic'],
+    [/视奏|视谱/,'视奏','視奏','yumu-sight'],
+    [/谱号/,'谱号','譜號','yumu-sight'],
+    [/五线谱|读谱|看谱/,'五线谱','五線譜','yumu-sight'],
+    [/拍号|[346]\/[48]/,'拍号','拍號'],
+    [/休止/,'休止符'], [/附点/,'附点音符','附點音符'],
+    [/琶音|分解和弦/,'琶音'], [/转位/,'和弦转位','和弦轉位|转位|轉位','bill-chords'],
+    [/属七|七和弦/,'七和弦','屬七和弦|属七和弦','bill-chords'],
+    [/和弦|[A-G]m?7/i,'和弦','和弦 (音乐)|和弦 (音樂)','bill-chords'],
+    [/半音|全音|音程/,'音程'], [/十二平均律/,'十二平均律'],
+    [/音阶|大调|小调/,'音阶','音階','pianote-scales'],
+    [/中央\s*C/i,'中央C','中央 C|C (音名)','nainai-foundations'],
+    [/哈农|哈農/,'哈农','夏尔-路易·哈农|夏爾-路易·哈農','xin-hanon'],
+    [/拜厄/,'费迪南德·拜厄','費迪南德·拜厄','xin-beyer'],
+    [/车尔尼/,'车尔尼','卡尔·车尔尼|卡爾·徹爾尼|卡爾·車爾尼'],
+    [/致爱丽丝/,'致爱丽丝','致愛麗絲'], [/欢乐颂/,'欢乐颂','歡樂頌|欢乐颂 (贝多芬)|歡樂頌 (貝多芬)'],
+    [/小星星/,'小星星变奏曲','小星星變奏曲'], [/绿袖子/,'绿袖子','綠袖子'],
+    [/月光奏鸣曲/,'第14号钢琴奏鸣曲 (贝多芬)','第14號鋼琴奏鳴曲 (貝多芬)'],
+    [/贝多芬/,'贝多芬','路德维希·范·贝多芬|路德維希·范·貝多芬'],
+    [/肖邦|萧邦/,'肖邦','弗雷德里克·肖邦|弗雷德里克·蕭邦'],
+    [/巴赫/,'约翰·塞巴斯蒂安·巴赫','約翰·塞巴斯蒂安·巴赫|約翰·塞巴斯蒂安·巴哈'],
+    [/莫扎特/,'莫扎特','沃尔夫冈·阿玛多伊斯·莫扎特|沃尔夫冈·阿马德乌斯·莫扎特|沃爾夫岡·阿瑪迪斯·莫札特'],
+    [/即兴伴奏/,'即兴伴奏','','xiaohui-accompany'],
+    [/坐姿|琴凳/,'','','hoffman-posture'],
+    [/双手|合手|两手|左右手/,'','','jazer-hands'],
+    [/^钢琴$|^什么是钢琴/,'钢琴','鋼琴','nainai-foundations']
+  ];
+  function topicFor(q) {
+    const match=topics.find(([pattern])=>pattern.test(q));
+    if (!match) return null;
+    const [,query,aliases='',id]=match;
+    return {query,titles:[query,...aliases.split('|')].filter(Boolean),id};
+  }
+
+  function filterPages(topic,pages) {
+    const clean=s=>s.replace(/[\s·・.－-]/g,'').toLowerCase();
+    const titles=topic.titles.map(clean);
+    const required={'和弦转位':/和弦.{0,6}[转轉]位|三和弦|七和弦/,'三连音':/三[连連]音/,'欢乐颂':/貝多芬|贝多芬|交[響响]曲/,'中央C':/中央/i}[topic.query];
+    return pages.filter(p=>typeof p?.title==='string' && titles.includes(clean(p.title))
+      && typeof p.excerpt==='string' && p.excerpt.trim()
+      && !/消歧义|消歧義|可以指[：:]|电视剧|電視劇/.test(p.excerpt))
+      .map(p=>{
+        const plain=p.excerpt.replace(/<[^>]*>/g,'').replace(/&quot;/g,'"').replace(/&amp;/g,'&');
+        const sentences=plain.match(/[^。！？]+[。！？]?/g)||[];
+        const line=sentences.find(s=>required?required.test(s):titles.some(t=>clean(s).includes(t))) || (required?'':plain);
+        const useful=line.length>=14 && line.length<=140 && !/如下表|播放此|音程系数|演奏第二部分|^应 |^拍以/.test(line);
+        return {title:p.title,text:useful?line.trim():'',matched:!!line};
+
+      }).filter(p=>p.matched).slice(0,1);
+  }
+  const names='C C# D D# E F F# G G# A A# B'.split(' ');
+  const pitch=m=>names[m%12]+(Math.floor(m/12)-1);
+  function playable(card) {
+    if (/中央 C 在哪里/.test(card.title)) return {notes:[60],labels:['C4']};
+    if (/三连音怎么/.test(card.title)) return {notes:[60,60,60,62,62,62],period:333};
+    if (card.category!=='乐理计算') return;
+    const staff=card.answer.match(/· ([A-G])([2-5])$/);
+    if(staff) return {notes:[12*(+staff[2]+1)+names.indexOf(staff[1])]};
+    const labels=card.answer.split(/\s+/);
+    if(!labels.every(n=>/^[A-G][b#]*$/.test(n)))return;
+    const down=card.title.includes('下行');
+    const notes=[];
+    for(const label of labels) {
+      let n=60+names.indexOf(label[0])+[...label.slice(1)].reduce((a,b)=>a+(b==='#'?1:-1),0);
+      if(notes.length) {
+        if(down) while(n>=notes.at(-1))n-=12;
+        else while(n<=notes.at(-1))n+=12;
+      }
+      notes.push(n);
+    }
+    if(down)while(notes.at(-1)<60) notes.forEach((n,i)=>notes[i]=n+12);
+    return {notes,labels,chord:labels.length<=4};
+  }
+  function follow(q,prev) {
+    if(!prev?.card)return q;
+    const title=prev.card.title;
+    const key=title.match(/^([A-G][b#]?)[ ](大调|自然小调|和声小调|旋律小调)/);
+    const direction=q.match(/下行|上行|往下|往上|反过来/);
+    const inv=q.match(/第?[一二三123]转位|原位/);
+    const degree=q.match(/(?:[ivIV]+°?|[一二三四五六七1-7])级/);
+    if (key && !/[A-G][b#]?(?:大调|小调)/i.test(q)) {
+      const base=key[1]+key[2];
+      if (degree) return base+q;
+      if (/属七|主和弦|下属和弦|属和弦/.test(q))return base+q;
+      if (/八度|指法|上行|下行|往上|往下|反过来|^(?:那|换成)?[左右]手[呢吗？?]*$/.test(q) && !inv) {
+        const down=direction ? /反过来/.test(q)?!title.includes('下行'):/下/.test(q) :title.includes('下行');
+        return base+(/两|二|2/.test(q)||(!/八度/.test(q)&&title.includes('2 个'))?'两个八度':'')+(down?'下行':'上行')+'指法';
+      }
+    }
+    if (inv && prev.play?.chord&&!/[A-G][b#]?(?:大|小|m|7)/i.test(q)) return title.split(' · ')[0]+inv[0];
+    return q;
+  }
+  function respond(text,prev) {
+    const raw=text.normalize('NFKC').replace(/\s/g,'');
+    const atRisk=window.PianoTutor.danger(raw)||/手.{0,5}没知觉|小臂针扎|手指不舒服/.test(raw)
+      || (prev?.risk && /还|继续|恢复|再弹|休息|分钟|练吗/.test(raw));
+    if(atRisk) {
+      const c=window.PianoTutor.lookup('手指发麻')[0];
+      return {risk:true,body:c.answer+'\n'+c.tip};
+    }
+    if (/^(?:你好|嗨|您好|知音|在吗|你会什么|你能做什么)[?!。]*$/.test(raw))return {body:'想试试琴键吗？问我“中央 C 在哪”，或说“带我练今天的课”。如果有某一小节总弹不好，也可以描述一下你卡在哪里。'};
+    if (/^(?:我想学钢琴|怎么开始|从哪里开始|今天要做什么|(?:可以|能|请)?带我练(?:琴|习)?(?:吗|吧)?)[?!。]*$/.test(raw))return {lesson:true};
+    if (/^(?:今天|这节|这堂|本节|这次|这周|本周|我的课|课程|学习路径|带我练|跟我练|开始上课|下一步)/.test(raw)&&/学|练什么|练啥|带我练|跟我练|课|目标|安排|下一步|过关/.test(raw))return {lesson:true};
+    if(prev?.card && (/^(再说|具体|怎么练|没懂|还是|然后|接下来|再讲|有点难|简单点|慢一点|能举例)/.test(raw)||raw===prev.extra?.[0].normalize('NFKC').replace(/\s/g,''))) {
+      const body=prev.extra?.[1]||prev.card.tip||prev.card.answer;
+      return {...prev,body,topic:null,extra:null};
+    }
+    if (prev?.play && /^(?:听听|示范|弹一下|让我练|跟弹|再来一遍|怎么弹|练一下)/.test(raw))return {...prev,topic:null,body:'先听音序，再按亮起的键试一遍。'};
+    if (/^(如何慢练|怎么慢练|慢练怎么练|慢练)[?。]*$/.test(raw))return {body:'挑出最容易停下来的两拍。速度降到能连弹三遍都准确，再把前后各一拍接回来。最后每次只加 2 到 4 BPM。',topic:topicFor('节拍器')};
+    const q=follow(raw.replace(/左手和右手|右手和左手/,'双手').replace(/双手配合不好/,'双手配合'),prev);
+    const card=window.PianoTutor.lookup(q)[0];
+    const topic=topicFor(q)||topicFor(card?.title||'');
+    if (!card && facts[topic?.query])return {topic,body:facts[topic.query]};
+    if (!card) return {topic,body:topic?'我找到了相关的学习主题，先看看下面的资料。':'我还没找到可靠的对应内容。可以告诉我具体的调名、音符，或是哪一步遇到了困难？例如「D 大调 vi 级第二转位」。'};
+    const play=playable(card);
+    let body=card.answer;
+    if (card.category==='乐理计算') body=card.title+'\n'+body;
+    if (card.tip) body+='\n'+card.tip;
+    const hand=raw.match(/[左右]手/) || (/^(?:那)?(?:下行|上行|两个八度|一个八度|反过来)/.test(raw) && prev?.hand);
+    if(play && hand && !/左右手|双手|两手/.test(raw) && /左手 +[1-5]/.test(body)) {
+      body=body.split('\n').filter(line=>!line.startsWith(hand[0]==='左手'?'右手':'左手')).join('\n').replace('两行均','指法');
+    }
+    return {card,play,topic,body,hand:hand && !/左右手|双手|两手/.test(raw)?[hand[0]]:null,extra:followups.get(card.title)};
+  }
+  window.PianoGuide={respond,topicFor,filterPages,pitch};
+})();
+</script>
+  <script>(() => {
+  const $=id=>document.getElementById(id);
+  const dialog=$('tutor'), feed=$('tutorAnswer'), field=$('tutorInput'), online=$('tutorSearch');
+  const app=()=>window.PIANO_APP, guide=window.PianoGuide;
+  const initial=['今天练什么？','C 大调指法','D 大调 vi 级第二转位','三连音怎么练？','双手配合','低音谱号第 2 间'];
+  const activeSearches=new Set();
+  let previous, finishText, stopSound, lastTopic, linked=false;
+  function element(tag,cls='',text='') {
+    const e=document.createElement(tag);
+    e.className=cls;e.textContent=text;
+    return e;
+  }
+  function button(label,fn,cls='') {
+    const e=element('button',cls,label);
+    e.type='button';e.onclick=fn;
+    return e;
+  }
+  function link(title,href) {
+    const a=element('a','',title+' ↗');
+    a.href=href;a.target='_blank';a.rel='noopener noreferrer';
+    return a;
+  }
+  function bottom() { feed.scrollTop=feed.scrollHeight; }
+  function choices(questions) {
+    $('tutorChips').replaceChildren(...questions.map(q=>button(q,()=>send(q))));
+    $('tutorChips').scrollLeft=0;
+  }
+  function message(text,who='guide',animate=true) {
+    finishText?.();
+    const row=element('div','turn '+who);
+    const body=element('div','bubble'), paragraph=element('p');
+    if(who==='guide')row.append(element('span','spark','✦'));
+    body.append(paragraph);row.append(body);feed.append(row);
+    if (!animate || who==='student' || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      paragraph.textContent=text;
+    } else {
+      const chars=Array.from(text);
+      let i=0;
+      paragraph.setAttribute('aria-label',text);
+      paragraph.classList.add('typing');
+      const timer=setInterval(()=>{
+        const near=feed.scrollHeight-feed.scrollTop-feed.clientHeight<55;
+        paragraph.textContent=chars.slice(0,i+=4).join('');
+        if(i>=chars.length)finishText();
+        if(near)bottom();
+      },32);
+      finishText=()=>{clearInterval(timer);paragraph.textContent=text;paragraph.classList.remove('typing');finishText=null;};
+    }
+    bottom();
+    return body;
+  }
+  function actions(body,...buttons) {
+    const row=element('div','reply-actions');
+    row.append(...buttons);body.append(row);bottom();
+  }
+  function refreshLesson() {
+    const ctx=app().tutorLesson();
+    $('tutorLesson').hidden=!ctx;
+    if(ctx) {
+      const {lesson,index}=ctx;
+      $('tutorLesson').querySelector('strong').textContent=lesson.title;
+      $('tutorLesson').firstElementChild.textContent=lesson.week?'第 '+lesson.week+' 周 · '+(index+1)+'/'+lesson.steps.length:'当前练习';
+    }
+    return ctx;
+  }
+  function welcome() {
+    const ctx=refreshLesson();
+    const body=message('你好，我是知音。'+(ctx?'今天可以从「'+ctx.lesson.title+'」开始。':'')+'\n告诉我哪里卡住了，或者选一个问题，我们边听边弹。','guide',false);
+    if(ctx)actions(body,button('带我练今天的课',()=>send('今天练什么？'),'gold'),button('查看学习路径',()=>{dialog.close();app().updateNav('path');}));
+    choices(initial);
+  }
+  function open(lesson=false) {
+    if (!dialog.open)dialog.showModal();
+    refreshLesson();
+    if (!feed.children.length)welcome();
+    if (lesson) send('今天练什么？');
+    else if (innerWidth>640)field.focus();
+    requestAnimationFrame(bottom);
+  }
+  function leave() {
+    stopSound?.();finishText?.();
+    for(const c of activeSearches)c.abort();
+    activeSearches.clear();
+  }
+  function lessonAction(ctx,advance=false) {
+    return button(advance?'我练好了，下一步':ctx.active?'回到本课':'进入本课',()=>{
+      if(app().tutorLesson()?.lesson.id!==ctx.lesson.id) {send('今天练什么？');return;}
+      const now=app().tutorLesson();
+      if(advance) {
+        if(now.active && now.index===ctx.index && now.index<now.lesson.steps.length-1) {
+          stopSound?.();
+          app().tutorNext();
+          message('我练好了，下一步','student');
+        }
+        showLesson();return;
+      }
+      dialog.close();
+      if(!now.active) app().openSession(ctx.lesson.id);
+    },'gold');
+  }
+  function showLesson() {
+    const ctx=refreshLesson();
+    if(!ctx)return message('先在学习路径里选择一课。');
+    const {lesson,step,index,score,pass,last}=ctx;
+    previous={lesson:true};lastTopic=null;
+    const canAdvance=ctx.active && index<lesson.steps.length-1;
+    const body=message('第 '+(index+1)+' 步 · '+step.title+'  /  '+step.minutes+' 分钟\n'+step.cue+'\n本课目标：'+pass,'guide',false);
+    const details=element('details','lesson-outline');
+    details.append(element('summary','',lesson.duration+' 分钟 · 查看本课 '+lesson.steps.length+' 步'));
+    lesson.steps.forEach((s,i)=>details.append(element('div',i===index?'now':'',(i===index?'→ ':'')+(i+1)+'  '+s.title+' · '+s.minutes+' 分钟')));
+    body.append(details);
+    actions(body,lessonAction(ctx),button('这一步怎么做？',()=>send('这一步怎么做？')));
+    if(canAdvance)actions(body,lessonAction(ctx,true));
+    if(ctx.active && !canAdvance)actions(body,button('去做掌握检查',()=>{dialog.close();$('openCheckpoint').click();}));
+    if(score && ctx.active && index>0) actions(body,button('在琴上试本课音序',()=>{
+      keyboard(message(score.title,'guide',false),{notes:score.notes,ctx});
+    }));
+    if(score && (!ctx.active || index===0)) {
+      const piano=message((last!=null?'上次音高准确率 '+last+'%。':'')+'先试试「'+score.title+'」的音序。只检查音高，节奏和手型在本课里练。','guide',false);
+      keyboard(piano,{notes:score.notes,ctx});
+    }
+    choices(['这一步怎么做？','怎么过关？','我的成绩','双手配合','如何慢练？']);
+  }
+  function keyboard(body,exercise) {
+    const {notes,ctx,labels,chord,period=540}=exercise;
+    const piano=element('section','tutor-piano');
+    const board=element('div','tutor-board');
+    const roll=element('div','tutor-roll');
+    const info=element('div','key-info','点琴键试弹，或先听一遍');
+    info.setAttribute('role','status');
+    const keys=new Map();
+    const black=m=>[1,3,6,8,10].includes(m%12);
+    const low=Math.min(...notes),high=Math.max(...notes);
+    let start=low-(black(low)?1:0),end=high+(black(high)?1:0);
+    while(end-start<11) {if(start%12===0)end++;else start--;}
+    if(black(start))start--;
+    if(black(end))end++;
+    let whites=0;
+    for(let n=start;n<=end;n++)if(!black(n))whites++;
+    board.style.minWidth=Math.max(100,whites*31)+'px';
+    let index=0,mode='',timer,misses=[],streak=0,best=0,began;
+    const name=i=>labels?.[i]||guide.pitch(notes[i]);
+    const highlight=(targets)=>{
+      for(const [n,key] of keys)key.classList.toggle('lit',targets.includes(n));
+      const k=keys.get(targets[0]);
+      if(k && (k.offsetLeft<roll.scrollLeft||k.offsetLeft+k.offsetWidth>roll.scrollLeft+roll.clientWidth))
+        roll.scrollLeft=k.offsetLeft-roll.clientWidth/2;
+    };
+    function stop() {
+      clearTimeout(timer); mode='';highlight([]);
+      demo.textContent='▷ 听示范';practice.textContent='跟着弹';
+      info.textContent='点琴键试弹，或先听一遍';
+      if(stopSound===stop)stopSound=null;
+    }
+    function begin(kind) {
+      finishText?.();
+      if(mode===kind){stop();return false;}
+      stopSound?.();stopSound=stop;mode=kind;index=0;
+      return true;
+    }
+    function target() {
+      highlight([notes[index]]);
+      info.textContent=(index+1)+' / '+notes.length+'  ·  请弹 '+name(index);
+    }
+    const demo=button('▷ 听示范',()=>{
+      if(!begin('listen'))return;
+      demo.textContent='停止';
+      function play() {
+        if(index===notes.length){stop();info.textContent='听完了，试着跟弹一次。';return;}
+        target();app().tutorTone(notes[index++]);timer=setTimeout(play,period);
+      }
+      play();
+    });
+    const practice=button('跟着弹',()=>{
+      if(!begin('practice'))return;
+      practice.textContent='结束';
+      misses=[];streak=best=0;began=Date.now();target();
+    },'gold');
+    function press(n) {
+      if(mode==='listen')stop();
+      app().tutorTone(n);
+      if(mode!=='practice') {info.textContent=guide.pitch(n);return;}
+      if(notes[index]!==n){
+        streak=0;misses.push(index);
+        info.textContent='刚才是 '+guide.pitch(n)+'，往'+(n<notes[index]?'右':'左')+'找 '+name(index)+'，再试一次。';
+        return;
+      }
+      best=Math.max(best,++streak);
+      if(++index<notes.length){target();return;}
+      stop();
+      const accuracy=Math.round(100*notes.length/(notes.length+misses.length));
+      info.textContent='完成 · 音高 '+accuracy+'%';
+      const saved=ctx && app().tutorRecord(ctx.lesson.id,misses.length,best,(Date.now()-began)/1000);
+      refreshLesson();
+      const err=misses[0];
+      const review=message('音高 '+accuracy+'% · 最长连续弹对 '+best+' 个音。'+(misses.length?'第 '+(err+1)+' 个音 '+name(err)+' 需要再练，先慢弹它前后的音。':'这遍没有错音。下一遍试着让每个音的间距都一样。')+(saved?'\n跟弹成绩已记录。完成主课和掌握检查后才能解锁下一课。':''),'guide',false);
+      const btns=[button('再练一遍',()=>{piano.scrollIntoView({block:'nearest'});practice.click();})];
+      if(misses.length && notes.length>2)btns.push(button('只练难点',()=>{
+        const left=Math.max(0,Math.min(err-1,notes.length-3));
+        keyboard(message('把这三个音接起来。','guide',false),{notes:notes.slice(left,left+3),labels:labels?.slice(left,left+3)});
+      }));
+      if(saved)btns.push(lessonAction(ctx));
+      actions(review,...btns);
+    }
+    let i=0;
+    for(let n=start;n<=end;n++) {
+      const k=button(guide.pitch(n),()=>press(n),black(n)?'ebony':'ivory');
+      k.dataset.pitchMidi=n;
+      k.style.left=(i-(black(n)?.34:0))*100/whites+'%';
+      k.style.width=(black(n)?.68:1)*100/whites+'%';
+      if(!black(n))i++;
+      if(notes.includes(n))k.classList.add('in-score');
+      keys.set(n,k);board.append(k);
+    }
+    roll.append(board);piano.append(roll,info);
+    const buttons=[demo,practice];
+    if(chord)buttons.push(button('一起响',()=>{stopSound?.();notes.forEach(n=>app().tutorTone(n));highlight(notes);stopSound=stop;timer=setTimeout(stop,800);}));
+    actions(piano,...buttons);
+    body.append(piano);bottom();
+  }
+  async function enrich({topic,box}) {
+    if(!linked||!topic.query||box.dataset.loaded)return;
+    box.querySelector('.add-source')?.remove();
+    box.dataset.loaded='true';
+    const ctl=new AbortController();
+    activeSearches.add(ctl);
+    const timer=setTimeout(()=>ctl.abort(),6500);
+    const result=element('div','web-note','正在核对「'+topic.query+'」的出处…');
+    box.append(result);bottom();
+    try {
+      const options={signal:ctl.signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'};
+      const response=window.PIANO_BACKEND_AVAILABLE
+        ? await fetch('/api/tutor/web',{...options,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:topic.query})})
+        : await fetch('https://zh.wikipedia.org/w/rest.php/v1/search/page?q='+encodeURIComponent(topic.query)+'&limit=5',options);
+      if(!response.ok)throw new Error();
+      const pages=guide.filterPages(topic,(await response.json()).pages);
+      if(!pages.length){result.textContent='没找到标题相符的百科条目，已略过其他结果。';return;}
+      const page=pages[0];
+      const near=feed.scrollHeight-feed.scrollTop-feed.clientHeight<60;
+      result.replaceChildren(link('中文维基百科 · '+page.title,'https://zh.wikipedia.org/wiki/'+encodeURIComponent(page.title)));
+      if(page.text){
+        const excerpt=element('details','lesson-outline');
+        excerpt.append(element('summary','','查看原文摘录 · CC BY-SA'),element('p','',page.text));
+        result.append(excerpt);
+      }
+      if(near)bottom();
+    }catch{
+      result.textContent='暂时无法连接百科，本地练习仍可使用。';
+      delete box.dataset.loaded;
+      if(linked) result.append(button('重试',()=>{result.remove();enrich({topic,box});}));
+    }finally{
+      activeSearches.delete(ctl);clearTimeout(timer);
+    }
+  }
+  function network(value) {
+    linked=value;
+    online.setAttribute('aria-pressed',String(linked));
+    $('tutorPrivacy').textContent=linked?'已开启 · 仅向百科发送匹配的主题词':'开启后仅向中文维基百科发送匹配的主题词';
+    if(linked && lastTopic)enrich(lastTopic);
+    if(!linked)for(const c of activeSearches)c.abort();
+  }
+  function send(text) {
+    if(!text.trim())return;
+    stopSound?.();lastTopic=null;
+    message(text,'student');
+    field.value='';
+    if(innerWidth<640)field.blur();
+    const ctx=app().tutorLesson();
+    if(ctx && /^(?:我弹得怎么样|我弹的怎么样|我的成绩|上次成绩|跟弹成绩)[？?。]*$/.test(text)){
+      const body=message(ctx.last==null?'这节课还没有跟弹成绩。先听示范，再按亮起的琴键弹一遍吧。':
+        '「'+ctx.lesson.title+'」上次跟弹音高准确率是 '+ctx.last+'%。'+(ctx.last<90?'先慢弹，错音附近的三个音多试一遍。':'这次试着让每个音保持同样的时长。'));
+      if(ctx.score)keyboard(body,{notes:ctx.score.notes,ctx});
+      return;
+    }
+    if(ctx && ctx.active && /^(?:我练好了|下一步|下一步呢|继续上课)[？?。]*$/.test(text)){
+      if(ctx.index<ctx.lesson.steps.length-1) actions(message('准备好后，点下面的按钮进入「'+ctx.lesson.steps[ctx.index+1].title+'」。'),lessonAction(ctx,true));
+      else showLesson();
+      return;
+    }
+    if(ctx && /^(这一步|当前步骤|怎么过关|过关标准)/.test(text)){
+      const body=message(text.includes('过关')?ctx.pass+'。完成本课，掌握检查至少答对 2 / 3。':ctx.step.detail+'\n'+ctx.step.cue);
+      actions(body,lessonAction(ctx));
+      if(ctx.active && ctx.index<ctx.lesson.steps.length-1)actions(body,lessonAction(ctx,true));
+      return;
+    }
+    const reply=guide.respond(text,previous);
+    if(reply.lesson){showLesson();return;}
+    previous=reply;
+    const body=message(reply.body,'guide',!reply.risk);
+    const topic=reply.topic;
+    if(reply.play) keyboard(body,reply.play);
+    if (reply.risk) {network(false);choices(['今天练什么？','休息后还麻怎么办？']);return;}
+    if (topic) {
+      const box=element('div','tutor-sources');
+      body.append(box);
+      const video=window.PIANO_DATA.resources.videos.find(v=>v.id===topic.id);
+      if(video?.url.startsWith('https://'))box.append(link('教学库 · '+video.title,video.url));
+      if(topic.query) {
+        lastTopic={box,topic};
+        if(linked)enrich(lastTopic);
+        else {
+          const invite=button('联网补充「'+topic.query+'」',()=>{
+            invite.remove();lastTopic={box,topic};network(true);
+          },'add-source');
+          box.append(invite);
+        }
+      }
+    }
+    const suggestions=reply.extra?[reply.extra[0]]:reply.play?.chord?['原位呢？','第一转位呢？','第二转位呢？']:
+      reply.card?.title.includes('八度')?['左手呢？','下行呢？','两个八度呢？']:['今天练什么？','C 大调指法','三连音','踏板'];
+    choices([...suggestions,'今天练什么？'].filter((q,i,a)=>a.indexOf(q)===i));
+    bottom();
+  }
+  function reset() {
+    leave();feed.replaceChildren();field.value='';previous=lastTopic=null;network(false);welcome();
+  }
+  $('tutorOpen').onclick=()=>open();
+  for(const id of ['lessonTutor','pathTutor','homeTutor'])$(id).onclick=()=>open(true);
+  $('tutorLesson').onclick=()=>send('今天练什么？');
+  $('tutorReset').onclick=reset;
+  $('tutorClose').onclick=()=>dialog.close();
+  dialog.addEventListener('close',()=>{leave();network(false);});
+  dialog.addEventListener('keydown',e=>e.stopPropagation());
+  $('tutorForm').onsubmit=e=>{e.preventDefault();send(field.value.trim());};
+  online.onclick=()=>network(!linked);
+  network(false);
 })();
 </script>
   <script>
@@ -11110,6 +12141,14 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
 
   function renderPath() {
     const current = currentWeekData().week.id;
+    const next = currentSessionData();
+    if (next) {
+      const score = state.playAlong?.[next.id];
+      $('#guideWeek').textContent = (isComplete(next.id) ? '回顾' : '当前课') + ' · 第 ' + current + ' 周 / 第 ' + next.day + ' 课';
+      $('#guideTitle').textContent = next.title;
+      $('#guideGoal').textContent = sessionPassStandard(next);
+      $('#guideScore').textContent = score ? '上次音高 ' + score.lastAccuracy + '%' : '跟弹音高';
+    }
     $('#phaseTabs').innerHTML = ['全部', ...DATA.phases].map((phase) => `<button class="phase-tab ${currentPhase === phase ? 'active' : ''}" data-phase="${escapeHtml(phase)}">${escapeHtml(phase)}</button>`).join('');
     const filtered = DATA.weeks.filter((week) => currentPhase === '全部' || week.phase === currentPhase);
     $('#journey').innerHTML = filtered.map((week) => {
@@ -11122,7 +12161,9 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
       const firstOpenIndex = sessions.findIndex((session) => !isComplete(session.id));
       const dayButtons = sessions.map((session, sessionIndex) => {
         const dayLocked = locked || (sessionIndex > firstOpenIndex && firstOpenIndex !== -1 && !isComplete(session.id));
-        return `<button class="week-day-btn ${isComplete(session.id) ? 'done' : ''} ${dayLocked ? 'locked' : ''}" data-session="${escapeHtml(session.id)}" ${dayLocked ? 'aria-disabled="true" tabindex="-1"' : ''}><strong>${isComplete(session.id) ? '✓ ' : ''}${escapeHtml(session.title)}</strong><span>${session.duration} 分钟 · ${escapeHtml(session.goal)}</span></button>`;
+        const result = state.playAlong?.[session.id]?.lastAccuracy;
+        const progress = Number.isFinite(result) ? ' · 上次音高 ' + result + '%' : '';
+        return `<button class="week-day-btn ${isComplete(session.id) ? 'done' : ''} ${dayLocked ? 'locked' : ''}" data-session="${escapeHtml(session.id)}" ${dayLocked ? 'aria-disabled="true" tabindex="-1"' : ''}><strong>${isComplete(session.id) ? '✓ ' : ''}${escapeHtml(session.title)}</strong><span>${session.duration} 分钟${progress} · ${escapeHtml(session.goal)}</span></button>`;
       }).join('');
       return `<div class="week-row"><div class="week-node ${nodeClass}">${done === sessions.length ? '✓' : String(weekNumber).padStart(2, '0')}</div><article class="week-panel ${locked ? 'locked' : ''}"><div class="week-panel-head"><div><span class="eyebrow">${escapeHtml(week.phase)}</span><h3>${escapeHtml(week.title)}</h3><p>${escapeHtml(week.goal)}</p><div class="week-tags">${tags}</div></div><div class="week-meta"><strong>${done} / ${sessions.length}</strong>完成</div></div><div class="week-days">${dayButtons}</div></article></div>`;
     }).join('');
@@ -11510,7 +12551,7 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
         ['保存什么', '学习计划、进度、练习记录与可选账户信息。主动录音时，音频只存本机；录音记录信息可随进度同步，但不含音频。注册账户时，服务端保存邮箱、昵称和密码哈希，不保存明文密码。'],
         ['保存在哪里', '游客数据默认保存在当前浏览器。学习进度可同步到账户服务；录音音频只进入本机 IndexedDB，不上传。录音的记录信息随学习记录同步，不包含音频。'],
         ['麦克风', '只有点击“开始录音”后才请求麦克风。音频不会上传，也不会用于模型训练；只在本机做音量、削波和静音等基础检测，帮助你复盘。你可以随时回放、下载或删除。'],
-        ['知音助教', '本地查不上传问题。联网查资料将关键词发送给中文维基百科，外部搜索链接由所选网站处理。'],
+        ['知音助教', '知音在本页临时保留对话，本地回答不上传问题。开启联网补充后，本次打开期间仅将匹配的预设主题词经浏览器或本站服务发送给中文维基百科，关闭对话框后停止联网。'],
         ['知音 Lite', '默认在本机分析按键。点击请求 AI 练法时，本站模型会收到本轮短音列、错音和次数。应用不保存请求正文或回复，也不用于训练。'],
         ['用于什么', '课程进度、跨设备同步、复习提醒、数据恢复与账户安全。不接入广告画像，不出售个人数据。'],
         ['你能做什么', '随时导出备份、查看或删除本机录音、清除本机数据、退出登录或删除账户与云端进度。删除账户不会自动清除本机记录。'],
@@ -12525,7 +13566,7 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
   function startTimer() {
     clearInterval(intervalId);
     intervalId = setInterval(() => {
-      if (paused || !session) return;
+      if (paused || !session || document.getElementById('tutor').open) return;
       remaining -= 1;
       if (remaining <= 0) {
         if (stepIndex >= session.steps.length - 1) {
@@ -12844,6 +13885,7 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
     $('#lessonKicker').textContent = reviewing ? '到期复习' : `第 ${session.week} 周 · 第 ${session.day} 次`;
     $('#lessonTitle').textContent = session.title;
     $('#lessonGoal').textContent = session.goal;
+    $('#lessonTutor').hidden = !isNormalLesson(session);
     const planLength = document.querySelector('#lessonPlanLength');
     if (planLength) {
       const kind = reviewing ? '定向复习' : session.repertoireId ? '曲目训练' : session.stageId ? '阶段训练' : '';
@@ -15922,14 +16964,18 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
   }
 
   function savePlayAlong(total, accuracy, xp, stars) {
-    const key = playAlongLesson?.id || session?.id || 'free-play';
+    recordPitchPractice(playAlongLesson || session, playAlongPattern.title, total, accuracy, xp, stars, playAlongBestStreak);
+  }
+
+  function recordPitchPractice(lesson, title, total, accuracy, xp, stars, streak, minutes = 2) {
+    const key = lesson?.id || 'free-play';
     const old = state.playAlong?.[key] || { attempts: 0, bestAccuracy: 0, bestStreak: 0, xp: 0 };
     state.playAlong = {
       ...(state.playAlong || {}),
       [key]: {
         attempts: old.attempts + 1,
         bestAccuracy: Math.max(old.bestAccuracy, accuracy),
-        bestStreak: Math.max(old.bestStreak, playAlongBestStreak),
+        bestStreak: Math.max(old.bestStreak, streak),
         lastAccuracy: accuracy,
         xp: Math.max(old.xp, xp),
         updatedAt: new Date().toISOString()
@@ -15939,13 +16985,13 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
     state.history = [{
       id: `playalong-${Date.now()}`,
       type: 'playalong',
-      title: `跟弹练习：${playAlongPattern.title}`,
-      week: playAlongLesson?.week || session?.week || 0,
+      title: `跟弹练习：${title}`,
+      week: lesson?.week || 0,
       date: today,
-      minutes: 2,
+      minutes,
       rating: stars,
       ratingLabel: '跟弹',
-      notes: `${playAlongCorrect}/${total} 音正确，连对 ${playAlongBestStreak}`,
+      notes: `共 ${total} 音，音高准确率 ${accuracy}%，连对 ${streak}`,
       sightDone: 0,
       completedAt: new Date().toISOString()
     }, ...state.history].slice(0, 400);
@@ -16274,6 +17320,7 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
     const modalObserver = new MutationObserver(syncModalFocus);
     $$('.modal-backdrop').forEach((modal) => modalObserver.observe(modal, { attributes: true, attributeFilter: ['class'] }));
     document.addEventListener('focusin', (event) => {
+      if (document.getElementById('tutor').open) return;
       const modal = modalFocusState.currentModal;
       if (!modal || modal.classList.contains('hidden')) return;
       if (event.target.closest('.modal-backdrop') !== modal) activateModalFocus(modal);
@@ -16654,6 +17701,33 @@ window.PIANO_COACH = [0, 2.5, [1, 0.5, "记忆", [1, 1.5, "定位", [1, 7.0, "�
     });
   }
 
+  APP.tutorLesson = () => {
+    const active = session && !$('#lessonModal').classList.contains('hidden');
+    const lesson = active ? session : APP.currentSessionData();
+    if (!lesson) return null;
+    const saved = state.activeSession?.id === lesson.id ? state.activeSession.stepIndex : 0;
+    const index = active ? stepIndex : Number(saved) || 0;
+    const score = PLAY_ALONG_LESSON_NOTES[lesson.id.replace(/-p\d+$/, '')];
+    return {lesson, index, active: Boolean(active), step:lesson.steps[index], score,
+      pass:APP.sessionPassStandard(lesson), last:state.playAlong?.[lesson.id]?.lastAccuracy};
+  };
+  APP.tutorNext = () => {
+    if (!session || stepIndex >= session.steps.length - 1) return;
+    stopMetronome();
+    stepIndex += 1;
+    renderStep();
+    rememberActiveSession(true);
+  };
+  APP.tutorTone = midi => playTone(440 * 2 ** ((midi - 69) / 12), .45, midi);
+  APP.tutorRecord = (id, mistakes, streak, seconds) => {
+    const current = APP.tutorLesson();
+    if (!current?.score || current.lesson.id !== id) return false;
+    const total = current.score.notes.length;
+    const accuracy = Math.round(100 * total / (total + mistakes));
+    recordPitchPractice(current.lesson, current.score.title, total, accuracy, 0,
+      accuracy >= 92 ? 3 : accuracy >= 75 ? 2 : 1, streak, Math.floor(seconds / 60));
+    return true;
+  };
   APP.openPlayAlong = openPlayAlong;
   APP.getModalFocusState = () => ({ currentModal: modalFocusState.currentModal?.id || null, lastTrigger: modalFocusState.lastTrigger?.id || null });
   APP.openRhythmPiano = openRhythmPiano;

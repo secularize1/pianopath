@@ -24,7 +24,7 @@ def main() -> None:
     data = (ROOT / "data.js").read_text(encoding="utf-8")
     app = (ROOT / "app.js").read_text(encoding="utf-8")
 
-    for script in ("coach-model.js", "knowledge.js", "tutor.js", "tutor-ui.js", "lake.js"):
+    for script in ("coach-model.js", "knowledge.js", "tutor.js", "tutor-guide.js", "tutor-ui.js", "lake.js"):
         code = (ROOT / script).read_text(encoding="utf-8")
         html = html.replace(f'<script src="{script}"' + (' defer' if script == 'lake.js' else '') + '></script>',
                             '<script>' + code + '</script>')

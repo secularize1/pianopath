@@ -21,3 +21,8 @@ tests/recording-*.png
 
 .env
 .env.*
+
+# Private inference runtime files
+*.gguf
+tunnel.token
+api.py.backup-*

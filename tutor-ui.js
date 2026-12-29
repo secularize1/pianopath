@@ -556,7 +556,7 @@
         for(const line of lines){
           if(!line.trim())continue;
           const event=JSON.parse(line);
-          if(event.error)throw Error(event.error==='context'?'问题超出上下文，请缩短。':'回答中断，请重试。');
+          if(event.error)throw Error(({context:'问题超出上下文，请缩短。',queue_timeout:'排队超时，请稍后重试。'})[event.error]||'回答中断，请重试。');
           update(event);
           if(event.done)return;
         }
@@ -584,24 +584,25 @@
     while(messages.length>1&&new Blob([JSON.stringify(messages)]).size>155000)messages.splice(0,2);
     const request=modern?{stream:true,messages}:{q};
     if(modern&&info.variants)Object.assign(request,{variant:$('aiModel').value,thinking:$('aiThink').checked});
-    let answer='',first='',stats=request.variant==='base'?'Qwen3 原版':'PianoLM';
+    let answer='',first='',inputTokens=0,stats=request.variant==='base'?'Qwen3 原版':'PianoLM';
     if(request.thinking)stats+=' · 思考';
     function update(event){
       if(active!==ctl)return;
       const follow=near();
       if(event.queue)p.textContent='等待中 · 前方 '+event.queue+' 个请求';
       if(event.tokens){
+        inputTokens=event.tokens;
         mode.textContent='上下文 '+event.tokens+' / '+info.context+' tokens'+(event.removed?' · 已省略 '+event.removed+' 轮':'');
-        p.textContent='正在生成…';
+        p.textContent=request.thinking?'正在思考…':'正在生成…';
       }
       if(event.delta){
         if(!first)first=((performance.now()-start)/1000).toFixed(2);
         answer+=event.delta;p.textContent=answer;
-        mode.textContent='首字 '+first+' 秒'+(event.speed?' · '+event.speed+' tokens/s':'');
+        mode.textContent='首字 '+first+' 秒'+(event.speed?' · 约 '+event.speed+' tokens/s':'');
       }
       if(event.done){
         stats+=' · 首字 '+first+' 秒';
-        if(event.output)stats+=' · '+event.output+' tokens · '+event.speed+' tokens/s';
+        if(event.output)stats+=' · 输入 '+inputTokens+' / 输出 '+event.output+' tokens · '+event.speed+' tokens/s';
         if(event.reason==='length')stats+=' · 达到输出上限';
       }
       if(follow)bottom();

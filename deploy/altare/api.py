@@ -5,7 +5,29 @@ from urllib.request import Request, urlopen
 
 origin = os.getenv("SITE_ORIGIN", "https://secularize1.github.io")
 key = secrets.token_hex(32)
-lock = threading.Lock()
+condition = threading.Condition()
+waiting = deque()
+stats = {"served": 0, "restarts": 0}
+
+
+def snapshot():
+    with condition:
+        data = dict(
+            stats,
+            waiting=max(0, len(waiting) - 1),
+            busy=bool(waiting),
+            threads=int(threads),
+        )
+    try:
+        with open(f"/proc/{model.pid}/status") as proc:
+            for line in proc:
+                if line.startswith("VmRSS:"):
+                    data["rssMiB"] = round(int(line.split()[1]) / 1024)
+    except OSError:
+        pass
+    return data
+
+
 recent = deque()
 context = 8192
 threads = os.getenv("PIANO_THREADS", "1")
@@ -96,6 +118,7 @@ class Handler(BaseHTTPRequestHandler):
             stream="ndjson",
             context=context,
             variants=True,
+            stats=snapshot(),
         )
 
     def do_POST(self):
@@ -137,16 +160,30 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(400)
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
             return self.reply(400)
-        if not lock.acquire(False):
-            return self.reply(429)
-        try:
+        ticket = object()
+        with condition:
             now = time.monotonic()
             while recent and recent[0] < now - 60:
                 recent.popleft()
-            if len(recent) >= 10:
+            if len(recent) >= 10 or len(waiting) >= 4 or (waiting and not stream):
                 return self.reply(429)
             recent.append(now)
+            waiting.append(ticket)
+        try:
             if stream:
+                self.begin_stream()
+                deadline = time.monotonic() + 180
+                while True:
+                    with condition:
+                        ahead = waiting.index(ticket)
+                    if not ahead:
+                        break
+                    if time.monotonic() >= deadline:
+                        return self.emit(error="queue_timeout")
+                    self.emit(queue=ahead)
+                    with condition:
+                        if waiting[0] is not ticket:
+                            condition.wait(4)
                 return self.stream_chat(messages, variant, thinking)
             result = backend(
                 "v1/chat/completions",
@@ -161,16 +198,37 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(502, error="empty")
         except Exception as e:
             print(type(e).__name__, flush=True)
+            if stream:
+                try:
+                    self.emit(error="upstream")
+                except OSError:
+                    pass
+                return
             return self.reply(502)
         finally:
-            lock.release()
+            with condition:
+                waiting.remove(ticket)
+                condition.notify_all()
         self.reply(200, answer=answer)
+
+    def begin_stream(self):
+        self.send_response(200)
+        self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store, no-transform")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("Connection", "close")
+        self.end_headers()
+
+    def emit(self, **event):
+        self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode())
+        self.wfile.flush()
 
     def stream_chat(self, messages, variant, thinking):
         template = {"enable_thinking": thinking}
         fitted = fit(messages, template)
         if not fitted:
-            return self.reply(413)
+            return self.emit(error="context")
         turns, cut, count = fitted
         payload = dict(
             messages=turns,
@@ -180,18 +238,8 @@ class Handler(BaseHTTPRequestHandler):
             stream_options={"include_usage": True},
             chat_template_kwargs=template,
         )
-        self.send_response(200)
-        self.send_header("Access-Control-Allow-Origin", origin)
-        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
-        self.send_header("Cache-Control", "no-store, no-transform")
-        self.send_header("X-Accel-Buffering", "no")
-        self.send_header("Connection", "close")
-        self.end_headers()
-
-        def emit(**event):
-            self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode())
-            self.wfile.flush()
-
+        emit = self.emit
+        started = time.monotonic()
         try:
             emit(tokens=count, removed=cut)
             with request("v1/chat/completions", payload) as response:
@@ -227,6 +275,15 @@ class Handler(BaseHTTPRequestHandler):
                     if choice.get("finish_reason"):
                         reason = choice["finish_reason"]
                 if reason and first:
+                    with condition:
+                        stats.update(
+                            served=stats["served"] + 1,
+                            lastSeconds=round(time.monotonic() - started, 2),
+                            firstSeconds=round(first - started, 2),
+                            tokensPerSecond=round(
+                                timings.get("predicted_per_second", 0), 1
+                            ),
+                        )
                     return emit(
                         done=True,
                         reason=reason,
@@ -238,6 +295,71 @@ class Handler(BaseHTTPRequestHandler):
             return
         except Exception:
             emit(error="upstream")
+
+
+def resume():
+    """Idempotent entry point for a sandbox startup task."""
+    from pathlib import Path
+    import sys, fcntl
+
+    root = Path(__file__).resolve().parent
+    os.chdir(root)
+    with open(".startup.lock", "w") as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+
+        def launch(name, cmd):
+            with open(name + ".log", "ab") as log:
+                proc = subprocess.Popen(
+                    cmd,
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+            Path(name + ".pid").write_text(str(proc.pid))
+            return proc
+
+        def health():
+            try:
+                port = int(os.getenv("PORT", "8787"))
+                with urlopen(f"http://127.0.0.1:{port}/health", timeout=10) as res:
+                    return json.load(res).get("variants") is True
+            except (OSError, ValueError):
+                return False
+
+        if not health():
+            child = launch("server", [sys.executable, "-u", "api.py"])
+            for _ in range(30):
+                if child.poll() is not None:
+                    sys.exit("Check server.log")
+                if health():
+                    break
+                time.sleep(1)
+            else:
+                sys.exit("Not ready. Check server.log")
+        token = root / "tunnel.token"
+        if token.is_file():
+            if token.stat().st_mode & 0o077:
+                sys.exit("Run chmod 600 tunnel.token first")
+            client = Path.home() / "cloudflared"
+            args = [
+                str(client),
+                "tunnel",
+                "--no-autoupdate",
+                "run",
+                "--token-file",
+                str(token),
+            ]
+            try:
+                pid = int(Path("named-tunnel.pid").read_text())
+                running = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")[
+                    :-1
+                ] == [os.fsencode(x) for x in args]
+            except (OSError, ValueError):
+                running = False
+            if not running:
+                launch("named-tunnel", args)
+        print("PianoLM ready | 8192 tokens | streaming")
 
 
 def upgrade():
@@ -300,7 +422,7 @@ def upgrade():
             port = int(os.getenv("PORT", "8787"))
             with urlopen(f"http://127.0.0.1:{port}/health", timeout=10) as res:
                 info = json.load(res)
-            if info.get("stream") == "ndjson" and info.get("context") == 8192:
+            if info.get("variants") and info.get("context") == 8192:
                 print("PianoLM ready | 8192 tokens | streaming")
                 return
         except (OSError, ValueError):
@@ -317,6 +439,9 @@ def upgrade():
 if __name__ == "__main__":
     import sys
 
+    if sys.argv[1:] == ["--resume"]:
+        resume()
+        sys.exit(0)
     if sys.argv[1:] == ["--upgrade"]:
         upgrade()
         sys.exit(0)
@@ -324,48 +449,59 @@ if __name__ == "__main__":
     with ThreadingHTTPServer(
         ("0.0.0.0", int(os.getenv("PORT", "8787"))), Handler
     ) as http:
-        model = subprocess.Popen(
-            [
-                "./llama-b13758/llama-server",
-                "-m",
-                "base.gguf",
-                "--lora",
-                "piano.gguf",
-                "-t",
-                threads,
-                "-tb",
-                threads,
-                "-c",
-                str(context),
-                "-np",
-                "1",
-                "--reasoning",
-                "auto",
-                "--reasoning-budget",
-                "256",
-                "--host",
-                "127.0.0.1",
-                "--port",
-                "18081",
-            ],
-            env=dict(os.environ, LLAMA_API_KEY=key),
-        )
-        try:
-            for _ in range(120):
-                if model.poll() != None:
-                    raise RuntimeError("llama-server failed")
-                try:
-                    if backend("lora-adapters")[0]["scale"] == 1:
-                        break
-                except Exception:
-                    pass
-                time.sleep(1)
-            else:
-                raise RuntimeError("LoRA unavailable")
-            print("PianoLM ready", http.server_port, flush=True)
-            http.timeout = 1
-            while model.poll() is None:
-                http.handle_request()
-        finally:
-            model.terminate()
-            model.wait()
+        failures = deque()
+        while True:
+            now = time.monotonic()
+            while failures and now - failures[0] > 300:
+                failures.popleft()
+            if len(failures) >= 4:
+                raise RuntimeError("Model repeatedly exited")
+            failures.append(now)
+            model = subprocess.Popen(
+                [
+                    "./llama-b13758/llama-server",
+                    "-m",
+                    "base.gguf",
+                    "--lora",
+                    "piano.gguf",
+                    "-t",
+                    threads,
+                    "-tb",
+                    threads,
+                    "-c",
+                    str(context),
+                    "-np",
+                    "1",
+                    "--reasoning",
+                    "auto",
+                    "--reasoning-budget",
+                    "256",
+                    "--log-disable",
+                    "--host",
+                    "127.0.0.1",
+                    "--port",
+                    "18081",
+                ],
+                env=dict(os.environ, LLAMA_API_KEY=key),
+            )
+            try:
+                for _ in range(120):
+                    if model.poll() != None:
+                        raise RuntimeError("llama-server failed")
+                    try:
+                        if backend("lora-adapters")[0]["scale"] == 1:
+                            break
+                    except Exception:
+                        pass
+                    time.sleep(1)
+                else:
+                    raise RuntimeError("LoRA unavailable")
+                print("PianoLM ready", http.server_port, flush=True)
+                http.timeout = 1
+                while model.poll() is None:
+                    http.handle_request()
+            finally:
+                model.terminate()
+                model.wait()
+            stats["restarts"] += 1
+            time.sleep(2)

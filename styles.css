@@ -2825,15 +2825,12 @@ body:has(#aiChat[open]){overflow:hidden}
  #aiFeed .aiPendingDots i{animation:none;opacity:.65}
 }
 
-#aiSearchTerms{display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;border-top:1px solid var(--line);padding-top:8px;color:var(--mint);font-size:13px}
-#aiChat #aiKeywords{flex:1;min-width:100px;font:inherit;color:inherit;background:#0c212a;border-radius:7px;border:1px solid var(--line);padding:6px 9px;box-shadow:none}
-#aiProvider{flex-basis:100%}
+#aiChat #aiProvider{display:block;color:var(--mint);margin-top:5px}
 #aiWebLabel:has(:disabled){opacity:.55;cursor:default}
 #aiChat .aiSources{margin:10px 0;font-size:13px;color:var(--mint)}
 .aiSources summary{cursor:pointer}
 #aiChat .aiSources a{display:block;padding:4px 0;color:inherit;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:600px){
- #aiChat #aiKeywords{font-size:16px}
  #aiChat .aiToolbar{flex-wrap:wrap;row-gap:3px}
  #aiChat #aiMode{order:1;flex-basis:100%;line-height:16px}
  #aiChat :is(#aiReason,#aiWebLabel){padding:5px 8px;gap:4px}

@@ -2835,3 +2835,6 @@ body:has(#aiChat[open]){overflow:hidden}
  #aiChat #aiMode{order:1;flex-basis:100%;line-height:16px}
  #aiChat :is(#aiReason,#aiWebLabel){padding:5px 8px;gap:4px}
 }
+#aiChat .aiText a.aiCitation{display:inline-block;min-width:1.45em;margin:0 .14em;padding:0 .25em;vertical-align:.2em;border-radius:1em;text-align:center;text-decoration:none;background:#93dbcd22;color:var(--mint);font-size:.73em;line-height:1.45}
+#aiChat .aiText a.aiCitation:hover{background:#93dbcd42}
+#aiChat .aiSources small{display:block;line-height:1.65;margin:0 0 10px;overflow-wrap:anywhere}

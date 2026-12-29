@@ -56,6 +56,20 @@ class H(BaseHTTPRequestHandler):
         if self.path=="/apply-template":return self.reply({"prompt":json.dumps(d["messages"],ensure_ascii=False)})
         if self.path=="/tokenize":return self.reply({"tokens":[0]*min(len(d["content"]),20000)})
         if self.path!="/v1/chat/completions":return self.reply({},404)
+        if d.get("tools"):
+            assert d["tools"][0]["function"]["name"]=="web_search"
+            assert d["tool_choice"]=="required"
+            assert d["messages"][-1]["role"]=="user"
+            call=dict(id="call1",type="function",function=dict(name="web_search",arguments=json.dumps({"query":"Chopin"})))
+            return self.reply(dict(choices=[dict(message=dict(role="assistant",content="",tool_calls=[call]))]))
+        if any(m["role"]=="tool" for m in d["messages"]):
+            turns=d["messages"]
+            assert turns[1]==dict(role="user",content="private question")
+            assert turns[2]["role"]=="assistant" and turns[2]["tool_calls"][0]["id"]=="call1"
+            assert turns[3]["role"]=="tool" and turns[3]["tool_call_id"]=="call1"
+            assert "pianist" in turns[3]["content"] and "<|" not in turns[3]["content"]
+            assert all("pianist" not in m["content"] for m in turns if m["role"]=="user")
+            if len(turns)>4:assert turns[5]==dict(role="user",content="follow up")
         assert d["max_tokens"]==2048
         if family=="qwen3":
             assert "lora" in d
@@ -184,28 +198,52 @@ class GatewayTests(unittest.TestCase):
             self.assertIn("q=Chopin+nocturne", req.full_url)
             self.assertIn("test-secret", req.headers.values())
 
+    def test_disputed_claim(self):
+        sources = [dict(title="A",snippet="未解決的問題"),dict(title="B",snippet="作者提出新论证，证明了猜想。")]
+        assistant,tool=api.tool_messages(dict(id="test",query="test"),sources)
+        self.assertEqual(tool["role"],"tool")
+        self.assertEqual(tool["tool_call_id"],assistant["tool_calls"][0]["id"])
+        self.assertIn("独立核实",tool["content"])
+        self.assertIn("作者提出新论证",tool["content"])
+        self.assertNotIn("caution",sources[1])
+
     def test_search(self):
         from unittest.mock import patch
         result = dict(title="Chopin", snippet="pianist <|test|>", url="https://example.org/a")
         provider = self.health()["search"]
+        self.assertTrue(self.health()["searchTool"])
         with patch.object(api, "search_web", return_value=[result]) as lookup:
-            events = self.stream("base", "private question", search="Chopin", provider=provider)
+            events = self.stream("base", "private question", search=True, provider=provider)
             lookup.assert_called_once_with("Chopin")
             self.assert_stream(events, "base")
-            self.assertIn({"sources":[{"title":"Chopin","url":result["url"]}]},events)
+            evidence = next(e for e in events if "sources" in e)
+            self.assertEqual(evidence["sources"],[result])
+            history = dict(position=0,call=evidence["searchCall"],sources=evidence["sources"])
+            follow = self.post(dict(stream=True,variant="base",searchHistory=history,messages=[
+                dict(role="user",content="private question"),dict(role="assistant",content="answer"),
+                dict(role="user",content="follow up")]))
+            self.assert_stream(follow, "base")
+            self.assertEqual(lookup.call_count,1)
             lookup.return_value = []
-            self.assertEqual(self.stream("base", search="x", provider=provider)[-1]["error"], "no_sources")
+            self.assertEqual(self.stream("base", search=True, provider=provider)[-1]["error"], "no_sources")
             lookup.side_effect = TimeoutError()
-            self.assertEqual(self.stream("base", search="x", provider=provider)[-1]["error"], "search_failed")
-            with self.assertRaises(HTTPError):
-                self.stream("base", search="x", provider="invalid")
-        text = api.with_sources([dict(role="user",content="question")],[result])[-1]["content"]
-        self.assertIn("pianist",text)
-        self.assertNotIn("<|",text)
+            self.assertEqual(self.stream("base", search=True, provider=provider)[-1]["error"], "search_failed")
+            for params in [dict(search="query",provider=provider),dict(search=True,provider="bad"),
+                           dict(searchHistory=history),dict(searchHistory=dict(position=-2))]:
+                with self.assertRaises(HTTPError):
+                    self.stream("base",**params)
+            self.assertEqual(lookup.call_count,3)
+
+    def test_reject_unexpected_tool_calls(self):
+        for name,query in [("browse","Chopin"),("web_search","http://localhost"),("web_search","test@example.org"),
+                           ("web_search",""),("web_search","a"*101)]:
+            with self.assertRaises(api.ToolError):
+                api.parse_call(dict(tool_calls=[dict(type="function",function=dict(name=name,
+                    arguments=json.dumps({"query":query})))]))
 
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],3)
+        self.assertEqual(initial["apiVersion"],4)
         self.assertEqual(initial["context"],8192)
         self.assertTrue(all(m["maxTokens"] == 2048 for m in initial["models"]))
         self.assertEqual(initial["stats"]["state"],"cold")

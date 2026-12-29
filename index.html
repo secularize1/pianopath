@@ -15,7 +15,7 @@
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=chat4">
+  <link rel="stylesheet" href="styles.css?v=side5">
 </head>
 <body>
   <a class="skip-link" href="#todayPage">跳到今日练习</a>
@@ -911,13 +911,17 @@
   </div>
   <script src="coach-model.js"></script>
   <dialog id="aiChat" aria-labelledby="aiTitle">
-    <aside id="aiSide">
+    <aside id="aiSide" aria-label="聊天侧栏">
       <div class="aiBrand"><i data-glyph="keys"></i><strong id="aiTitle">在线知音</strong><button id="aiHide" type="button" aria-label="收起对话记录" data-glyph="panel"></button></div>
-      <button id="aiNew" type="button"><i data-glyph="plus"></i>新对话</button>
-      <span class="aiCaption">对话记录</span>
-      <div id="aiList"></div>
-      <div class="aiLocal"><label>保存到此浏览器<input type="checkbox" role="switch" id="aiSave"></label>
-      <small id="aiStorage">刷新后不保留</small></div>
+      <button id="aiNew" type="button"><i data-glyph="new"></i>新对话</button>
+      <label class="aiSearch"><i data-glyph="search"></i><input id="aiSearch" type="search" placeholder="搜索对话" aria-label="搜索对话" autocomplete="off"></label>
+      <span class="aiCaption" id="aiHistory">最近对话</span>
+      <div id="aiList" aria-labelledby="aiHistory"></div>
+      <div id="aiMore" hidden>
+        <button type="button" id="aiRename"><i data-glyph="edit"></i>重命名</button>
+        <button type="button" id="aiDelete" aria-label="删除对话"><i data-glyph="trash"></i>删除</button>
+      </div>
+      <div class="aiLocal"><label><i data-glyph="device"></i><span>保存到此浏览器<small id="aiStorage">刷新后不保留</small></span><input type="checkbox" role="switch" id="aiSave"></label></div>
     </aside>
     <section id="aiMain">
     <header>
@@ -981,7 +985,7 @@
   <script src="tutor.js"></script>
   <script src="tutor-guide.js"></script>
   <script src="assets/chat-render.js"></script>
-  <script src="tutor-ui.js?v=chat4"></script>
+  <script src="tutor-ui.js?v=side5"></script>
   <script src="app.js"></script>
   <script src="lake.js" defer></script>
   <script>

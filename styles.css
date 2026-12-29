@@ -2657,24 +2657,40 @@ body:has(#aiChat[open]){overflow:hidden}
 #aiChat button:focus-visible,#aiChat summary:focus-visible{outline:2px solid var(--mint)}
 #aiChat svg{display:block;flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 #aiChat small{color:var(--sub);font-size:12px;line-height:1.6}
-#aiSide{display:flex;flex-direction:column;flex:none;width:254px;padding:0 16px;background:#09161e;border-right:1px solid var(--line);box-sizing:border-box}
-.aiBrand,#aiMain header,.aiControls,.aiToolbar,.aiActions,.aiByline,#aiLocal,.aiLocal label{display:flex;align-items:center}
-.aiBrand{height:78px;gap:12px;padding:0 8px;font:20px var(--title,serif);letter-spacing:.1em}
-#aiChat .aiBrand i{color:var(--gold);display:grid;place-items:center;width:35px;height:35px;border:1px solid #edca8659;border-radius:11px;background:#edca8612}
-#aiChat .aiBrand svg{width:23px;height:23px}
-#aiChat #aiNew{justify-content:flex-start;color:var(--mint);padding:0 14px;height:44px;flex:none;border:1px solid #a4e4cf35;background:#a4e4cf10;font-weight:500}
-#aiChat #aiNew:hover{background:#a4e4cf20}
+#aiSide{display:flex;flex-direction:column;position:relative;flex:none;width:min(268px,86vw);padding:0 10px;background:#0b151c;border-right:1px solid #ffffff0d;box-sizing:border-box;color:#e1e7e9;font-size:14px}
+.aiBrand,#aiMain header,.aiControls,.aiToolbar,.aiActions,.aiByline,.aiLocal label,.aiSearch{display:flex;align-items:center}
+.aiBrand{height:66px;flex:none;gap:10px;padding:0 4px 0 11px;font-size:16px}
+#aiChat .aiBrand svg{width:21px;height:21px}
+.aiBrand i{color:var(--mint)}
+#aiChat #aiHide{margin-left:auto;color:#acb8bd}
+#aiChat #aiNew,.aiSearch{justify-content:flex-start;height:41px;padding:0 12px;gap:12px;border-radius:10px;flex:none}
+#aiSide i{display:flex}
+#aiChat #aiNew svg,.aiSearch svg{width:19px;height:19px}
+.aiSearch:hover,.aiSearch:focus-within{background:#ffffff0c}
+.aiSearch:focus-within{outline:1px solid #ffffff26}
+#aiSearch,#aiSide .aiRenameField{min-width:0;width:100%;border:none;box-shadow:none;outline:none;font:inherit;padding:0;background:none;color:inherit;letter-spacing:normal}
+#aiSearch::placeholder{color:inherit;opacity:1}
+#aiSide .aiRenameField{border:1px solid var(--mint);border-radius:7px;padding:5px 8px;margin-left:3px}
 .aiCaption{display:block;color:#90a9b2;font-size:12px;letter-spacing:.09em;margin:26px 10px 10px}
-#aiList{flex:1;overflow-y:auto}
-#aiList>div{display:flex;align-items:center;border-radius:10px;padding:3px 4px;margin-bottom:5px;color:#a6bec4}
-#aiList>div.selected{background:#1a3039;color:#e8f5f4}
-#aiChat #aiList button:first-child{flex:1;display:block;min-width:0;padding:6px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:14px}
-#aiChat #aiList svg{width:15px;height:15px;display:inline;vertical-align:-3px}
-#aiList button:first-child svg{margin-right:8px}
-#aiChat #aiList button+button{min-width:27px;color:#93aeb4}
-.aiLocal{padding:18px 7px 22px;border-top:1px solid var(--line);font-size:14px}
-.aiLocal label{justify-content:space-between;cursor:pointer}
-#aiSave{appearance:none;width:32px;height:18px;border-radius:12px;background:#38515b;cursor:pointer;margin:0}
+#aiHistory{color:#91a0a9;letter-spacing:0;margin:24px 12px 7px;font-size:13px}
+#aiList{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff26 transparent}
+#aiList>div{display:flex;align-items:center;border-radius:10px;height:39px;margin-bottom:2px;color:#d6dee2}
+#aiList>div:is(:hover,:focus-within){background:#ffffff0b}
+#aiList>div.selected,#aiList>div:has([aria-expanded=true]){background:#ffffff16;color:white}
+#aiChat #aiList button:first-child{flex:1;display:block;min-width:0;padding:0 0 0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;height:100%;background:none}
+#aiChat #aiList .running button:first-child:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mint);margin:0 8px 2px 0}
+#aiChat .aiDots{color:#bbc6cb;margin-right:3px}
+#aiChat .aiDots svg{stroke-width:3}
+@media(hover:hover) and (pointer:fine){
+ #aiList>div:not(:hover,:focus-within,.selected) .aiDots[aria-expanded=false]{opacity:0}
+}
+#aiMore{position:absolute;right:12px;z-index:1;padding:5px;width:148px;background:#202e37;border:1px solid #ffffff18;box-shadow:0 8px 28px #0006;border-radius:14px}
+#aiChat #aiMore button{width:100%;height:38px;justify-content:flex-start;padding:0 10px}
+#aiChat #aiDelete{color:#ff9696}
+.aiLocal{padding:16px 10px max(18px,env(safe-area-inset-bottom));border-top:1px solid #ffffff10}
+.aiLocal label{gap:11px;cursor:pointer}
+.aiLocal small{display:block}
+#aiSave{appearance:none;flex:none;width:32px;height:18px;border-radius:12px;background:#46545d;cursor:pointer;margin:0 0 0 auto;padding:0;border:0}
 #aiSave:before{content:'';display:block;width:12px;height:12px;margin:3px;border-radius:50%;background:white}
 #aiSave:checked{background:#3d917e}
 #aiSave:checked:before{transform:translateX(14px)}
@@ -2694,7 +2710,11 @@ body:has(#aiChat[open]){overflow:hidden}
 #aiChoices button[aria-pressed=true]{background:#98e4ce12}
 #aiChoices small{display:block;margin-top:4px}
 .aiControls{gap:6px;margin-left:auto;color:#aac1c8}
-#aiChat #aiMenu,#aiChat #aiHide,#aiChat #aiQuick{display:none}
+#aiChat #aiMenu,#aiChat #aiQuick{display:none}
+@media(min-width:901px){
+ #aiChat.compact-side #aiSide{display:none}
+ #aiChat.compact-side :is(#aiMenu,#aiQuick){display:inline-flex}
+}
 #aiFeed{scrollbar-gutter:stable;scroll-behavior:auto;flex:1;min-height:0;overflow:auto;padding:24px var(--pad);scrollbar-width:thin;scrollbar-color:#40616a transparent;overflow-anchor:none;overscroll-behavior:contain}
 #aiChat .welcome{display:flex;flex-direction:column;justify-content:center;min-height:100%;gap:18px}
 .aiHero{padding:40px 36px;min-height:226px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;border:1px solid #d3dfd721;border-radius:24px;background:linear-gradient(90deg,#0c252ff7 1%,#0c252fe3 30%,transparent 76%),url('assets/hero-piano.jpg') center/cover}
@@ -2746,7 +2766,7 @@ body:has(#aiChat[open]){overflow:hidden}
 @media(max-width:900px){
  #aiChat #aiSide{display:none;position:absolute;inset:0 auto 0 0;z-index:5;box-shadow:8px 0 32px #0006}
  #aiChat.show-side #aiSide{display:flex}
- #aiChat.show-side #aiMain:after{content:'';position:absolute;inset:0 0 0 254px;z-index:4;background:#0006}
+ #aiChat.show-side #aiMain:after{content:'';position:absolute;inset:0 0 0 min(268px,86vw);z-index:4;background:#0006}
  #aiChat #aiMenu,#aiChat #aiHide,#aiChat #aiQuick{display:inline-flex}
  #aiChat #aiHide{margin-left:auto}
  #aiChat #aiFull{display:none}
@@ -2804,4 +2824,3 @@ body:has(#aiChat[open]){overflow:hidden}
  #aiFeed .aiPendingLabel{animation:none;background:none;color:#a7c3cb}
  #aiFeed .aiPendingDots i{animation:none;opacity:.65}
 }
-#aiList .running button:first-child svg{color:var(--mint)}

@@ -446,7 +446,11 @@
   }
   const paths={
     keys:'M3 4h18v16H3z M9 4v16m6-16v16M8 4v9h2V4M14 4v9h2V4',
-    panel:'M3 4h18v16H3zM10 4v16M6 8h1m-1 4h1',
+    panel:'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM9 4v16',
+    device:'M3 4h18v13H3zM12 17v3m-5 0h10',
+    search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6',
+    more:'M5 12h.4m6.4 0h.4m6.4 0h.4',
+    trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
     plus:'M5 12h14M12 5v14',close:'M6 6l12 12M18 6 6 18',
     down:'M6 9l6 6 6-6',arrow:'M12 20V4M5 11l7-7 7 7',
     check:'M4 12l5 5L20 6',new:'M13 5H4v15h15v-9M10 14l1-4 8-8 3 3-8 8z',
@@ -539,7 +543,8 @@
   choices.querySelectorAll('button').forEach(b=>b.onclick=()=>{choose(b.dataset.model);picker.focus();});
   dialog.addEventListener('click',e=>{if(!e.target.closest('#aiOptions'))menu(false);});
   dialog.addEventListener('cancel',e=>{
-    if(!choices.hidden){e.preventDefault();menu(false);picker.focus();}
+    if(target){e.preventDefault();closeMore(true);}
+    else if(!choices.hidden){e.preventDefault();menu(false);picker.focus();}
     else if(dialog.classList.contains('show-side')){e.preventDefault();dialog.classList.remove('show-side');}
   });
   function welcome(){
@@ -558,32 +563,102 @@
   function resize(){field.style.height='auto';field.style.height=Math.min(150,field.scrollHeight)+'px';}
   field.oninput=resize;
   choose('piano');syncModels();
+  const side=$('aiSide'),list=$('aiList'),search=$('aiSearch'),more=$('aiMore');
+  const narrow=matchMedia('(max-width:900px)');
+  const rows=new WeakMap();
+  let target=null;
+  function closeMore(restore=false){
+    if(!target)return;
+    const trigger=rows.get(target).lastChild;
+    trigger.setAttribute('aria-expanded','false');
+    more.hidden=true;target=null;
+    if(restore)trigger.focus({preventScroll:true});
+  }
+  function showMore(c,trigger){
+    if(target===c){closeMore();return;}
+    closeMore();target=c;
+    trigger.setAttribute('aria-expanded','true');
+    more.hidden=false;
+    const box=trigger.getBoundingClientRect(),outer=side.getBoundingClientRect();
+    const below=box.bottom+4+more.offsetHeight<=outer.bottom;
+    more.style.top=(below?box.bottom+4:box.top-more.offsetHeight-4)-outer.top+'px';
+    $('aiRename').focus({preventScroll:true});
+  }
+  dialog.addEventListener('click',e=>{
+    if(!e.target.closest('#aiMore,.aiDots'))closeMore();
+  });
+  dialog.addEventListener('focusin',e=>{
+    if(!e.target.closest('#aiMore,.aiDots'))closeMore();
+  });
+  list.onscroll=()=>closeMore();
+  window.addEventListener('resize',()=>closeMore());
+  $('aiRename').onclick=()=>{
+    const c=target,title=rows.get(c).firstChild;
+    closeMore();
+    const input=el('input','','aiRenameField');
+    input.value=c.name||'新对话';input.maxLength=60;
+    input.setAttribute('aria-label','对话名称');
+    title.hidden=true;title.after(input);
+    input.onkeydown=e=>{
+      if(e.isComposing)return;
+      if(e.key==='Escape'){e.preventDefault();input.value='';input.blur();}
+      if(e.key==='Enter'){e.preventDefault();input.blur();}
+    };
+    input.onblur=()=>{
+      title.hidden=false;input.remove();
+      if(input.value.trim()){c.name=input.value.trim();sidebar();}
+    };
+    input.focus();input.select();
+  };
+  $('aiDelete').onclick=()=>{
+    const c=target,state=session(c);
+    closeMore(true);
+    if((state.task||state.draft||state.failure||c.turns.length||c.name||(c===chat&&field.value))&&
+        !confirm(state.task?'停止生成并删除这段对话？':'删除这段对话？'))return;
+    state.task?.ctl.abort();
+    state.task=null;
+    chats=chats.filter(item=>item!==c);
+    if(!chats.length)chats.push(fresh());
+    if(c===chat)openChat(chats[0]);else sidebar();
+  };
+  function filterChats(){
+    const term=search.value.trim().toLowerCase();
+    let count=0;
+    for(const c of chats){
+      const match=!term||(c.name||'新对话').toLowerCase().includes(term)||
+        c.turns.some(t=>t.q.toLowerCase().includes(term)||t.answer.toLowerCase().includes(term));
+      rows.get(c).hidden=!match;
+      if(match)count++;
+    }
+    $('aiHistory').textContent=term?(count?'搜索结果':'未找到相关对话'):'最近对话';
+  }
+  search.oninput=()=>{filterChats();list.scrollTop=0;};
+  search.onkeydown=e=>{
+    if(e.key==='Escape'&&search.value){e.preventDefault();search.value='';search.oninput();}
+    if(e.key==='Enter'&&!e.isComposing)list.querySelector(':scope > div:not([hidden]) > button')?.click();
+  };
   function sidebar(){
-    $('aiList').replaceChildren(...chats.map(c=>{
-      const row=el('div','',c===chat?'selected':'');
-      row.append(button(c.name||'新对话',()=>openChat(c)),button('✎',()=>{
-        const name=prompt('重命名对话',c.name);
-        if(name?.trim()){c.name=name.trim().slice(0,60);sidebar();}
-      },'重命名'),button('×',()=>{
-        const state=session(c);
-        if((state.task||state.draft||state.failure||c.turns.length||(c===chat&&field.value))&&
-            !confirm(state.task?'停止生成并删除这段对话？':'删除这段对话？'))return;
-        state.task?.ctl.abort();
-        state.task=null;
-        chats=chats.filter(item=>item!==c);
-        if(!chats.length)chats.push(fresh());
-        if(c===chat)openChat(chats[0]);else sidebar();
-      },'删除对话'));
-      const running=!!session(c).task;
-      row.firstChild.prepend(glyph(running?'clock':'chat'));
-      if(running){
-        row.classList.add('running');
-        row.firstChild.title+=' · 生成中';
-        row.firstChild.setAttribute('aria-label',row.firstChild.title);
+    // Keep focus, inline renaming and the open menu stable on stream completion.
+    chats.forEach((c,i)=>{
+      if(!rows.has(c)){
+        const row=el('div');
+        const dots=button('',()=>showMore(c,dots),'更多操作');
+        dots.className='aiDots';dots.append(glyph('more'));
+        dots.setAttribute('aria-expanded','false');dots.setAttribute('aria-controls','aiMore');
+        row.append(button('',()=>openChat(c)),dots);
+        rows.set(c,row);
       }
-      return row;
-    }));
-    persist();
+      const row=rows.get(c),title=row.firstChild,running=!!session(c).task;
+      if(list.children[i]!==row)list.insertBefore(row,list.children[i]||null);
+      row.classList.toggle('selected',c===chat);
+      row.classList.toggle('running',running);
+      title.textContent=c.name||'新对话';
+      title.title=title.textContent+(running?' · 生成中':'');
+      title.setAttribute('aria-label',title.title);
+      title.setAttribute('aria-current',String(c===chat));
+    });
+    while(list.children.length>chats.length)list.lastChild.remove();
+    filterChats();persist();
   }
   function status(){
     if(session().task?.status){mode.textContent=session().task.status;return;}
@@ -602,7 +677,9 @@
     status();
   }
   function openChat(c){
+    closeMore();
     dialog.classList.remove('show-side');
+    if(search.value){search.value='';if(c===chat)filterChats();}
     if(feed.childElementCount){
       if(c===chat)return;
       Object.assign(session(),{draft:field.value,editing,top:feed.scrollTop,selected,think:$('aiThink').checked});
@@ -618,6 +695,7 @@
     if(state.task)feed.append(...state.task.rows);
     if(state.failure)feed.append(...state.failure);
     resize();sidebar();controls();
+    if(!narrow.matches)rows.get(c).scrollIntoView({block:'nearest',behavior:'instant'});
     if(state.follow)bottom();
     else{feed.scrollTop=state.top;track();}
     field.focus({preventScroll:true});
@@ -700,12 +778,22 @@
   }
   $('aiNew').onclick=()=>{chats.unshift(fresh());openChat(chats[0]);};
   $('aiQuick').onclick=$('aiNew').onclick;
-  $('aiHide').onclick=()=>dialog.classList.remove('show-side');
+  $('aiHide').onclick=()=>{
+    if(narrow.matches)dialog.classList.remove('show-side');
+    else dialog.classList.add('compact-side');
+    $('aiMenu').focus();
+  };
   $('aiMain').addEventListener('click',e=>{if(e.target===$('aiMain'))dialog.classList.remove('show-side');});
-  $('aiMenu').onclick=()=>dialog.classList.toggle('show-side');
+  $('aiMenu').onclick=()=>{
+    if(narrow.matches)dialog.classList.add('show-side');
+    else dialog.classList.remove('compact-side');
+    $('aiHide').focus();
+    rows.get(chat)?.scrollIntoView({block:'nearest',behavior:'instant'});
+  };
+  narrow.onchange=()=>dialog.classList.remove('show-side');
   $('aiFull').onclick=()=>{$('aiFull').replaceChildren(glyph(dialog.classList.toggle('windowed')?'expand':'shrink'));};
   $('aiClose').onclick=()=>dialog.close();
-  dialog.onclose=()=>{menu(false);probe?.abort();probe=null;};
+  dialog.onclose=()=>{closeMore();dialog.classList.remove('show-side');menu(false);probe?.abort();probe=null;};
   $('aiOpen').onclick=async()=>{
     dialog.showModal();
     if(!feed.childElementCount)openChat(chat);

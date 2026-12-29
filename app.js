@@ -6663,6 +6663,10 @@
   }
 
   async function init() {
+    const qwenOrigin = document.querySelector('meta[name="qwen-api"]')?.content;
+    if (qwenOrigin && location.protocol === 'https:') {
+      window.PIANO_QWEN_URL = qwenOrigin + '/api/tutor/qwen';
+    }
     if (STATIC_HOST) {
       window.PIANO_BACKEND_AVAILABLE = false;
       bindEvents();
@@ -6676,7 +6680,11 @@
     try {
       const health = await fetch('/api/health', { cache: 'no-store' });
       window.PIANO_BACKEND_AVAILABLE = health.ok;
-      if (health.ok && (await health.json()).lite) $('#liteOnline').classList.remove('hidden');
+      if (health.ok) {
+        const capabilities = await health.json();
+        if (capabilities.qwen) window.PIANO_QWEN_URL = '/api/tutor/qwen';
+        if (capabilities.lite) $('#liteOnline').classList.remove('hidden');
+      }
     } catch (error) {
       window.PIANO_BACKEND_AVAILABLE = false;
     }

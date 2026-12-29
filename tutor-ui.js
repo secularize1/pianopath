@@ -320,6 +320,36 @@
     if(linked && lastTopic)enrich(lastTopic);
     if(!linked)for(const c of activeSearches)c.abort();
   }
+  function offerQwen(body,text) {
+    const note=element('p','web-note','试用功能，回答可能有误。点击后仅发送本条问题给知音服务器。');
+    const ask=button('问在线知音',async ()=>{
+      ask.disabled=true;
+      note.textContent='在线知音正在回答…';
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),120000);
+      try {
+        const response=await fetch(window.PIANO_QWEN_URL,{
+          method:'POST',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal,
+          headers:{'Content-Type':'application/json'},body:JSON.stringify({q:text})
+        });
+        if(!response.ok) {
+          note.textContent=response.status===429?'模型忙，请稍后重试。':response.status===422?'模型未给出可靠回答，请参考上方内容。':'在线知音暂不可用。';
+          return;
+        }
+        const {answer}=await response.json();
+        if(typeof answer!=='string'||!answer.trim())throw new Error('Empty answer');
+        note.textContent='Qwen3-0.6B · 仅供参考\n'+answer;
+        ask.hidden=true;
+      } catch {
+        note.textContent='在线知音没有响应，请稍后重试。';
+      } finally {
+        clearTimeout(timer);
+        ask.disabled=false;
+      }
+    });
+    actions(body,ask);
+    body.append(note);
+  }
   function send(text) {
     if(!text.trim())return;
     stopSound?.();lastTopic=null;
@@ -351,6 +381,7 @@
     const topic=reply.topic;
     if(reply.play) keyboard(body,reply.play);
     if (reply.risk) {network(false);choices(['今天练什么？','休息后还麻怎么办？']);return;}
+    if(window.PIANO_QWEN_URL)offerQwen(body,text);
     if (topic) {
       const box=element('div','tutor-sources');
       body.append(box);

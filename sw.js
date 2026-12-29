@@ -218,7 +218,7 @@ async function precacheInBatches(cache, urls, batchSize, required = true, onProg
   for (let index = 0; index < urls.length; index += batchSize) {
     const batch = urls.slice(index, index + batchSize);
     const results = await Promise.allSettled(batch.map(async (url) => {
-      if (await cache.match(url)) return true;
+      if (urls !== CORE_SHELL && await cache.match(url)) return true;
       const previous = await previousSample(new URL(url, self.registration.scope).href);
       if (previous) return cache.put(url, previous);
       return cacheWithRetry(cache, url);

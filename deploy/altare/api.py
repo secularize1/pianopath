@@ -8,6 +8,12 @@ key = secrets.token_hex(32)
 lock = threading.Lock()
 recent = deque()
 context = 8192
+threads = os.getenv("PIANO_THREADS", "1")
+if threads not in ("1", "2"):
+    raise ValueError("PIANO_THREADS must be 1 or 2")
+sampling = dict(
+    max_tokens=1024, temperature=0.7, top_p=0.8, top_k=20, repeat_penalty=1.05
+)
 system = dict(
     role="system",
     content="你是知音钢琴老师。用简短中文回答钢琴和乐理问题。先给结论，必要时补一个练习。不确定时说明限制。",
@@ -45,7 +51,7 @@ def fit(messages):
                 "tokenize", dict(content=prompt, parse_special=True, add_special=True)
             )["tokens"]
         )
-        if count <= context - 520:
+        if count <= context - sampling["max_tokens"] - 8:
             best = (turns, cut, count)
             high = cut - 1
         else:
@@ -142,9 +148,7 @@ class Handler(BaseHTTPRequestHandler):
                 "v1/chat/completions",
                 dict(
                     messages=[system, dict(role="user", content=q.strip())],
-                    temperature=0,
-                    repeat_penalty=1.12,
-                    max_tokens=160,
+                    **sampling,
                     chat_template_kwargs={"enable_thinking": False},
                 ),
             )
@@ -171,9 +175,8 @@ class Handler(BaseHTTPRequestHandler):
         payload = dict(
             messages=turns,
             stream=True,
-            max_tokens=512,
-            temperature=0,
-            repeat_penalty=1.12,
+            **sampling,
+            stream_options={"include_usage": True},
             chat_template_kwargs=template,
         )
         self.send_response(200)
@@ -191,24 +194,44 @@ class Handler(BaseHTTPRequestHandler):
         try:
             emit(tokens=count, removed=cut)
             with request("v1/chat/completions", payload) as response:
-                text = ""
+                first = None
+                chunks = 0
+                reason = None
+                usage = {}
+                timings = {}
                 for line in response:
                     if not line.startswith(b"data:"):
                         continue
                     raw = line[5:].strip()
                     if raw == b"[DONE]":
                         break
-                    choice = json.loads(raw)["choices"][0]
+                    event = json.loads(raw)
+                    if event.get("usage"):
+                        usage = event["usage"]
+                        timings = event.get("timings", {})
+                    if not event.get("choices"):
+                        continue
+                    choice = event["choices"][0]
                     delta = choice.get("delta", {}).get("content")
                     if delta:
-                        text += delta
-                        if re.search(r"(.{5,80}?)\1{2}$", text[-240:], re.S):
-                            return emit(error="repeated")
-                        emit(delta=delta)
+                        now = time.monotonic()
+                        first = first or now
+                        chunks += 1
+                        speed = (
+                            round((chunks - 1) / (now - first), 1)
+                            if now - first > 0.5
+                            else None
+                        )
+                        emit(delta=delta, speed=speed)
                     if choice.get("finish_reason"):
-                        if not text.strip():
-                            return emit(error="empty")
-                        return emit(done=True, reason=choice["finish_reason"])
+                        reason = choice["finish_reason"]
+                if reason and first:
+                    return emit(
+                        done=True,
+                        reason=reason,
+                        output=usage.get("completion_tokens"),
+                        speed=round(timings.get("predicted_per_second", 0), 1),
+                    )
             emit(error="incomplete")
         except (BrokenPipeError, ConnectionResetError):
             return
@@ -308,9 +331,9 @@ if __name__ == "__main__":
                 "--lora",
                 "piano.gguf",
                 "-t",
-                "1",
+                threads,
                 "-tb",
-                "1",
+                threads,
                 "-c",
                 str(context),
                 "-np",

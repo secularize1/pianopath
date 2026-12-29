@@ -13,7 +13,7 @@ const path=require('node:path');
       'Access-Control-Allow-Methods':'POST, GET, OPTIONS','Access-Control-Allow-Headers':'Content-Type'};
     const requests=[];
     let modern=false;
-    await page.route('**/*',route=>{
+    await page.route('**/*',async route=>{
       const req=route.request(),url=req.url();
       if(url.startsWith('https://api.example.com/')){
         if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
@@ -37,6 +37,7 @@ const path=require('node:path');
             {tokens:90,removed:1,model:'piano'},{delta:'由 PianoLM 回答。'},
             {done:true,model:'piano',reason:'stop',output:9,speed:12}];
         }else{events=[{tokens:35},{delta:'旧版回答。'},{done:true,reason:'stop'}];}
+        await new Promise(resolve=>setTimeout(resolve,650));
         return route.fulfill({headers,contentType:'application/x-ndjson',body:events.map(e=>JSON.stringify(e)+'\n').join('')});
       }
       if(!url.startsWith(site))return route.abort();
@@ -67,8 +68,9 @@ const path=require('node:path');
     await page.getByText(/8192/).first().waitFor();
     await page.click('#aiPicker');
     assert.equal(await page.locator('#aiChoices button:not(:disabled)').count(),4);
-    assert.match(await page.locator('[data-model=gemma4]').innerText(),/可用 · 待加载/);
-    assert.match(await page.locator('[data-model=qwen35]').innerText(),/可用 · 待加载/);
+    assert.equal(await page.locator('[data-model=gemma4] .aiModelState').isVisible(),false);
+    assert.equal(await page.locator('[data-model=qwen35] .aiModelState').isVisible(),false);
+    assert.equal(await page.locator('#aiModelHint').isVisible(),false);
     for(const width of [320,360,390,680,1024,1440]){
       await page.setViewportSize({width,height:720});
       const menu=await page.locator('#aiChoices').boundingBox();
@@ -85,29 +87,33 @@ const path=require('node:path');
       window.statusHistory=[];
       const target=document.getElementById('aiFeed');
       new MutationObserver(records=>{
-        for(const r of records)for(const n of r.addedNodes)if(n.nodeType===3)window.statusHistory.push(n.textContent);
+        for(const r of records)for(const n of r.addedNodes)window.statusHistory.push(n.textContent);
         window.statusHistory.push(document.getElementById('aiMode').textContent);
       }).observe(target,{subtree:true,childList:true,characterData:true});
     });
-    const ask=async q=>{
+    const ask=async (q,label)=>{
       await page.fill('#aiInput',q);await page.click('#aiSubmit');
+      const pending=page.locator('#aiFeed .aiPendingLabel');
+      await pending.waitFor();assert.equal(await pending.innerText(),label);
+      assert.equal(await page.locator('#aiFeed .aiPendingDots i').count(),3);
+      if(process.env.PIANO_THINK_SCREENSHOT&&label==='思考中')await page.screenshot({path:process.env.PIANO_THINK_SCREENSHOT});
       await page.waitForSelector('#aiFeed .typing',{state:'detached'});
+      assert.equal(await page.locator('#aiFeed .aiPending').count(),0);
     };
-    await ask('三连音怎么练？');
+    await ask('三连音怎么练？','正在回复');
     assert.equal(requests[0].variant,'gemma4');
     assert.equal(requests[0].stream,true);
     await page.getByText('来自 Gemma 的回答。').waitFor();
     assert.equal(await page.locator('.aiByline').last().innerText(),'Gemma 4 E2B');
     const progress=await page.evaluate(()=>window.statusHistory.join('\n'));
-    assert.match(progress,/正在校验模型文件/);
-    assert.doesNotMatch(progress,/下载量化模型/);
-    assert.match(progress,/正在加载模型/);
+    assert.match(progress,/排队中/);
+    assert.doesNotMatch(progress,/加载模型|校验模型文件|下载量化模型/);
     await page.click('#aiPicker');
-    assert.match(await page.locator('[data-model=gemma4]').innerText(),/已加载/);
+    assert.equal(await page.locator('[data-model=gemma4] .aiModelState').isVisible(),false);
     await page.click('[data-model=qwen35]');
     assert.equal(await page.locator('#aiModelName').innerText(),'Qwen3.5-4B');
     await page.check('#aiThink');
-    await ask('如何计算节拍？');
+    await ask('如何计算节拍？','思考中');
     assert.equal(requests[1].variant,'qwen35');
     assert.equal(requests[1].thinking,true);
     await page.getByText('由 PianoLM 回答。').waitFor();

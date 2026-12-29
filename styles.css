@@ -2788,3 +2788,19 @@ body:has(#aiChat[open]){overflow:hidden}
 #aiModelName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #aiPicker #aiBadge{flex:none;white-space:nowrap}
 @media(max-width:680px){#aiChat #aiPicker{max-width:calc(100vw - 126px)}#aiChoices{max-height:calc(100dvh - 76px)}}
+
+/* Loading and reasoning are one quiet, accessible conversational state. */
+#aiChoices .aiModelState[hidden],#aiChoices .aiModelHint[hidden]{display:none!important}
+#aiFeed .aiWaiting.typing::after{display:none}
+#aiFeed .aiPending{display:inline-flex;align-items:center;gap:9px;min-height:34px;color:#9bb6be;white-space:normal;font-size:14px;line-height:1.5}
+#aiFeed .aiPendingLabel{font-weight:500;background:linear-gradient(105deg,#829ea8 20%,#d8f0ec 46%,#829ea8 72%);background-size:210% 100%;background-position:110% 0;background-clip:text;-webkit-background-clip:text;color:transparent;animation:aiPendingSweep 2s linear infinite}
+#aiFeed .aiPendingDots{display:inline-flex;align-items:center;gap:4px;flex:none}
+#aiFeed .aiPendingDots i{width:4px;height:4px;border-radius:50%;background:#a1c2be;opacity:.4;animation:aiPendingPulse 1.45s ease-in-out infinite}
+#aiFeed .aiPendingDots i:nth-child(2){animation-delay:.14s}
+#aiFeed .aiPendingDots i:nth-child(3){animation-delay:.28s}
+@keyframes aiPendingSweep{to{background-position:-100% 0}}
+@keyframes aiPendingPulse{0%,65%,100%{opacity:.34;transform:translateY(0)}32%{opacity:1;transform:translateY(-2px)}}
+@media(prefers-reduced-motion:reduce){
+ #aiFeed .aiPendingLabel{animation:none;background:none;color:#a7c3cb}
+ #aiFeed .aiPendingDots i{animation:none;opacity:.65}
+}

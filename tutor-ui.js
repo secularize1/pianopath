@@ -490,22 +490,25 @@
     const m=catalog(id);
     return info.stream==='ndjson'&&info.variants===true&&!!m&&(m.cached!==false||m.resident===true);
   }
-  function modelState(id){
+  function unavailableLabel(id){
     const m=catalog(id);
     if(m?.cached===false&&!m.resident)return '服务器待就绪';
-    if(!available(id))return info.ok||info.variants?'待服务器升级':'尚未连接';
-    return m?.resident?'已加载':'可用 · 待加载';
+    return info.ok||info.variants?'待服务器升级':'尚未连接';
   }
   function syncModels(){
     for(const b of choices.querySelectorAll('button[data-model]')){
       const id=b.dataset.model;
       b.disabled=!available(id);
-      if(newer(id))b.querySelector('.aiModelState').textContent=modelState(id);
+      if(newer(id)){
+        const label=b.querySelector('.aiModelState');
+        label.hidden=!b.disabled;
+        label.textContent=b.disabled?unavailableLabel(id):'';
+      }
       b.setAttribute('aria-pressed',String(id===selected));
     }
-    $('aiModelHint').textContent=available('gemma4')||available('qwen35')
-      ?'模型由服务器按需加载；切换失败会显示实际回答模型。'
-      :'服务器准备好模型后即可选择，原模型仍可使用。';
+    const hint=$('aiModelHint');
+    hint.hidden=available('gemma4')&&available('qwen35');
+    hint.textContent='部分模型暂不可用，其他模型仍可正常选择。';
     if(!available(selected))choose('piano');
     $('aiReason').hidden=!info.variants||catalog(selected)?.thinking===false;
   }
@@ -577,7 +580,9 @@
     if(!active)return;
     active.abort();active=null;
     busy(false);
-    feed.querySelector('.typing')?.classList.remove('typing');
+    const pending=feed.querySelector('.typing');
+    pending?.classList.remove('typing','aiWaiting');
+    pending?.removeAttribute('aria-busy');
     status();
   }
   function openChat(c){
@@ -711,7 +716,7 @@
     }
     heartbeat();
     feed.querySelector('.welcome')?.remove();
-    const prompt=bubble(true,q),p=bubble(false,'正在连接…');
+    const prompt=bubble(true,q),p=bubble(false,'');
     p.classList.add('typing');
     field.value='';resize();busy(true);bottom();
     const modern=info.stream==='ndjson';
@@ -723,22 +728,32 @@
     const requested=request.variant||'piano';
     let actual=requested,answer='',first='',inputTokens=0,stats=models[requested].name,switched=false,queueSeconds=null,loadSeconds=null;
     let fallbackNotice='';
-    function progressText(event){
-      if(event.phase==='downloading'){
-        const gb=n=>(n/1e9).toFixed(2);
-        const have=Number(event.bytes),total=Number(event.total);
-        if(total>0&&Number.isFinite(have))return '服务器正在准备模型文件 · '+gb(have)+' / '+gb(total)+' GB ('+Math.min(100,Math.round(have/total*100))+'%)';
-        return '服务器正在准备模型文件…';
-      }
-      return ({verifying:'正在校验模型文件…',waiting_download:'等待模型文件下载…',loading:'正在加载模型…',fallback:'所选模型加载失败，正在尝试回退…'})[event.phase]||'';
+    // The server can verify, load or switch a model before its first token.
+    // Those are internal implementation details, not chat messages.
+    const ordinaryPending=request.thinking?'思考中':'正在回复';
+    function pending(label=ordinaryPending){
+      if(answer)return;
+      if(p.classList.contains('aiWaiting')&&p.querySelector('.aiPendingLabel')?.textContent===label)return;
+      const row=el('span','','aiPending'), words=el('span',label,'aiPendingLabel');
+      const dots=el('span','','aiPendingDots');
+      dots.setAttribute('aria-hidden','true');
+      for(let i=0;i<3;i++)dots.append(el('i'));
+      row.append(words,dots);
+      p.replaceChildren(row);p.classList.add('aiWaiting');p.setAttribute('aria-busy','true');
     }
+    function clearPending(){
+      p.classList.remove('aiWaiting');p.removeAttribute('aria-busy');
+    }
+    pending();status();
     function update(event){
       if(active!==ctl)return;
       heartbeat();
       const follow=near();
-      if(event.queue&&!answer){p.textContent='等待中 · 前方 '+event.queue+' 个请求';mode.textContent='请求排队中';}
-      const phase=progressText(event);
-      if(phase&&!answer){p.textContent=phase;mode.textContent=phase;}
+      if(event.queue&&!answer)pending('排队中 · 前方 '+event.queue+' 个请求');
+      if(event.phase&&!answer){
+        if(event.phase==='fallback')pending('正在尝试备用模型');
+        else if(['downloading','verifying','waiting_download','loading'].includes(event.phase))pending();
+      }
       if(event.requested===requested&&Object.hasOwn(event,'fallback')&&Object.hasOwn(models,event.model)){
         actual=event.model;
         switched=actual!==requested;
@@ -753,17 +768,17 @@
           }
           syncModels();
         }
-        if(switched&&!answer)p.textContent=fallbackNotice+'，正在生成…';
+        if(!answer)pending(switched?fallbackNotice:ordinaryPending);
       }
       if(event.tokens){
         inputTokens=event.tokens;
         const ctx=catalog(actual)?.context||info.context;
         mode.textContent='上下文 '+event.tokens+' / '+ctx+' tokens'+(event.removed?' · 已省略 '+event.removed+' 轮':'');
-        p.textContent=(fallbackNotice?fallbackNotice+' · ':'')+(request.thinking?'正在思考…':'正在生成…');
+        pending(fallbackNotice||ordinaryPending);
       }
       if(event.delta){
         if(!first)first=((performance.now()-start)/1000).toFixed(2);
-        answer+=event.delta;p.textContent=answer;
+        clearPending();answer+=event.delta;p.textContent=answer;
         mode.textContent=(fallbackNotice?fallbackNotice+' · ':'')+'首字 '+first+' 秒'+(event.speed?' · 约 '+event.speed+' tokens/s':'');
       }
       if(event.done){
@@ -793,6 +808,7 @@
       render(turn,chat.turns.length-1);sidebar();
       if(follow)bottom();else feed.scrollTop=scroll;
     }catch(err){
+      clearPending();
       if(active===ctl){
         p.textContent=ctl.signal.aborted?'请求超时，请重试。':err.name==='Error'?err.message:'连接失败，请稍后重试。';
         field.value=q;resize();

@@ -441,7 +441,13 @@
     }));
     persist();
   }
+  const comparing=()=>info.variants&&$('aiModel').value==='compare';
+  $('aiModel').onchange=status;
   function status(){
+    if(comparing()){
+      mode.textContent='同题依次生成 · '+(info.seeded?'相同采样种子':'当前服务未固定种子')+' · 对比结果不自动加入上下文';
+      return;
+    }
     mode.textContent=info.stream==='ndjson'?'多轮对话 · 流式输出 · '+info.context+' tokens（含回复）':'当前服务为单轮模式 · 每条最多 100 字';
   }
   function busy(value){
@@ -486,10 +492,44 @@
     field.focus();
     if(submit)$('aiForm').requestSubmit();
   }
+  const labels={base:'Qwen3 · 原版',piano:'PianoLM · LoRA'};
+  function panels(){
+    const box=el('div','','aiPair');
+    const cells=['base','piano'].map(id=>{
+      const card=el('div','','bubble');
+      const content=el('div','等待生成…','aiText');
+      card.append(el('strong',labels[id]),content);
+      box.append(card);
+      return content;
+    });
+    feed.append(box);
+    return cells;
+  }
+  function continueWith(i,result){
+    if(active)return;
+    const turns=structuredClone(chat.turns.slice(0,i));
+    turns.push({q:chat.turns[i].q,answer:result.answer,stats:result.stats});
+    chats.unshift({name:chat.name.slice(0,28)+' · '+labels[result.variant],turns});
+    $('aiModel').value=result.variant;
+    openChat(chats[0]);
+  }
   function render(t,i){
     const q=bubble(true,t.q);
     q.after(button('编辑',()=>edit(i,false)));
-    const a=bubble(false,'');
+    if(t.pair){
+      const cells=panels();
+      cells.forEach((cell,j)=>{
+        const result=t.pair[j];
+        if(!result)cell.textContent="未生成";
+        else if(result.answer)renderAnswer(result,i,cell,true);
+        else cell.textContent=result.error;
+      });
+      return;
+    }
+    renderAnswer(t,i,bubble(false,''),false);
+  }
+  function renderAnswer(t,i,a,paired){
+    a.textContent='';
     a.classList.add('formatted');
     try{a.innerHTML=window.renderPianoMarkdown(t.answer);}catch{a.textContent=t.answer;}
     const actions=el('div','','aiActions');
@@ -497,7 +537,7 @@
       try{await navigator.clipboard.writeText(t.answer);copy.textContent='已复制';}
       catch{copy.textContent='复制失败';}
     });
-    actions.append(copy,button('重新生成',()=>edit(i,true)));
+    actions.append(copy,paired?button('沿此回答继续',()=>continueWith(i,t)):button('重新生成',()=>edit(i,true)));
     for(const value of ['赞','踩']){
       const b=button(value,()=>{
         t.vote=t.vote===value?'':value;
@@ -573,41 +613,48 @@
       chats.unshift(branch);openChat(branch);
     }
     const ctl=active=new AbortController();
-    const timer=setTimeout(()=>ctl.abort(),420000),start=performance.now();
+    const pair=comparing();
     feed.querySelector('.welcome')?.remove();
-    const prompt=bubble(true,q),p=bubble(false,'正在连接…');
-    p.classList.add('typing');
+    const prompt=bubble(true,q);
+    const cells=pair?panels():[bubble(false,'正在连接…')];
+    const container=cells[0].closest(pair?'.aiPair':'.turn');
+    container.classList.add('typing');
     field.value='';busy(true);bottom();
     const modern=info.stream==='ndjson';
-    const messages=chat.turns.slice(-100).flatMap(t=>[{role:'user',content:t.q},{role:'assistant',content:t.answer}]);
+    const messages=chat.turns.filter(t=>!t.pair).slice(-100).flatMap(t=>[{role:'user',content:t.q},{role:'assistant',content:t.answer}]);
     messages.push({role:'user',content:q});
     while(messages.length>1&&new Blob([JSON.stringify(messages)]).size>155000)messages.splice(0,2);
-    const request=modern?{stream:true,messages}:{q};
-    if(modern&&info.variants)Object.assign(request,{variant:$('aiModel').value,thinking:$('aiThink').checked});
-    let answer='',first='',inputTokens=0,stats=request.variant==='base'?'Qwen3 原版':'PianoLM';
-    if(request.thinking)stats+=' · 思考';
-    function update(event){
-      if(active!==ctl)return;
-      const follow=near();
-      if(event.queue)p.textContent='等待中 · 前方 '+event.queue+' 个请求';
-      if(event.tokens){
-        inputTokens=event.tokens;
-        mode.textContent='上下文 '+event.tokens+' / '+info.context+' tokens'+(event.removed?' · 已省略 '+event.removed+' 轮':'');
-        p.textContent=request.thinking?'正在思考…':'正在生成…';
+    const seed=pair&&info.seeded?crypto.getRandomValues(new Uint32Array(1))[0]>>>1:null;
+    const variants=pair?['base','piano']:[info.variants?$('aiModel').value:'piano'];
+    const thinking=$('aiThink').checked;
+    async function generate(variant,p){
+      const start=performance.now();
+      const request=modern?{stream:true,messages}:{q};
+      if(modern&&info.variants)Object.assign(request,{variant,thinking});
+      if(seed!==null)request.seed=seed;
+      let answer='',first='',inputTokens=0,stats=request.variant==='base'?'Qwen3 原版':'PianoLM';
+      if(request.thinking)stats+=' · 思考';
+      function update(event){
+        if(active!==ctl)return;
+        const follow=near();
+        if(event.queue)p.textContent='等待中 · 前方 '+event.queue+' 个请求';
+        if(event.tokens){
+          inputTokens=event.tokens;
+          mode.textContent='上下文 '+event.tokens+' / '+info.context+' tokens'+(event.removed?' · 已省略 '+event.removed+' 轮':'');
+          p.textContent=request.thinking?'正在思考…':'正在生成…';
+        }
+        if(event.delta){
+          if(!first)first=((performance.now()-start)/1000).toFixed(2);
+          answer+=event.delta;p.textContent=answer;
+          mode.textContent='首字 '+first+' 秒'+(event.speed?' · 约 '+event.speed+' tokens/s':'');
+        }
+        if(event.done){
+          stats+=' · 首字 '+first+' 秒';
+          if(event.output)stats+=' · 输入 '+inputTokens+' / 输出 '+event.output+' tokens · '+event.speed+' tokens/s';
+          if(event.reason==='length')stats+=' · 达到输出上限';
+        }
+        if(follow)bottom();
       }
-      if(event.delta){
-        if(!first)first=((performance.now()-start)/1000).toFixed(2);
-        answer+=event.delta;p.textContent=answer;
-        mode.textContent='首字 '+first+' 秒'+(event.speed?' · 约 '+event.speed+' tokens/s':'');
-      }
-      if(event.done){
-        stats+=' · 首字 '+first+' 秒';
-        if(event.output)stats+=' · 输入 '+inputTokens+' / 输出 '+event.output+' tokens · '+event.speed+' tokens/s';
-        if(event.reason==='length')stats+=' · 达到输出上限';
-      }
-      if(follow)bottom();
-    }
-    try{
       const res=await fetch(window.PIANO_QWEN_URL,{
         method:'POST',credentials:'omit',referrerPolicy:'no-referrer',signal:ctl.signal,
         headers:{'Content-Type':'application/json'},body:JSON.stringify(request)
@@ -617,20 +664,41 @@
       else{update({delta:(await res.json()).answer});update({done:true});}
       if(active!==ctl)return;
       if(!answer.trim())throw Error('模型没有返回内容。');
+      stats+=' · 总计 '+((performance.now()-start)/1000).toFixed(2)+' 秒';
+      if(seed!==null)stats+=' · 种子 '+seed;
+      return {variant,answer,stats};
+    }
+    const results=[];
+    try{
+      for(const [j,variant] of variants.entries()){
+        const timer=setTimeout(()=>ctl.abort(),420000);
+        const p=cells[j];
+        p.classList.add('typing');
+        try{
+          const result=await generate(variant,p);
+          if(active!==ctl)return;
+          results.push(result);
+        }catch(err){
+          if(active!==ctl)return;
+          const error=ctl.signal.aborted?'请求超时，请重试。':err.name==='Error'?err.message:'连接失败，请稍后重试。';
+          p.textContent=error;
+          results.push({variant,error});
+          if(ctl.signal.aborted||!pair)break;
+        }finally{
+          clearTimeout(timer);p.classList.remove('typing');
+        }
+      }
+      if(!results.some(r=>r.answer)){field.value=q;return;}
       const follow=near(),scroll=feed.scrollTop;
-      prompt.closest('.turn').remove();p.closest('.turn').remove();
-      const turn={q,answer,stats};
+      prompt.closest('.turn').remove();container.remove();
+      const turn=pair?{q,pair:results}:{q,...results[0]};
       chat.turns.push(turn);if(!chat.name)chat.name=q.slice(0,32);
       render(turn,chat.turns.length-1);sidebar();
       if(follow)bottom();else feed.scrollTop=scroll;
-    }catch(err){
-      if(active===ctl){
-        p.textContent=ctl.signal.aborted?'请求超时，请重试。':err.name==='Error'?err.message:'连接失败，请稍后重试。';
-        field.value=q;
-      }else if(p.isConnected)p.textContent=answer+'\n已停止生成';
     }finally{
-      clearTimeout(timer);
+      container.classList.remove('typing');
       if(active===ctl){stop();if(innerWidth>620)field.focus();}
+      else if(container.isConnected)container.append(el('small','已停止生成'));
     }
   };
 })();

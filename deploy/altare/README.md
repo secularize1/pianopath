@@ -42,3 +42,7 @@ tail -f server.log
 - 模型进程意外退出时，接口进程会重新拉起模型。五分钟内最多启动四次。容器整体重启后，需要在沙盒内部执行 `python3 /root/zhiyin/api.py --resume`，可放进支持沙盒内命令的启动任务。重复执行不会重启健康的实例。请保留面板原有的 ./.sandbox/start.sh。
 - 如果沙盒启动时会运行交互式 Bash，可选择在沙盒的 ~/.bashrc 末尾加一行 `[ ! -f /root/zhiyin/api.py ] || python3 /root/zhiyin/api.py --resume`，取消时删除此行。它只在交互式 Bash 初始化时生效。升级命令不会代改 shell 配置。
 - 固定地址需要自己的 Cloudflare 域名。创建远程管理的命名隧道，发布主机名，目标为 http://127.0.0.1:8787。将该隧道令牌单独保存在服务器 /root/zhiyin/tunnel.token，运行 `chmod 600 /root/zhiyin/tunnel.token`。安装支持 --token-file 的 cloudflared 到 /root/cloudflared，再运行 --resume。用新域名的 /health 核验，按上面的配置方法发布前端。没有令牌文件时 --resume 不会操作隧道。临时隧道无法保证重启后继续使用原域名。切勿提交令牌、模型或服务日志。
+
+### 同题对比
+
+网页依次提交原版和 LoRA 两个请求，共用相同消息、思考设置及一枚随机种子，计入两次请求限额。支持此功能的 API 在 /health 中返回 seeded=true。旧版如果仅有 variants=true 也可比较，但不会固定种子。指定种子时关闭提示缓存，以减少请求顺序的影响。切换模型、运行环境或后端版本仍可能改变结果。耗时包含网络与排队时间。对比卡片不会自动加入聊天上下文，点「沿此回答继续」会创建一个分支。

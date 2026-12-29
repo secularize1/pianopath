@@ -16,12 +16,13 @@ const path=require('node:path');
         const headers={'Access-Control-Allow-Origin':new URL(site).origin,
           'Access-Control-Allow-Methods':'POST, GET','Access-Control-Allow-Headers':'Content-Type'};
         if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});
-        if(url.endsWith('/health'))return route.fulfill({headers,json:modern?{stream:'ndjson',context:8192,variants:true}:{ok:true}});
+        if(url.endsWith('/health'))return route.fulfill({headers,json:modern?{stream:'ndjson',context:8192,variants:true,seeded:true}:{ok:true}});
         requests.push(request.postDataJSON());
+        const comparing=request.postDataJSON().seed!==undefined;
         if(!modern)return route.fulfill({headers,json:{answer:'旧版回答'}});
         if(requests.length===1)return route.fulfill({headers,status:429,json:{}});
         return route.fulfill({headers,contentType:'application/x-ndjson',body:[
-          {tokens:56,removed:0},{delta:'先把一拍'},{delta:'均分成三份。'},{done:true,reason:'stop'}
+          {tokens:56,removed:0},{delta:comparing?request.postDataJSON().variant:'先把一拍'},{delta:'均分成三份。'},{done:true,reason:'stop'}
         ].map(x=>JSON.stringify(x)+'\n').join('')});
       }
       if(!url.startsWith(site))return route.abort();
@@ -80,12 +81,28 @@ const path=require('node:path');
     await ask('从头开始');
     assert.equal(requests[4].variant,'base');
     assert.equal(requests[4].thinking,true);
+    await page.selectOption('#aiModel','compare');
+    await ask('同一道题');
+    assert.equal(await page.locator('.aiPair .bubble').count(),2);
+    const [base,piano]=requests.slice(-2);
+    assert.equal(base.variant,'base');
+    assert.equal(piano.variant,'piano');
+    assert.ok(Number.isInteger(base.seed));
+    assert.deepEqual({...base,variant:'piano'},piano);
+    assert.equal(base.messages.length,3);
+    assert.equal(await page.locator('.aiPair').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    await ask('独立下一题');
+    assert.equal(requests.at(-1).messages.length,3);
+    await page.locator('.aiPair').first().getByText('沿此回答继续').last().click();
+    await ask('继续追问');
+    assert.equal(requests.at(-1).variant,'piano');
+    assert.equal(requests.at(-1).messages.at(-2).content,'piano均分成三份。');
     await page.click('#aiClose');
     modern=false;
     await page.click('#aiOpen');
     await page.getByText(/单轮模式/).waitFor();
     await ask(q);
-    assert.deepEqual(requests[5],{q});
+    assert.deepEqual(requests.at(-1),{q});
     console.log('Pages tutor passed');
   } finally {await browser.close();}
 })();

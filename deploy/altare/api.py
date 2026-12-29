@@ -118,6 +118,7 @@ class Handler(BaseHTTPRequestHandler):
             stream="ndjson",
             context=context,
             variants=True,
+            seeded=True,
             stats=snapshot(),
         )
 
@@ -135,6 +136,9 @@ class Handler(BaseHTTPRequestHandler):
             stream = data.get("stream") is True
             if stream:
                 variant = data.get("variant", "piano")
+                seed = data.get("seed")
+                if seed is not None and (type(seed) is not int or not 0 <= seed < 2**31):
+                    return self.reply(400)
                 thinking = data.get("thinking", False)
                 if variant not in ("piano", "base") or type(thinking) is not bool:
                     return self.reply(400)
@@ -184,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
                     with condition:
                         if waiting[0] is not ticket:
                             condition.wait(4)
-                return self.stream_chat(messages, variant, thinking)
+                return self.stream_chat(messages, variant, thinking, seed)
             result = backend(
                 "v1/chat/completions",
                 dict(
@@ -224,7 +228,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode())
         self.wfile.flush()
 
-    def stream_chat(self, messages, variant, thinking):
+    def stream_chat(self, messages, variant, thinking, seed):
         template = {"enable_thinking": thinking}
         fitted = fit(messages, template)
         if not fitted:
@@ -238,6 +242,9 @@ class Handler(BaseHTTPRequestHandler):
             stream_options={"include_usage": True},
             chat_template_kwargs=template,
         )
+        if seed is not None:
+            payload["seed"] = seed
+            payload["cache_prompt"] = False
         emit = self.emit
         started = time.monotonic()
         try:

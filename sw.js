@@ -1,4 +1,4 @@
-/* PianoPath service worker - offline-first app shell with multi-session chat */
+/* PianoPath service worker - offline-first app shell with paired model comparison */
 const CACHE = 'pianopath-v2.4.1';
 const APP_SHELL = [
   './',

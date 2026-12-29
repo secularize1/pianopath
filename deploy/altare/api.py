@@ -1,4 +1,4 @@
-import re, json, os, threading, time, subprocess, secrets, signal
+import json, os, threading, time, subprocess, secrets, signal
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import Request, urlopen
@@ -16,9 +16,8 @@ sampling = dict(
 )
 system = dict(
     role="system",
-    content="你是知音钢琴老师。用简短中文回答钢琴和乐理问题。先给结论，必要时补一个练习。不确定时说明限制。",
+    content="你是知音，擅长钢琴与音乐教学，也回答其他领域的问题。根据问题自然作答，准确简洁，不确定时说明限制。",
 )
-template = {"enable_thinking": False}
 
 
 def request(path, payload=None):
@@ -36,7 +35,7 @@ def backend(path, payload=None):
         return json.load(r)
 
 
-def fit(messages):
+def fit(messages, template):
     # Count the templated prompt with the same tokenizer, preserving whole turns.
     low, high = 0, len(messages) // 2
     best = None
@@ -96,6 +95,7 @@ class Handler(BaseHTTPRequestHandler):
             model="Qwen3-0.6B + PianoLM LoRA",
             stream="ndjson",
             context=context,
+            variants=True,
         )
 
     def do_POST(self):
@@ -111,6 +111,10 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(n))
             stream = data.get("stream") is True
             if stream:
+                variant = data.get("variant", "piano")
+                thinking = data.get("thinking", False)
+                if variant not in ("piano", "base") or type(thinking) is not bool:
+                    return self.reply(400)
                 messages = data["messages"]
                 if (
                     not isinstance(messages, list)
@@ -143,7 +147,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(429)
             recent.append(now)
             if stream:
-                return self.stream_chat(messages)
+                return self.stream_chat(messages, variant, thinking)
             result = backend(
                 "v1/chat/completions",
                 dict(
@@ -153,13 +157,8 @@ class Handler(BaseHTTPRequestHandler):
                 ),
             )
             answer = result["choices"][0]["message"]["content"].strip()
-            if (
-                result["choices"][0]["finish_reason"] != "stop"
-                or len(answer) < 5
-                or re.search(r"(.{5,}?)\1{2}", answer, re.S)
-                or re.fullmatch(r"[A-Ga-g0-9 #b、,，.。-]+", answer)
-            ):
-                return self.reply(422, error="unreliable_answer")
+            if not answer:
+                return self.reply(502, error="empty")
         except Exception as e:
             print(type(e).__name__, flush=True)
             return self.reply(502)
@@ -167,14 +166,16 @@ class Handler(BaseHTTPRequestHandler):
             lock.release()
         self.reply(200, answer=answer)
 
-    def stream_chat(self, messages):
-        fitted = fit(messages)
+    def stream_chat(self, messages, variant, thinking):
+        template = {"enable_thinking": thinking}
+        fitted = fit(messages, template)
         if not fitted:
             return self.reply(413)
         turns, cut, count = fitted
         payload = dict(
             messages=turns,
             stream=True,
+            lora=[dict(id=0, scale=1.0 if variant == "piano" else 0.0)],
             **sampling,
             stream_options={"include_usage": True},
             chat_template_kwargs=template,
@@ -339,7 +340,9 @@ if __name__ == "__main__":
                 "-np",
                 "1",
                 "--reasoning",
-                "off",
+                "auto",
+                "--reasoning-budget",
+                "256",
                 "--host",
                 "127.0.0.1",
                 "--port",

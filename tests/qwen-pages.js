@@ -6,17 +6,23 @@ const path=require('node:path');
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
   try {
     const page=await browser.newPage({serviceWorkers:'block'});
-    page.setDefaultTimeout(8000);
+    page.setDefaultTimeout(6000);
     const site='https://secularize1.github.io/pianopath/';
     const requests=[];
+    let modern=true;
     await page.route('**/*',route=>{
       const request=route.request(), url=request.url();
-      if(url==='https://api.example.com/api/tutor/qwen'){
+      if(url.startsWith('https://api.example.com/')){
         const headers={'Access-Control-Allow-Origin':new URL(site).origin,
-          'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type'};
+          'Access-Control-Allow-Methods':'POST, GET','Access-Control-Allow-Headers':'Content-Type'};
         if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});
+        if(url.endsWith('/health'))return route.fulfill({headers,json:modern?{stream:'ndjson',context:8192}:{ok:true}});
         requests.push(request.postDataJSON());
-        return route.fulfill({headers,status:requests.length===1?429:200,json:{answer:'先把一拍均分成三份。'}});
+        if(!modern)return route.fulfill({headers,json:{answer:'旧版回答'}});
+        if(requests.length===1)return route.fulfill({headers,status:429,json:{}});
+        return route.fulfill({headers,contentType:'application/x-ndjson',body:[
+          {tokens:56,removed:0},{delta:'先把一拍'},{delta:'均分成三份。'},{done:true,reason:'stop'}
+        ].map(x=>JSON.stringify(x)+'\n').join('')});
       }
       if(!url.startsWith(site))return route.abort();
       const file=new URL(url).pathname.slice('/pianopath/'.length);
@@ -25,18 +31,41 @@ const path=require('node:path');
       return fs.existsSync(file)?route.fulfill({path:path.resolve(file)}):route.abort();
     });
     await page.goto(site,{waitUntil:'domcontentloaded'});
+    for(const width of [320,360,390,412,768,821,980,1024,1200,1280,1440]){
+      await page.setViewportSize({width,height:800});
+      const box=await page.locator('.topbar-actions').boundingBox();
+      assert.ok(box.x+box.width<=width+1, "Header overflow "+width);
+    }
     await page.click('#tutorOpen');
     const q='三连音怎么练？';
     await page.fill('#tutorInput',q);
     await page.press('#tutorInput','Enter');
-    const button=page.getByRole('button',{name:'问在线知音'});
-    await button.waitFor();
+    assert.equal(await page.getByText('问在线知音').count(),0);
+    await page.click('#tutorClose');
     assert.deepEqual(requests,[]);
-    await button.click();
+    await page.click('#aiOpen');
+    await page.getByText(/8192/).first().waitFor();
+    const ask=async text=>{
+      await page.fill('#aiInput',text);
+      await page.click('#aiSubmit');
+      await page.waitForSelector('#aiFeed .typing',{state:'detached'});
+    };
+    await ask(q);
     await page.getByText('模型忙，请稍后重试。').waitFor();
-    await button.click();
-    await page.getByText('先把一拍均分成三份。',{exact:false}).waitFor();
-    assert.deepEqual(requests,[{q},{q}]);
+    await ask(q);
+    const answer='先把一拍均分成三份。';
+    await page.locator('#aiFeed').getByText(answer).waitFor();
+    await ask('怎么数？');
+    assert.deepEqual(requests[2].messages,[{role:'user',content:q},{role:'assistant',content:answer},{role:'user',content:'怎么数？'}]);
+    await page.click('#aiNew');
+    await ask('从头开始');
+    assert.equal(requests[3].messages.length,1);
+    await page.click('#aiClose');
+    modern=false;
+    await page.click('#aiOpen');
+    await page.getByText(/单轮模式/).waitFor();
+    await ask(q);
+    assert.deepEqual(requests[4],{q});
     console.log('Pages tutor passed');
   } finally {await browser.close();}
 })();

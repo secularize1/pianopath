@@ -6667,6 +6667,7 @@
     if (qwenOrigin && location.protocol === 'https:') {
       window.PIANO_QWEN_URL = qwenOrigin + '/api/tutor/qwen';
     }
+    if (window.PIANO_QWEN_URL) document.getElementById("aiOpen").hidden = false;
     if (STATIC_HOST) {
       window.PIANO_BACKEND_AVAILABLE = false;
       bindEvents();
@@ -6682,7 +6683,10 @@
       window.PIANO_BACKEND_AVAILABLE = health.ok;
       if (health.ok) {
         const capabilities = await health.json();
-        if (capabilities.qwen) window.PIANO_QWEN_URL = '/api/tutor/qwen';
+        if (capabilities.qwen) {
+          window.PIANO_QWEN_URL = '/api/tutor/qwen';
+          document.getElementById("aiOpen").hidden = false;
+        }
         if (capabilities.lite) $('#liteOnline').classList.remove('hidden');
       }
     } catch (error) {

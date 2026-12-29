@@ -1,0 +1,345 @@
+import re, json, os, threading, time, subprocess, secrets, signal
+from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.request import Request, urlopen
+
+origin = os.getenv("SITE_ORIGIN", "https://secularize1.github.io")
+key = secrets.token_hex(32)
+lock = threading.Lock()
+recent = deque()
+context = 8192
+system = dict(
+    role="system",
+    content="你是知音钢琴老师。用简短中文回答钢琴和乐理问题。先给结论，必要时补一个练习。不确定时说明限制。",
+)
+template = {"enable_thinking": False}
+
+
+def request(path, payload=None):
+    data = None if payload is None else json.dumps(payload).encode()
+    req = Request(
+        "http://127.0.0.1:18081/" + path,
+        data=data,
+        headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+    )
+    return urlopen(req, timeout=180)
+
+
+def backend(path, payload=None):
+    with request(path, payload) as r:
+        return json.load(r)
+
+
+def fit(messages):
+    # Count the templated prompt with the same tokenizer, preserving whole turns.
+    low, high = 0, len(messages) // 2
+    best = None
+    while low <= high:
+        cut = 0 if high == len(messages) // 2 and low == 0 else (low + high) // 2
+        turns = [system, *messages[2 * cut :]]
+        prompt = backend(
+            "apply-template", dict(messages=turns, chat_template_kwargs=template)
+        )["prompt"]
+        count = len(
+            backend(
+                "tokenize", dict(content=prompt, parse_special=True, add_special=True)
+            )["tokens"]
+        )
+        if count <= context - 520:
+            best = (turns, cut, count)
+            high = cut - 1
+        else:
+            low = cut + 1
+    return best
+
+
+class Handler(BaseHTTPRequestHandler):
+    timeout = 10
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status, **data):
+        self.close_connection = True
+        raw = json.dumps(data, ensure_ascii=False).encode() if status != 204 else b""
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Connection", "close")
+        if status != 204:
+            self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def allowed(self):
+        return self.path == "/api/tutor/qwen" and self.headers.get("Origin") == origin
+
+    def do_OPTIONS(self):
+        self.reply(204 if self.allowed() else 403)
+
+    def do_GET(self):
+        if self.path != "/health":
+            return self.reply(404)
+        self.reply(
+            200,
+            ok=True,
+            model="Qwen3-0.6B + PianoLM LoRA",
+            stream="ndjson",
+            context=context,
+        )
+
+    def do_POST(self):
+        if not self.allowed():
+            return self.reply(403)
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+            if (
+                not 0 < n <= 160000
+                or self.headers.get_content_type() != "application/json"
+            ):
+                return self.reply(413)
+            data = json.loads(self.rfile.read(n))
+            stream = data.get("stream") is True
+            if stream:
+                messages = data["messages"]
+                if (
+                    not isinstance(messages, list)
+                    or len(messages) % 2 != 1
+                    or len(messages) > 201
+                ):
+                    return self.reply(400)
+                for i, m in enumerate(messages):
+                    if (
+                        set(m) != {"role", "content"}
+                        or m["role"] != ("user", "assistant")[i % 2]
+                        or not isinstance(m["content"], str)
+                        or not m["content"].strip()
+                        or "<|" in m["content"]
+                    ):
+                        return self.reply(400)
+            else:
+                q = data["q"]
+                if not isinstance(q, str) or not 1 <= len(q.strip()) <= 100:
+                    return self.reply(400)
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            return self.reply(400)
+        if not lock.acquire(False):
+            return self.reply(429)
+        try:
+            now = time.monotonic()
+            while recent and recent[0] < now - 60:
+                recent.popleft()
+            if len(recent) >= 10:
+                return self.reply(429)
+            recent.append(now)
+            if stream:
+                return self.stream_chat(messages)
+            result = backend(
+                "v1/chat/completions",
+                dict(
+                    messages=[system, dict(role="user", content=q.strip())],
+                    temperature=0,
+                    repeat_penalty=1.12,
+                    max_tokens=160,
+                    chat_template_kwargs={"enable_thinking": False},
+                ),
+            )
+            answer = result["choices"][0]["message"]["content"].strip()
+            if (
+                result["choices"][0]["finish_reason"] != "stop"
+                or len(answer) < 5
+                or re.search(r"(.{5,}?)\1{2}", answer, re.S)
+                or re.fullmatch(r"[A-Ga-g0-9 #b、,，.。-]+", answer)
+            ):
+                return self.reply(422, error="unreliable_answer")
+        except Exception as e:
+            print(type(e).__name__, flush=True)
+            return self.reply(502)
+        finally:
+            lock.release()
+        self.reply(200, answer=answer)
+
+    def stream_chat(self, messages):
+        fitted = fit(messages)
+        if not fitted:
+            return self.reply(413)
+        turns, cut, count = fitted
+        payload = dict(
+            messages=turns,
+            stream=True,
+            max_tokens=512,
+            temperature=0,
+            repeat_penalty=1.12,
+            chat_template_kwargs=template,
+        )
+        self.send_response(200)
+        self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store, no-transform")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("Connection", "close")
+        self.end_headers()
+
+        def emit(**event):
+            self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode())
+            self.wfile.flush()
+
+        try:
+            emit(tokens=count, removed=cut)
+            with request("v1/chat/completions", payload) as response:
+                text = ""
+                for line in response:
+                    if not line.startswith(b"data:"):
+                        continue
+                    raw = line[5:].strip()
+                    if raw == b"[DONE]":
+                        break
+                    choice = json.loads(raw)["choices"][0]
+                    delta = choice.get("delta", {}).get("content")
+                    if delta:
+                        text += delta
+                        if re.search(r"(.{5,80}?)\1{2}$", text[-240:], re.S):
+                            return emit(error="repeated")
+                        emit(delta=delta)
+                    if choice.get("finish_reason"):
+                        if not text.strip():
+                            return emit(error="empty")
+                        return emit(done=True, reason=choice["finish_reason"])
+            emit(error="incomplete")
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception:
+            emit(error="upstream")
+
+
+def upgrade():
+    """Run from the existing installation directory as python3 update.py --upgrade."""
+    import sys
+    import shutil
+    from pathlib import Path
+
+    root = Path.cwd()
+    target = root / "api.py"
+    source = Path(__file__).resolve()
+    if source == target or not all(
+        (root / f).is_file()
+        for f in ["api.py", "llama-b13758/llama-server", "base.gguf", "piano.gguf"]
+    ):
+        sys.exit("Run the downloaded update.py from the existing zhiyin directory.")
+    workers = []
+    for proc in Path("/proc").glob("[0-9]*"):
+        try:
+            args = (proc / "cmdline").read_bytes().split(b"\0")
+            if (
+                (proc / "cwd").resolve() == root
+                and args[0].split(b"/")[-1].startswith(b"python")
+                and args[1:3] in ([b"-u", b"api.py"], [b"api.py", b""])
+            ):
+                workers.append(int(proc.name))
+        except (OSError, RuntimeError):
+            pass
+    if len(workers) > 1:
+        sys.exit("Multiple API processes found. No changes made.")
+    backup = root / ("api.py.backup-" + str(time.time_ns()))
+    shutil.copy2(target, backup)
+    for pid in workers:
+        os.kill(pid, signal.SIGTERM)
+        for _ in range(100):
+            if not Path(f"/proc/{pid}/cwd").exists():
+                break
+            time.sleep(0.2)
+        else:
+            sys.exit("Previous process still running. No changes made.")
+
+    def start():
+        with open("server.log", "ab") as log:
+            worker = subprocess.Popen(
+                [sys.executable, "-u", "api.py"],
+                start_new_session=True,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            )
+        (root / "server.pid").write_text(str(worker.pid))
+        return worker
+
+    source.replace(target)
+    worker = start()
+    for _ in range(60):
+        if worker.poll() is not None:
+            break
+        try:
+            port = int(os.getenv("PORT", "8787"))
+            with urlopen(f"http://127.0.0.1:{port}/health", timeout=10) as res:
+                info = json.load(res)
+            if info.get("stream") == "ndjson" and info.get("context") == 8192:
+                print("PianoLM ready | 8192 tokens | streaming")
+                return
+        except (OSError, ValueError):
+            pass
+        time.sleep(1)
+    worker.terminate()
+    worker.wait(timeout=20)
+    shutil.copy2(backup, target)
+    if workers:
+        start()
+    sys.exit("Upgrade failed. Restored previous api.py. Check server.log.")
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["--upgrade"]:
+        upgrade()
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, lambda *_: exit(0))
+    with ThreadingHTTPServer(
+        ("0.0.0.0", int(os.getenv("PORT", "8787"))), Handler
+    ) as http:
+        model = subprocess.Popen(
+            [
+                "./llama-b13758/llama-server",
+                "-m",
+                "base.gguf",
+                "--lora",
+                "piano.gguf",
+                "-t",
+                "1",
+                "-tb",
+                "1",
+                "-c",
+                str(context),
+                "-np",
+                "1",
+                "--reasoning",
+                "off",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "18081",
+            ],
+            env=dict(os.environ, LLAMA_API_KEY=key),
+        )
+        try:
+            for _ in range(120):
+                if model.poll() != None:
+                    raise RuntimeError("llama-server failed")
+                try:
+                    if backend("lora-adapters")[0]["scale"] == 1:
+                        break
+                except Exception:
+                    pass
+                time.sleep(1)
+            else:
+                raise RuntimeError("LoRA unavailable")
+            print("PianoLM ready", http.server_port, flush=True)
+            http.timeout = 1
+            while model.poll() is None:
+                http.handle_request()
+        finally:
+            model.terminate()
+            model.wait()

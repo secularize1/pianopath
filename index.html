@@ -64,6 +64,7 @@
         </div>
         <div class="topbar-actions">
           <button id="tutorOpen" aria-haspopup="dialog" type="button"><span class="orbit" aria-hidden="true">✦</span>问知音</button>
+          <button id="aiOpen" type="button" aria-haspopup="dialog" hidden>在线对话</button>
           <button id="coachEntry" type="button" aria-haspopup="dialog">跟弹陪练</button>
           <button class="icon-button" id="themeToggle" aria-label="切换深色模式" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 15.2A8 8 0 0 1 8.8 4a8.5 8.5 0 1 0 11.2 11.2Z"/></svg></button>
           <button class="icon-button" id="searchButton" aria-label="搜索教学">
@@ -909,6 +910,22 @@
     </div>
   </div>
   <script src="coach-model.js"></script>
+  <dialog id="aiChat" aria-labelledby="aiTitle">
+    <header>
+      <div><h2 id="aiTitle">在线知音</h2><small>Qwen3-0.6B · PianoLM</small></div>
+      <button id="aiNew" type="button">新对话</button>
+      <button id="aiClose" type="button" aria-label="关闭在线对话">×</button>
+    </header>
+    <div id="aiFeed" tabindex="0" role="log" aria-label="在线聊天记录"></div>
+    <footer>
+      <small id="aiMode" role="status"></small>
+      <form id="aiForm">
+        <textarea id="aiInput" rows="2" aria-label="给在线知音发消息" placeholder="输入问题，Shift + Enter 换行" required></textarea>
+        <button id="aiSubmit" type="submit">发送</button>
+      </form>
+      <small>在线提问会发送至服务器，多轮模式附带近期对话。请勿输入隐私信息。回答可能有误。</small>
+    </footer>
+  </dialog>
   <dialog id="tutor" aria-labelledby="tutorTitle">
     <header class="tutor-head">
       <span class="tutor-seal" aria-hidden="true">✦</span>

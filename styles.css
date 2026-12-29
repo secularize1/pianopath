@@ -2628,3 +2628,43 @@ body:has(#tutor[open]) {overflow:hidden}
   #tutor .tutor-bottom {padding:6px 12px}
   .tutor-network {margin-top:3px}
 }
+
+/* Online chat has its own conversation and controls. */
+#aiOpen {border:1px solid #8bdcca77;background:#86d4c51a;color:#adf5df;white-space:nowrap;border-radius:24px;padding:0 13px;min-height:40px;font-size:14px}
+#aiOpen[hidden]{display:none}
+body:has(#aiChat[open]){overflow:hidden}
+#aiChat{--rim:#bfe5df26;--mint:#a0dfcd;margin:auto;width:min(720px,96vw);height:min(850px,92dvh);max-width:100%;max-height:100dvh;border:1px solid #a4cfc642;border-radius:24px;background:linear-gradient(150deg,#142f38,#0c1c26 50%,#10252c);color:#f4f4ea;padding:0;overflow:hidden;font:15px/1.7 system-ui}
+#aiChat[open]{display:flex;flex-direction:column}
+#aiChat::backdrop{background:#010c16ba;backdrop-filter:blur(7px)}
+#aiChat header,#aiForm{display:flex;align-items:center;gap:10px}
+#aiChat header{padding:17px 22px;border-bottom:1px solid var(--rim)}
+#aiChat h2{font:600 21px/1.4 serif;margin:0;letter-spacing:.09em}
+#aiChat small{display:block;color:#abc4ca;font:12px/1.6 system-ui}
+#aiChat button{border:1px solid var(--rim);border-radius:20px;color:inherit;background:#ffffff08;font:14px system-ui;padding:8px 12px;white-space:nowrap}
+#aiChat #aiNew{margin-left:auto}
+#aiChat #aiClose{font-size:23px;line-height:1;padding:6px 10px}
+#aiFeed{flex:1;overflow:auto;overscroll-behavior:contain;padding:22px}
+#aiChat .welcome{display:grid;justify-items:center;gap:12px;margin:8vh auto 0;text-align:center}
+#aiChat .welcome b{font:21px serif;color:var(--mint);margin-bottom:10px}
+#aiChat footer{padding:10px 20px 16px}
+#aiForm{background:#ffffff08;border:1px solid #93d1c450;padding:10px;border-radius:18px;margin:7px 0;align-items:flex-end}
+#aiForm:focus-within{border-color:var(--mint)}
+#aiInput{background:none;border:0;outline:0;color:inherit;resize:vertical;flex:1;min-width:0;min-height:48px;max-height:24dvh;font:16px/1.5 system-ui;padding:2px 6px}
+#aiInput::placeholder{color:#a1b6bd}
+#aiChat #aiSubmit{background:var(--mint);color:#0a2a2a;font-weight:600}
+#aiChat #aiMode{color:var(--mint)}
+@media(max-width:1200px){
+  .topbar #aiOpen{font-size:13px;padding:0 8px;min-height:38px}
+  .topbar #themeToggle{display:none}
+}
+@media(max-width:620px){
+  #aiChat{width:100vw;height:100dvh;border:none;border-radius:0}
+  #aiChat header,#aiFeed,#aiChat footer{padding:12px}
+  #aiChat footer{padding-bottom:max(12px,env(safe-area-inset-bottom))}
+  .topbar:has(#aiOpen:not([hidden])) .mobile-brand strong{display:none}
+}
+@media(max-width:390px){
+  .topbar:has(#aiOpen:not([hidden])) .mobile-brand{display:none}
+  #appShell .topbar .topbar-actions{gap:4px}
+  #appShell .topbar :is(#aiOpen,#tutorOpen,#coachEntry){font-size:12px;padding:0 6px}
+}

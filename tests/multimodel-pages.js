@@ -139,10 +139,47 @@ const path=require('node:path');
     assert.equal(stored[0].turns[0].model,'gemma4');
     assert.equal(stored[0].turns[1].requestedModel,'qwen35');
     assert.equal(stored[0].turns[1].model,'piano');
+    assert.equal(stored[0].preferredModel,'qwen35');
+    // Simulate history created before model preferences were stored.
+    await page.evaluate(()=>{
+      const key='pianopath.chat.v1',history=JSON.parse(localStorage.getItem(key));
+      delete history[0].preferredModel;
+      localStorage.setItem(key,JSON.stringify(history));
+    });
     await page.reload({waitUntil:'domcontentloaded'});
     await page.click('#aiOpen');
     await page.getByText('由 PianoLM 回答。').waitFor();
     assert.equal(await page.locator('.aiByline').last().innerText(),'PianoLM');
+    const modelName=()=>page.locator('#aiModelName').innerText();
+    await page.waitForSelector('#aiPicker:enabled');
+    assert.equal(await modelName(),'Qwen3.5-4B');
+    await page.click('#aiQuick');
+    await page.click('#aiPicker');
+    await page.click('[data-model=gemma4]');
+    const switchTo=async name=>{
+      await page.click('#aiMenu');
+      await page.locator('#aiList button:first-child').filter({hasText:name}).click();
+    };
+    await switchTo('三连音');
+    assert.equal(await modelName(),'Qwen3.5-4B');
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.click('#aiOpen');
+    await page.waitForSelector('#aiPicker:enabled');
+    assert.equal(await modelName(),'Qwen3.5-4B','restore the last open chat');
+    await switchTo('新对话');
+    assert.equal(await modelName(),'Gemma 4 E2B','save even before sending');
+    await page.click('#aiClose');
+    modern='missing';
+    await page.click('#aiOpen');
+    await page.waitForSelector('#aiPicker:enabled');
+    assert.equal(await modelName(),'Gemma 4 E2B');
+    assert.equal(await page.isDisabled('#aiSubmit'),true);
+    await page.click('#aiClose');
+    modern=true;
+    await page.click('#aiOpen');
+    await page.waitForSelector('#aiPicker:enabled');
+    await ask('继续练习','正在回复');
+    assert.equal(requests.at(-1).variant,'gemma4');
     assert.deepEqual(errors,[]);
     console.log('Multimodel Pages UI: availability, mobile layout, NDJSON progress, fallback identity and saved history passed');
   } finally {await browser.close();}

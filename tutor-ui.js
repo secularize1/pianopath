@@ -391,7 +391,7 @@
   const $=id=>document.getElementById(id);
   const dialog=$('aiChat'), feed=$('aiFeed'), field=$('aiInput'), mode=$('aiMode');
   const send=$('aiSubmit'), save=$('aiSave'), key='pianopath.chat.v1';
-  const fresh=()=>({name:'',turns:[]});
+  const fresh=(preferredModel='piano')=>({name:'',turns:[],preferredModel});
   let chats=[],chat,probe,info={},editing=null;
   // Transient UI and requests stay out of the optional saved history.
   const sessions=new WeakMap();
@@ -418,11 +418,11 @@
   }
   chats.push(...archived);
   if(!chats.length)chats.push(fresh());
-  chat=chats[0];
+  chat=chats.find(c=>c.lastActive===true)||chats[0];
   function persist(){
     $('aiStorage').textContent=save.checked?'本机共享浏览器可见':'刷新后不保留';
     if(!save.checked)return;
-    try{localStorage.setItem(key,JSON.stringify(chats));}
+    try{localStorage.setItem(key,JSON.stringify(chats.map(c=>({...c,lastActive:c===chat}))));}
     catch{$('aiStorage').textContent='保存失败，请检查浏览器存储空间';}
   }
   save.onchange=()=>{
@@ -506,6 +506,18 @@
     if(m?.cached===false&&!m.resident)return '服务器待就绪';
     return info.ok||info.variants?'待服务器升级':'尚未连接';
   }
+  // Older histories record the model requested and the one that actually
+  // answered. A one-off server fallback must never change the preference.
+  for(const c of chats){
+    const last=c.turns.at(-1);
+    c.preferredModel=[c.preferredModel,last?.requestedModel,last?.model,last?.variant]
+      .find(id=>typeof id==='string'&&Object.hasOwn(models,id))||'piano';
+  }
+  function restoreModel(){
+    const id=chat.preferredModel;
+    // Only the legacy single-model endpoint requires a temporary local fallback.
+    choose(info.ok===true&&info.stream!=='ndjson'&&!probe&&!session().task?'piano':id);
+  }
   function syncModels(){
     for(const b of choices.querySelectorAll('button[data-model]')){
       const id=b.dataset.model;
@@ -520,14 +532,12 @@
     const hint=$('aiModelHint');
     hint.hidden=available('gemma4')&&available('qwen35');
     hint.textContent='部分模型暂不可用，其他模型仍可正常选择。';
-    if(!available(selected)&&!session().task)choose('piano');
     $('aiReason').hidden=!info.variants||catalog(selected)?.thinking===false;
   }
   function menu(show){
     choices.hidden=!show;picker.setAttribute('aria-expanded',String(show));
   }
   function choose(id){
-    if(!available(id))return;
     selected=id;
     const m=models[id];
     $('aiModelName').textContent=m.name;$('aiBadge').textContent=m.badge;
@@ -541,7 +551,11 @@
     if(feed.querySelector('.welcome'))welcome();
   }
   picker.onclick=()=>menu(choices.hidden);
-  choices.querySelectorAll('button').forEach(b=>b.onclick=()=>{choose(b.dataset.model);picker.focus();});
+  choices.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    if(!available(b.dataset.model))return;
+    chat.preferredModel=b.dataset.model;
+    choose(chat.preferredModel);persist();controls();picker.focus();
+  });
   dialog.addEventListener('click',e=>{if(!e.target.closest('#aiOptions'))menu(false);});
   dialog.addEventListener('cancel',e=>{
     if(target){e.preventDefault();closeMore(true);}
@@ -563,7 +577,7 @@
   }
   function resize(){field.style.height='auto';field.style.height=Math.min(150,field.scrollHeight)+'px';}
   field.oninput=resize;
-  choose('piano');syncModels();
+  choose(chat.preferredModel);syncModels();
   const side=$('aiSide'),list=$('aiList'),search=$('aiSearch'),more=$('aiMore');
   const narrow=matchMedia('(max-width:900px)');
   const rows=new WeakMap();
@@ -665,6 +679,8 @@
     if(session().task?.status){mode.textContent=session().task.status;return;}
     if(editing!==null){mode.textContent='将从此处创建新分支，原对话保留 · Esc 取消';return;}
     if(probe){mode.textContent='正在连接在线知音…';return;}
+    if(!available(selected)){mode.textContent=models[selected].name+' 暂不可用，请切换模型';return;}
+    if(selected!==chat.preferredModel){mode.textContent='单轮模式 · 暂用 PianoLM';return;}
     mode.textContent=info.stream==='ndjson'?'流式输出 · '+info.context+' tokens':'单轮模式 · 最多 100 字';
   }
   const web=$('aiWeb'),keywords=$('aiKeywords');
@@ -741,7 +757,7 @@
     picker.disabled=value||!!probe;
     web.disabled=value||!!probe||info.stream!=='ndjson';
     $('aiWebLabel').title=web.disabled?'需连接支持流式对话的服务，且当前无生成任务':'仅下一条消息使用联网搜索';
-    send.disabled=!value&&!!probe;
+    send.disabled=!value&&(!!probe||!available(selected));
     status();
   }
   function openChat(c){
@@ -750,7 +766,7 @@
     if(search.value){search.value='';if(c===chat)filterChats();}
     if(feed.childElementCount){
       if(c===chat)return;
-      Object.assign(session(),{draft:field.value,editing,top:feed.scrollTop,selected,think:$('aiThink').checked});
+      Object.assign(session(),{draft:field.value,editing,top:feed.scrollTop,think:$('aiThink').checked});
     }
     resetSearch();
     chat=c;
@@ -758,7 +774,7 @@
     editing=state.editing;field.value=state.draft;
     feed.replaceChildren();
     if(state.think!==undefined)$('aiThink').checked=state.think;
-    choose(available(state.selected)?state.selected:available(selected)?selected:'piano');
+    restoreModel();
     if(!c.turns.length&&!state.task&&!state.failure)welcome();
     c.turns.forEach(render);
     if(state.task)feed.append(...state.task.rows);
@@ -847,7 +863,7 @@
     actions.append(details);a.after(actions);
     if(Array.isArray(t.sources))showSources(a,t.sources);
   }
-  $('aiNew').onclick=()=>{chats.unshift(fresh());openChat(chats[0]);};
+  $('aiNew').onclick=()=>{chats.unshift(fresh(selected));openChat(chats[0]);};
   $('aiQuick').onclick=$('aiNew').onclick;
   $('aiHide').onclick=()=>{
     if(narrow.matches)dialog.classList.remove('show-side');
@@ -867,8 +883,8 @@
   dialog.onclose=()=>{resetSearch();closeMore();dialog.classList.remove('show-side');menu(false);probe?.abort();probe=null;};
   $('aiOpen').onclick=async()=>{
     dialog.showModal();
-    if(!feed.childElementCount)openChat(chat);
     const ctl=probe=new AbortController();
+    if(!feed.childElementCount)openChat(chat);
     controls();scheduleFollow();
     field.focus({preventScroll:true});
     const timer=setTimeout(()=>ctl.abort(),5000);
@@ -883,7 +899,7 @@
       clearTimeout(timer);
       if(probe===ctl){
         probe=null;
-        syncModels();
+        restoreModel();syncModels();
         field.maxLength=info.stream==='ndjson'?32768:100;
         controls();
       }
@@ -928,7 +944,7 @@
     if(web.checked&&!terms){keywords.focus();mode.textContent='请输入搜索词';return;}
     resetSearch();
     if(editing!==null){
-      const branch={name:chat.name.slice(0,28)+' · 分支',turns:structuredClone(chat.turns.slice(0,editing))};
+      const branch={preferredModel:selected,name:chat.name.slice(0,28)+' · 分支',turns:structuredClone(chat.turns.slice(0,editing))};
       editing=null;field.value='';
       chats.unshift(branch);openChat(branch);
     }
@@ -1010,6 +1026,7 @@
             m.resident=same;if(same)m.cached=true;
           }
           syncModels();
+          if(!session().task)controls();
         }
         if(!answer)pending(switched?fallbackNotice:ordinaryPending);
       }

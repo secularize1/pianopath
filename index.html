@@ -15,7 +15,7 @@
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=side5">
+  <link rel="stylesheet" href="styles.css?v=search6">
 </head>
 <body>
   <a class="skip-link" href="#todayPage">跳到今日练习</a>
@@ -950,8 +950,14 @@
       <button id="aiLatest" hidden type="button" aria-label="最新消息" data-glyph="arrow"></button>
       <form id="aiForm">
         <textarea id="aiInput" rows="1" aria-label="给在线知音发消息" placeholder="给 PianoLM 发消息…" required></textarea>
+        <div id="aiSearchTerms" hidden>
+          <label for="aiKeywords">搜索词</label>
+          <input id="aiKeywords" maxlength="120" autocomplete="off" placeholder="输入关键词">
+          <small id="aiProvider"></small>
+        </div>
         <div class="aiToolbar">
           <label id="aiReason"><input type="checkbox" id="aiThink"><i data-glyph="bulb"></i>思考</label>
+          <label id="aiWebLabel"><input type="checkbox" id="aiWeb" aria-controls="aiSearchTerms"><i data-glyph="globe"></i>联网搜索</label>
           <small id="aiMode" role="status"></small>
           <button id="aiSubmit" type="submit" aria-label="发送" data-glyph="arrow"></button>
         </div>
@@ -985,7 +991,7 @@
   <script src="tutor.js"></script>
   <script src="tutor-guide.js"></script>
   <script src="assets/chat-render.js"></script>
-  <script src="tutor-ui.js?v=side5"></script>
+  <script src="tutor-ui.js?v=search6"></script>
   <script src="app.js"></script>
   <script src="lake.js" defer></script>
   <script>

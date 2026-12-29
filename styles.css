@@ -2734,10 +2734,10 @@ body:has(#aiChat[open]){overflow:hidden}
 #aiChat #aiInput{display:block;box-sizing:border-box;min-height:36px;max-height:150px;resize:none;width:100%;font-size:16px;line-height:1.5;outline:none;padding:2px 2px 6px}
 #aiInput::placeholder{color:#94adb6}
 .aiToolbar{gap:13px;min-height:39px;margin-top:8px}
-#aiReason{display:flex;align-items:center;gap:6px;font-size:13px;position:relative;cursor:pointer;border-radius:18px;border:1px solid #a1c6cd4a;padding:5px 11px;color:#c4d7da;flex:none}
-#aiReason:has(:checked){background:#8de2cc19;color:var(--mint);border-color:#9ae7d288}
-#aiReason:focus-within{outline:1px solid var(--mint)}
-#aiThink{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0;width:100%;height:100%}
+:is(#aiReason,#aiWebLabel){display:flex;align-items:center;gap:6px;font-size:13px;position:relative;cursor:pointer;border-radius:18px;border:1px solid #a1c6cd4a;padding:5px 11px;color:#c4d7da;flex:none}
+:is(#aiReason,#aiWebLabel):has(:checked){background:#8de2cc19;color:var(--mint);border-color:#9ae7d288}
+:is(#aiReason,#aiWebLabel):focus-within{outline:1px solid var(--mint)}
+#aiThink,#aiWeb{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0;width:100%;height:100%}
 #aiMode{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #aiChat #aiSubmit{width:39px;height:39px;border-radius:50%;margin-left:auto;background:var(--mint);color:#0c2a2b;flex:none}
 #aiChat #aiSubmit:hover{background:#c4f3df;color:#0c2a2b}
@@ -2823,4 +2823,18 @@ body:has(#aiChat[open]){overflow:hidden}
 @media(prefers-reduced-motion:reduce){
  #aiFeed .aiPendingLabel{animation:none;background:none;color:#a7c3cb}
  #aiFeed .aiPendingDots i{animation:none;opacity:.65}
+}
+
+#aiSearchTerms{display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;border-top:1px solid var(--line);padding-top:8px;color:var(--mint);font-size:13px}
+#aiChat #aiKeywords{flex:1;min-width:100px;font:inherit;color:inherit;background:#0c212a;border-radius:7px;border:1px solid var(--line);padding:6px 9px;box-shadow:none}
+#aiProvider{flex-basis:100%}
+#aiWebLabel:has(:disabled){opacity:.55;cursor:default}
+#aiChat .aiSources{margin:10px 0;font-size:13px;color:var(--mint)}
+.aiSources summary{cursor:pointer}
+#aiChat .aiSources a{display:block;padding:4px 0;color:inherit;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:600px){
+ #aiChat #aiKeywords{font-size:16px}
+ #aiChat .aiToolbar{flex-wrap:wrap;row-gap:3px}
+ #aiChat #aiMode{order:1;flex-basis:100%;line-height:16px}
+ #aiChat :is(#aiReason,#aiWebLabel){padding:5px 8px;gap:4px}
 }

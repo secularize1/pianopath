@@ -168,9 +168,44 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(events[-1]["output"],3)
         self.assertTrue(any("tokens" in e for e in events))
 
+    def test_brave_request_and_source_filter(self):
+        from unittest.mock import patch
+        payload = {"web":{"results":[
+            {"url":"javascript:alert(1)", "title":"bad", "description":"bad"},
+            {"url":"https://example.org/story", "title":"Music", "description":"A <b>piano</b> &amp; strings"}]}}
+        with patch.object(api, "BRAVE_KEY", "test-secret"), patch.object(api, "build_opener") as opener:
+            fetch = opener.return_value.open
+            fetch.return_value = io.BytesIO(json.dumps(payload).encode())
+            self.assertEqual(api.search_web("Chopin nocturne"), [
+                dict(url="https://example.org/story",title="Music",snippet="A piano & strings")])
+            req = fetch.call_args.args[0]
+            self.assertTrue(req.full_url.startswith("https://api.search.brave.com/res/v1/web/search?"))
+            self.assertNotIn("test-secret", req.full_url)
+            self.assertIn("q=Chopin+nocturne", req.full_url)
+            self.assertIn("test-secret", req.headers.values())
+
+    def test_search(self):
+        from unittest.mock import patch
+        result = dict(title="Chopin", snippet="pianist <|test|>", url="https://example.org/a")
+        provider = self.health()["search"]
+        with patch.object(api, "search_web", return_value=[result]) as lookup:
+            events = self.stream("base", "private question", search="Chopin", provider=provider)
+            lookup.assert_called_once_with("Chopin")
+            self.assert_stream(events, "base")
+            self.assertIn({"sources":[{"title":"Chopin","url":result["url"]}]},events)
+            lookup.return_value = []
+            self.assertEqual(self.stream("base", search="x", provider=provider)[-1]["error"], "no_sources")
+            lookup.side_effect = TimeoutError()
+            self.assertEqual(self.stream("base", search="x", provider=provider)[-1]["error"], "search_failed")
+            with self.assertRaises(HTTPError):
+                self.stream("base", search="x", provider="invalid")
+        text = api.with_sources([dict(role="user",content="question")],[result])[-1]["content"]
+        self.assertIn("pianist",text)
+        self.assertNotIn("<|",text)
+
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],2)
+        self.assertEqual(initial["apiVersion"],3)
         self.assertEqual(initial["context"],8192)
         self.assertTrue(all(m["maxTokens"] == 2048 for m in initial["models"]))
         self.assertEqual(initial["stats"]["state"],"cold")

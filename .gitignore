@@ -25,6 +25,7 @@ tests/recording-*.png
 # Private inference runtime files
 *.gguf
 tunnel.token
+brave.key
 api.py.backup-*
 
 *.gguf.part

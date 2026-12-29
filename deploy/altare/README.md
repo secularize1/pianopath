@@ -85,3 +85,26 @@ curl -N http://127.0.0.1:8787/api/tutor/qwen   -H 'Origin: https://secularize1.g
 - /health.models 报告模型 ID、上下文、缓存与驻留状态（cached 仅表示文件存在且长度相符，不代表已校验）。/health.stats 报告当前驻留模型及其 RSS（MiB，不是 GPU 显存）、排队、已服务数、切换/回退次数和分模型耗时、首字、tokens/s。进程重启清零。
 - PIANO_LOAD_SECONDS 默认 180，PIANO_DOWNLOAD_SECONDS 默认 1800。若整个容器因 OOM 被平台终止，进程级回退无法运行；应检查沙盒内存配额和日志。来源限制不是认证，仍仅用于受控试用。首次下载时间也可能超过旧网页的超时，推荐提前 prepare-models。
 - 本地测试：在仓库根目录运行 `python3 tests/altare-multimodel.py`。测试使用模拟 llama-server 的独立进程及本地 HTTP，验证下载校验、模型切换、进程释放、失败回退、8K 裁剪、队列与旧协议；不代表两份真实 GGUF 已在 Altare 上完成推理。
+
+## 在线对话的联网搜索
+
+网站默认关闭搜索。开启后只搜索一次，用户可以在发送前修改预填的搜索词。搜索服务只接收搜索词，不接收历史。最多使用三条标题和摘要，不抓取结果链接。搜索失败不会冒充已联网。默认保留原来的 8K 窗口，摘要也计入预算。
+
+- 原有流式接口继续可用。网页从浏览器直接查询维基百科，含汉字时用中文站，其他情况用英文站。浏览器无法连接维基百科时，可升级到服务器搜索。
+- 新接口默认由服务器查维基百科，健康检查显示 `"search":"wiki"`。在 Altare 终端执行下面的命令，升级会重启模型服务，请等正在生成的任务完成后操作。
+
+```bash
+cd /root/zhiyin &&
+curl -fLsS https://raw.githubusercontent.com/secularize1/pianopath/main/deploy/altare/api.py -o update.py &&
+python3 update.py --upgrade &&
+curl -fsS http://127.0.0.1:8787/health
+```
+
+- 如需一般网页和近期资讯，请先开通 Brave Search Web Search API，确认套餐支持模型检索并设置用量上限。公开网站共用额度，来源检查不能防止额度被滥用。先在可信的 Bash 终端执行以下命令，再执行上面的升级命令。密钥仅保存在服务器，不要粘贴到 GitHub、聊天或网页代码中。
+
+```bash
+cd /root/zhiyin &&
+(umask 077; read -rsp 'Brave Search API key: ' key && test -n "$key" && printf '%s\n' "$key" >brave.key && chmod 600 brave.key)
+```
+
+健康检查显示 `"search":"brave"` 后，重新打开聊天面板确认搜索词下方显示 Brave Search。移走 brave.key 并再次升级即可恢复百科检索。

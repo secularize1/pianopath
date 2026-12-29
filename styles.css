@@ -2695,7 +2695,7 @@ body:has(#aiChat[open]){overflow:hidden}
 #aiChoices small{display:block;margin-top:4px}
 .aiControls{gap:6px;margin-left:auto;color:#aac1c8}
 #aiChat #aiMenu,#aiChat #aiHide,#aiChat #aiQuick{display:none}
-#aiFeed{flex:1;min-height:0;overflow:auto;padding:24px var(--pad);scrollbar-width:thin;scrollbar-color:#40616a transparent;overflow-anchor:none;overscroll-behavior:contain}
+#aiFeed{scrollbar-gutter:stable;scroll-behavior:auto;flex:1;min-height:0;overflow:auto;padding:24px var(--pad);scrollbar-width:thin;scrollbar-color:#40616a transparent;overflow-anchor:none;overscroll-behavior:contain}
 #aiChat .welcome{display:flex;flex-direction:column;justify-content:center;min-height:100%;gap:18px}
 .aiHero{padding:40px 36px;min-height:226px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;border:1px solid #d3dfd721;border-radius:24px;background:linear-gradient(90deg,#0c252ff7 1%,#0c252fe3 30%,transparent 76%),url('assets/hero-piano.jpg') center/cover}
 .aiHero span{font-size:12px;letter-spacing:.13em;color:var(--gold)}
@@ -2718,7 +2718,7 @@ body:has(#aiChat[open]){overflow:hidden}
 #aiReason:has(:checked){background:#8de2cc19;color:var(--mint);border-color:#9ae7d288}
 #aiReason:focus-within{outline:1px solid var(--mint)}
 #aiThink{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0;width:100%;height:100%}
-#aiMode{overflow-wrap:anywhere}
+#aiMode{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #aiChat #aiSubmit{width:39px;height:39px;border-radius:50%;margin-left:auto;background:var(--mint);color:#0c2a2b;flex:none}
 #aiChat #aiSubmit:hover{background:#c4f3df;color:#0c2a2b}
 #aiChat #aiSubmit svg{width:21px;height:21px;stroke-width:2}
@@ -2804,3 +2804,4 @@ body:has(#aiChat[open]){overflow:hidden}
  #aiFeed .aiPendingLabel{animation:none;background:none;color:#a7c3cb}
  #aiFeed .aiPendingDots i{animation:none;opacity:.65}
 }
+#aiList .running button:first-child svg{color:var(--mint)}

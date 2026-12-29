@@ -1,16 +1,16 @@
-/* PianoPath service worker - offline-first app shell with redesigned online model picker */
+/* PianoPath service worker - offline-first app shell with per-conversation streaming */
 const CACHE = 'pianopath-v2.4.1';
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=multimodel2',
+  './styles.css?v=chat4',
   './data.js',
   './app.js',
   './knowledge.js',
   './tutor.js',
   './tutor-guide.js',
   './assets/chat-render.js',
-  './tutor-ui.js?v=multimodel3',
+  './tutor-ui.js?v=chat4',
   './coach-model.js',
   './lake.js',
   './assets/serif.woff2',

@@ -392,7 +392,13 @@
   const dialog=$('aiChat'), feed=$('aiFeed'), field=$('aiInput'), mode=$('aiMode');
   const send=$('aiSubmit'), save=$('aiSave'), key='pianopath.chat.v1';
   const fresh=()=>({name:'',turns:[]});
-  let chats=[],chat,active,probe,info={},editing=null;
+  let chats=[],chat,probe,info={},editing=null;
+  // Transient UI and requests stay out of the optional saved history.
+  const sessions=new WeakMap();
+  function session(c=chat){
+    if(!sessions.has(c))sessions.set(c,{draft:'',editing:null,top:0,follow:true});
+    return sessions.get(c);
+  }
   try{
     const stored=JSON.parse(localStorage.getItem(key));
     if(Array.isArray(stored)){
@@ -509,7 +515,7 @@
     const hint=$('aiModelHint');
     hint.hidden=available('gemma4')&&available('qwen35');
     hint.textContent='部分模型暂不可用，其他模型仍可正常选择。';
-    if(!available(selected))choose('piano');
+    if(!available(selected)&&!session().task)choose('piano');
     $('aiReason').hidden=!info.variants||catalog(selected)?.thinking===false;
   }
   function menu(show){
@@ -559,45 +565,101 @@
         const name=prompt('重命名对话',c.name);
         if(name?.trim()){c.name=name.trim().slice(0,60);sidebar();}
       },'重命名'),button('×',()=>{
-        if(c.turns.length&&!confirm('删除这段对话？'))return;
+        const state=session(c);
+        if((state.task||state.draft||state.failure||c.turns.length||(c===chat&&field.value))&&
+            !confirm(state.task?'停止生成并删除这段对话？':'删除这段对话？'))return;
+        state.task?.ctl.abort();
+        state.task=null;
         chats=chats.filter(item=>item!==c);
         if(!chats.length)chats.push(fresh());
         if(c===chat)openChat(chats[0]);else sidebar();
       },'删除对话'));
-      row.firstChild.prepend(glyph('chat'));
+      const running=!!session(c).task;
+      row.firstChild.prepend(glyph(running?'clock':'chat'));
+      if(running){
+        row.classList.add('running');
+        row.firstChild.title+=' · 生成中';
+        row.firstChild.setAttribute('aria-label',row.firstChild.title);
+      }
       return row;
     }));
     persist();
   }
   function status(){
+    if(session().task?.status){mode.textContent=session().task.status;return;}
+    if(editing!==null){mode.textContent='将从此处创建新分支，原对话保留 · Esc 取消';return;}
+    if(probe){mode.textContent='正在连接在线知音…';return;}
     mode.textContent=info.stream==='ndjson'?'流式输出 · '+info.context+' tokens':'单轮模式 · 最多 100 字';
   }
-  function busy(value){
-    send.replaceChildren(glyph(value?'stop':'arrow'));send.setAttribute('aria-label',value?'停止':'发送');
-    field.disabled=picker.disabled=$('aiThink').disabled=value;
-  }
-  function stop(){
-    if(!active)return;
-    active.abort();active=null;
-    busy(false);
-    const pending=feed.querySelector('.typing');
-    pending?.classList.remove('typing','aiWaiting');
-    pending?.removeAttribute('aria-busy');
+  function controls(){
+    const value=!!session().task;
+    send.replaceChildren(glyph(value?'stop':'arrow'));
+    send.title=value?'停止':'发送';
+    send.setAttribute('aria-label',send.title);
+    field.disabled=$('aiThink').disabled=value;
+    picker.disabled=value||!!probe;
+    send.disabled=!value&&!!probe;
     status();
   }
   function openChat(c){
-    stop();editing=null;field.value='';chat=c;
     dialog.classList.remove('show-side');
+    if(feed.childElementCount){
+      if(c===chat)return;
+      Object.assign(session(),{draft:field.value,editing,top:feed.scrollTop,selected,think:$('aiThink').checked});
+    }
+    chat=c;
+    const state=session();
+    editing=state.editing;field.value=state.draft;
     feed.replaceChildren();
-    if(!c.turns.length)welcome();
-    resize();
+    if(state.think!==undefined)$('aiThink').checked=state.think;
+    choose(available(state.selected)?state.selected:available(selected)?selected:'piano');
+    if(!c.turns.length&&!state.task&&!state.failure)welcome();
     c.turns.forEach(render);
-    sidebar();status();bottom();field.focus();
+    if(state.task)feed.append(...state.task.rows);
+    if(state.failure)feed.append(...state.failure);
+    resize();sidebar();controls();
+    if(state.follow)bottom();
+    else{feed.scrollTop=state.top;track();}
+    field.focus({preventScroll:true});
   }
-  function bottom(){feed.scrollTop=feed.scrollHeight;$('aiLatest').hidden=true;}
-  const near=()=>feed.scrollHeight-feed.scrollTop-feed.clientHeight<70;
-  feed.onscroll=()=>{$('aiLatest').hidden=near();};
-  $('aiLatest').onclick=bottom;
+  const latest=$('aiLatest');
+  const atBottom=()=>feed.scrollHeight-feed.scrollTop-feed.clientHeight<=1;
+  function track(){
+    if(!dialog.open)return;
+    const state=session();
+    state.top=feed.scrollTop;
+    state.follow=atBottom();
+    latest.hidden=state.follow;
+  }
+  function bottom(){
+    session().follow=true;
+    if(!dialog.open)return;
+    feed.scrollTop=feed.scrollHeight;
+    track();
+  }
+  // Coalesce token bursts. A wheel/drag can move the viewport before the
+  // browser dispatches scroll, so check the position again before writing.
+  let frame;
+  function scheduleFollow(){
+    if(frame||!dialog.open)return;
+    frame=requestAnimationFrame(()=>{
+      frame=null;
+      if(!dialog.open)return;
+      const state=session();
+      if(feed.scrollTop<state.top&&!atBottom())track();
+      if(state.follow)bottom();
+      else latest.hidden=atBottom();
+    });
+  }
+  feed.onscroll=()=>{
+    // A delayed event from our own write can arrive after the next token.
+    if(feed.scrollTop!==session().top)track();
+  };
+  feed.addEventListener('wheel',e=>{
+    if(e.deltaY<0&&feed.scrollTop>0)session().follow=false;
+  },{passive:true});
+  new ResizeObserver(scheduleFollow).observe(feed);
+  latest.onclick=bottom;
   function bubble(student,text){
     const row=el('div','',student?'turn student':'turn guide');
     const body=el('div','','bubble'),content=el('div',text,'aiText');
@@ -605,10 +667,9 @@
     return content;
   }
   function edit(i,submit){
-    if(active)return;
+    if(session().task)return;
     editing=i;field.value=chat.turns[i].q;
-    mode.textContent='将从此处创建新分支，原对话保留 · Esc 取消';
-    resize();field.focus();
+    status();resize();field.focus({preventScroll:true});
     if(submit)$('aiForm').requestSubmit();
   }
   function render(t,i){
@@ -644,13 +705,13 @@
   $('aiMenu').onclick=()=>dialog.classList.toggle('show-side');
   $('aiFull').onclick=()=>{$('aiFull').replaceChildren(glyph(dialog.classList.toggle('windowed')?'expand':'shrink'));};
   $('aiClose').onclick=()=>dialog.close();
-  dialog.onclose=()=>{menu(false);probe?.abort();probe=null;stop();};
+  dialog.onclose=()=>{menu(false);probe?.abort();probe=null;};
   $('aiOpen').onclick=async()=>{
     dialog.showModal();
     if(!feed.childElementCount)openChat(chat);
-    field.focus();send.disabled=true;picker.disabled=true;
-    mode.textContent='正在连接在线知音…';
     const ctl=probe=new AbortController();
+    controls();scheduleFollow();
+    field.focus({preventScroll:true});
     const timer=setTimeout(()=>ctl.abort(),5000);
     try{
       const res=await fetch(new URL('/health',new URL(window.PIANO_QWEN_URL,location.href)),{
@@ -662,16 +723,16 @@
     finally{
       clearTimeout(timer);
       if(probe===ctl){
-        picker.disabled=false;
+        probe=null;
         syncModels();
         field.maxLength=info.stream==='ndjson'?32768:100;
-        send.disabled=false;status();
+        controls();
       }
     }
   };
   field.onkeydown=e=>{
     if(e.key==='Escape'&&editing!==null){
-      e.preventDefault();editing=null;field.value='';status();
+      e.preventDefault();editing=null;field.value='';resize();status();
     }
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){
       e.preventDefault();if(!send.disabled)$('aiForm').requestSubmit();
@@ -698,14 +759,27 @@
   }
   $('aiForm').onsubmit=async e=>{
     e.preventDefault();
-    if(active){stop();field.focus();return;}
+    if(session().task){
+      const task=session().task;
+      task.stopped=true;task.ctl.abort();return;
+    }
     const q=field.value.trim();
     if(!q||send.disabled)return;
     if(editing!==null){
       const branch={name:chat.name.slice(0,28)+' · 分支',turns:structuredClone(chat.turns.slice(0,editing))};
+      editing=null;field.value='';
       chats.unshift(branch);openChat(branch);
     }
-    const ctl=active=new AbortController();
+    const owner=chat,state=session(owner);
+    const ctl=new AbortController();
+    const task=state.task={ctl};
+    if(!owner.name)owner.name=q.slice(0,32);
+    state.failure?.forEach(row=>row.remove());
+    state.failure=null;
+    function progress(text){
+      task.status=text;
+      if(chat===owner)status();
+    }
     const start=performance.now();
     const extended=info.stream==='ndjson'&&newer(selected);
     const timer=setTimeout(()=>ctl.abort(),extended?40*60*1000:420000);
@@ -718,7 +792,8 @@
     feed.querySelector('.welcome')?.remove();
     const prompt=bubble(true,q),p=bubble(false,'');
     p.classList.add('typing');
-    field.value='';resize();busy(true);bottom();
+    task.rows=[prompt.closest('.turn'),p.closest('.turn')];
+    field.value='';resize();controls();sidebar();
     const modern=info.stream==='ndjson';
     const messages=chat.turns.slice(-100).flatMap(t=>[{role:'user',content:t.q},{role:'assistant',content:t.answer}]);
     messages.push({role:'user',content:q});
@@ -744,11 +819,10 @@
     function clearPending(){
       p.classList.remove('aiWaiting');p.removeAttribute('aria-busy');
     }
-    pending();status();
+    pending();bottom();
     function update(event){
-      if(active!==ctl)return;
+      if(state.task!==task||ctl.signal.aborted)return;
       heartbeat();
-      const follow=near();
       if(event.queue&&!answer)pending('排队中 · 前方 '+event.queue+' 个请求');
       if(event.phase&&!answer){
         if(event.phase==='fallback')pending('正在尝试备用模型');
@@ -773,13 +847,13 @@
       if(event.tokens){
         inputTokens=event.tokens;
         const ctx=catalog(actual)?.context||info.context;
-        mode.textContent='上下文 '+event.tokens+' / '+ctx+' tokens'+(event.removed?' · 已省略 '+event.removed+' 轮':'');
+        progress('上下文 '+event.tokens+' / '+ctx+' tokens'+(event.removed?' · 已省略 '+event.removed+' 轮':''));
         pending(fallbackNotice||ordinaryPending);
       }
       if(event.delta){
         if(!first)first=((performance.now()-start)/1000).toFixed(2);
         clearPending();answer+=event.delta;p.textContent=answer;
-        mode.textContent=(fallbackNotice?fallbackNotice+' · ':'')+'首字 '+first+' 秒'+(event.speed?' · 约 '+event.speed+' tokens/s':'');
+        progress((fallbackNotice?fallbackNotice+' · ':'')+'首字 '+first+' 秒'+(event.speed?' · 约 '+event.speed+' tokens/s':''));
       }
       if(event.done){
         if(request.thinking)stats+=' · 思考';
@@ -789,7 +863,7 @@
         if(loadSeconds!==null&&loadSeconds>0)stats+=' · 加载 '+loadSeconds+' 秒';
         if(event.reason==='length')stats+=' · 达到输出上限';
       }
-      if(follow)bottom();
+      if(chat===owner)scheduleFollow();
     }
     try{
       const res=await fetch(window.PIANO_QWEN_URL,{
@@ -799,23 +873,36 @@
       if(!res.ok)throw Error(({429:'模型忙，请稍后重试。',413:'消息超出上下文，请缩短问题。',422:'旧版服务未返回回答。',400:'消息格式不支持，请修改内容。'})[res.status]||'在线知音暂不可用。');
       if(modern)await stream(res,update);
       else{update({delta:(await res.json()).answer});update({done:true});}
-      if(active!==ctl)return;
+      if(state.task!==task)return;
+      ctl.signal.throwIfAborted();
       if(!answer.trim())throw Error('模型没有返回内容。');
-      const follow=near(),scroll=feed.scrollTop;
-      prompt.closest('.turn').remove();p.closest('.turn').remove();
       const turn={q,answer,stats,model:actual,requestedModel:requested};
-      chat.turns.push(turn);if(!chat.name)chat.name=q.slice(0,32);
-      render(turn,chat.turns.length-1);sidebar();
-      if(follow)bottom();else feed.scrollTop=scroll;
+      owner.turns.push(turn);
+      if(chat===owner){
+        task.rows.forEach(row=>row.remove());
+        render(turn,owner.turns.length-1);
+      }
     }catch(err){
-      clearPending();
-      if(active===ctl){
-        p.textContent=ctl.signal.aborted?'请求超时，请重试。':err.name==='Error'?err.message:'连接失败，请稍后重试。';
-        field.value=q;resize();
-      }else if(p.isConnected)p.textContent=answer+'\n已停止生成';
+      if(state.task!==task)return;
+      clearPending();p.classList.remove('typing');
+      const message=task.stopped?'已停止生成':ctl.signal.aborted?'请求超时，请重试。':
+        err.name==='Error'?err.message:'连接失败，请稍后重试。';
+      p.textContent=(answer?answer+'\n':'')+message;
+      state.failure=task.rows;
+      state.draft=q;
+      if(chat===owner){field.value=q;resize();}
     }finally{
       clearTimeout(timer);clearTimeout(idleTimer);
-      if(active===ctl){stop();if(innerWidth>620)field.focus();}
+      if(state.task===task){
+        state.task=null;
+        sidebar();
+        if(chat===owner){
+          controls();scheduleFollow();
+          if(dialog.open&&innerWidth>620&&session().follow&&
+              (document.activeElement===send||document.activeElement===document.body))
+            field.focus({preventScroll:true});
+        }
+      }
     }
   };
 })();

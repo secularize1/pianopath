@@ -472,13 +472,13 @@
   const picker=$('aiPicker'), choices=$('aiChoices');
   let selected='piano';
   const models={
-    piano:{name:'PianoLM',badge:'LoRA',icon:'keys',title:'今天想练点什么？',
+    piano:{name:'PianoLM',badge:'自研',icon:'keys',title:'今天想练点什么？',
       topics:[['节奏练习','三连音怎么练？'],['演奏技巧','怎样让左手伴奏轻一点？'],['练琴计划','帮我安排十分钟热身']]},
-    base:{name:'Qwen3-0.6B',badge:'原版',icon:'spark',title:'今天想聊点什么？',
+    base:{name:'Qwen3-0.6B',badge:'极速',icon:'spark',title:'今天想聊点什么？',
       topics:[['知识问答','为什么天空是蓝色的？'],['写作灵感','帮我构思一篇湖畔随笔'],['学习计划','怎样高效复习新知识？']]},
-    gemma4:{name:'Gemma 4 E2B',badge:'Q4_0',icon:'gemma',title:'试试从新的角度探索',
+    gemma4:{name:'Gemma 4 E2B',badge:'推荐',icon:'gemma',title:'试试从新的角度探索',
       topics:[['知识问答','为什么琴弦振动会发出不同音高？'],['写作灵感','用三句话描写一段钢琴旋律'],['语言表达','用英文解释什么是复调音乐']]},
-    qwen35:{name:'Qwen3.5-4B',badge:'Q4_K_M',icon:'qwen',title:'一起深入理解问题',
+    qwen35:{name:'Qwen3.5-4B',badge:'推理',icon:'qwen',title:'一起深入理解问题',
       topics:[['中文解释','什么是节拍与节奏的区别？'],['逻辑推理','如何高效安排一周的练琴与学习？'],['编程学习','用 Python 写一个简单的节拍计算器']]}
   };
   const newer=id=>id==='gemma4'||id==='qwen35';

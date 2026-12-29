@@ -924,14 +924,14 @@
       <button id="aiMenu" type="button" aria-label="对话记录" aria-controls="aiSide" data-glyph="panel"></button>
       <div id="aiOptions">
         <button id="aiPicker" type="button" aria-controls="aiChoices" aria-expanded="false">
-          <i id="aiMark" data-glyph="keys"></i><span id="aiModelName">PianoLM</span><small id="aiBadge">LoRA</small><i data-glyph="down"></i>
+          <i id="aiMark" data-glyph="keys"></i><span id="aiModelName">PianoLM</span><small id="aiBadge">自研</small><i data-glyph="down"></i>
         </button>
         <div id="aiChoices" hidden>
           <div class="aiCaption">选择模型</div>
-          <button type="button" data-model="piano"><i data-glyph="keys"></i><span><b>PianoLM · LoRA</b><small>基于 Qwen3-0.6B 做了钢琴专项微调，适合讨论指法、乐理和练习方法。</small></span><i data-glyph="check"></i></button>
-          <button type="button" data-model="base"><i data-glyph="spark"></i><span><b>Qwen3-0.6B · 原版</b><small>使用原始模型权重，适合日常问答、概念解释和写作构思。</small></span><i data-glyph="check"></i></button>
-          <button type="button" data-model="gemma4" disabled><i data-glyph="gemma"></i><span><b>Gemma 4 E2B <em class="aiModelState">等待连接</em></b><small>Q4_0 量化 · 通用语言模型，适合知识问答与多语言表达。</small></span><i data-glyph="check"></i></button>
-          <button type="button" data-model="qwen35" disabled><i data-glyph="qwen"></i><span><b>Qwen3.5-4B <em class="aiModelState">等待连接</em></b><small>Q4_K_M 量化 · 通用语言模型，适合中文解释、推理与编程。</small></span><i data-glyph="check"></i></button>
+          <button type="button" data-model="gemma4" disabled><i data-glyph="gemma"></i><span><b>Gemma 4 E2B · 推荐 <em class="aiModelState">等待连接</em></b><small>Google 轻量级模型，适合日常交流、多语言问答与创意写作。</small></span><i data-glyph="check"></i></button>
+          <button type="button" data-model="qwen35" disabled><i data-glyph="qwen"></i><span><b>Qwen3.5-4B · 推理 <em class="aiModelState">等待连接</em></b><small>擅长复杂问题分析、知识问答与逻辑推理，响应时间较长。</small></span><i data-glyph="check"></i></button>
+          <button type="button" data-model="piano"><i data-glyph="keys"></i><span><b>PianoLM · 自研</b><small>基于 Qwen3 微调的钢琴专项模型，专注音乐学习与练习指导。</small></span><i data-glyph="check"></i></button>
+          <button type="button" data-model="base"><i data-glyph="spark"></i><span><b>Qwen3-0.6B · 极速</b><small>轻量基础模型，适合简单问答和快速响应。</small></span><i data-glyph="check"></i></button>
           <p class="aiModelHint" id="aiModelHint" role="status">部分模型暂不可用。</p>
         </div>
       </div>
@@ -981,7 +981,7 @@
   <script src="tutor.js"></script>
   <script src="tutor-guide.js"></script>
   <script src="assets/chat-render.js"></script>
-  <script src="tutor-ui.js?v=multimodel2"></script>
+  <script src="tutor-ui.js?v=multimodel3"></script>
   <script src="app.js"></script>
   <script src="lake.js" defer></script>
   <script>

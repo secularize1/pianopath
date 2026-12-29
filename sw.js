@@ -10,7 +10,7 @@ const APP_SHELL = [
   './tutor.js',
   './tutor-guide.js',
   './assets/chat-render.js',
-  './tutor-ui.js?v=multimodel2',
+  './tutor-ui.js?v=multimodel3',
   './coach-model.js',
   './lake.js',
   './assets/serif.woff2',

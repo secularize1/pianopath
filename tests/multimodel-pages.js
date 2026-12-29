@@ -68,6 +68,16 @@ const path=require('node:path');
     await page.getByText(/8192/).first().waitFor();
     await page.click('#aiPicker');
     assert.equal(await page.locator('#aiChoices button:not(:disabled)').count(),4);
+    const cards=await page.locator('#aiChoices button').evaluateAll(items=>items.map(b=>[b.dataset.model,b.querySelector('b').innerText.trim(),b.querySelector('small').textContent]));
+    assert.deepEqual(cards,[
+      ['gemma4','Gemma 4 E2B · 推荐','Google 轻量级模型，适合日常交流、多语言问答与创意写作。'],
+      ['qwen35','Qwen3.5-4B · 推理','擅长复杂问题分析、知识问答与逻辑推理，响应时间较长。'],
+      ['piano','PianoLM · 自研','基于 Qwen3 微调的钢琴专项模型，专注音乐学习与练习指导。'],
+      ['base','Qwen3-0.6B · 极速','轻量基础模型，适合简单问答和快速响应。']
+    ]);
+    assert.equal(await page.locator('#aiModelName').innerText(),'PianoLM');
+    assert.equal(await page.locator('#aiBadge').innerText(),'自研');
+
     assert.equal(await page.locator('[data-model=gemma4] .aiModelState').isVisible(),false);
     assert.equal(await page.locator('[data-model=qwen35] .aiModelState').isVisible(),false);
     assert.equal(await page.locator('#aiModelHint').isVisible(),false);
@@ -81,6 +91,7 @@ const path=require('node:path');
     if(process.env.PIANO_PREVIEW_SCREENSHOT)await page.screenshot({path:process.env.PIANO_PREVIEW_SCREENSHOT});
     await page.click('[data-model=gemma4]');
     assert.equal(await page.locator('#aiModelName').innerText(),'Gemma 4 E2B');
+    assert.equal(await page.locator('#aiBadge').innerText(),'推荐');
     await page.getByText('试试从新的角度探索').waitFor();
     assert.equal(requests.length,0,'choosing does not start a model download');
     await page.evaluate(()=>{
@@ -112,6 +123,7 @@ const path=require('node:path');
     assert.equal(await page.locator('[data-model=gemma4] .aiModelState').isVisible(),false);
     await page.click('[data-model=qwen35]');
     assert.equal(await page.locator('#aiModelName').innerText(),'Qwen3.5-4B');
+    assert.equal(await page.locator('#aiBadge').innerText(),'推理');
     await page.check('#aiThink');
     await ask('如何计算节拍？','思考中');
     assert.equal(requests[1].variant,'qwen35');

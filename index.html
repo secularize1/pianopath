@@ -912,32 +912,44 @@
   <script src="coach-model.js"></script>
   <dialog id="aiChat" aria-labelledby="aiTitle">
     <aside id="aiSide">
-      <strong>对话记录</strong>
-      <button id="aiNew" type="button">＋ 新对话</button>
+      <div class="aiBrand"><i data-glyph="keys"></i><strong id="aiTitle">在线知音</strong><button id="aiHide" type="button" aria-label="收起对话记录" data-glyph="panel"></button></div>
+      <button id="aiNew" type="button"><i data-glyph="plus"></i>新对话</button>
+      <span class="aiCaption">对话记录</span>
       <div id="aiList"></div>
-      <label><input type="checkbox" id="aiSave"> 在此浏览器保存</label>
-      <small id="aiStorage">关闭后仅在本页保留</small>
+      <div class="aiLocal"><label>保存到此浏览器<input type="checkbox" role="switch" id="aiSave"></label>
+      <small id="aiStorage">刷新后不保留</small></div>
     </aside>
     <section id="aiMain">
     <header>
-      <button id="aiMenu" type="button" aria-label="对话记录" aria-controls="aiSide">☰</button>
-      <div><h2 id="aiTitle">在线知音</h2><small>Qwen3-0.6B</small></div>
-      <button id="aiFull" type="button">窗口</button>
-      <button id="aiClose" type="button" aria-label="关闭在线对话">×</button>
+      <button id="aiMenu" type="button" aria-label="对话记录" aria-controls="aiSide" data-glyph="panel"></button>
+      <div id="aiOptions">
+        <button id="aiPicker" type="button" aria-controls="aiChoices" aria-expanded="false">
+          <i id="aiMark" data-glyph="keys"></i><span id="aiModelName">PianoLM</span><small id="aiBadge">LoRA</small><i data-glyph="down"></i>
+        </button>
+        <div id="aiChoices" hidden>
+          <div class="aiCaption">选择模型</div>
+          <button type="button" data-model="piano"><i data-glyph="keys"></i><span><b>PianoLM · LoRA</b><small>基于 Qwen3-0.6B 做了钢琴专项微调，适合讨论指法、乐理和练习方法。</small></span><i data-glyph="check"></i></button>
+          <button type="button" data-model="base"><i data-glyph="spark"></i><span><b>Qwen3-0.6B · 原版</b><small>使用原始模型权重，适合日常问答、概念解释和写作构思。</small></span><i data-glyph="check"></i></button>
+        </div>
+      </div>
+      <div class="aiControls">
+        <button id="aiQuick" type="button" aria-label="新对话" data-glyph="new"></button>
+        <button id="aiFull" type="button" aria-label="切换窗口大小" data-glyph="shrink"></button>
+        <button id="aiClose" type="button" aria-label="关闭在线对话" data-glyph="close"></button>
+      </div>
     </header>
     <div id="aiFeed" tabindex="0" role="log" aria-label="在线聊天记录"></div>
     <footer>
-      <button id="aiLatest" hidden type="button">↓ 最新消息</button>
-      <div id="aiOptions" hidden>
-        <select id="aiModel" aria-label="选择模型"><option value="piano">PianoLM · LoRA</option><option value="base">Qwen3 · 原版</option><option value="compare">同题对比</option></select>
-        <label><input type="checkbox" id="aiThink"> 思考</label>
-      </div>
-      <small id="aiMode" role="status"></small>
+      <button id="aiLatest" hidden type="button" aria-label="最新消息" data-glyph="arrow"></button>
       <form id="aiForm">
-        <textarea id="aiInput" rows="2" aria-label="给在线知音发消息" placeholder="输入问题，Shift + Enter 换行" required></textarea>
-        <button id="aiSubmit" type="submit">发送</button>
+        <textarea id="aiInput" rows="1" aria-label="给在线知音发消息" placeholder="给 PianoLM 发消息…" required></textarea>
+        <div class="aiToolbar">
+          <label id="aiReason"><input type="checkbox" id="aiThink"><i data-glyph="bulb"></i>思考</label>
+          <small id="aiMode" role="status"></small>
+          <button id="aiSubmit" type="submit" aria-label="发送" data-glyph="arrow"></button>
+        </div>
       </form>
-      <small>在线提问会发送至服务器，多轮模式附带近期对话。请勿输入隐私信息。回答可能有误。</small>
+      <small class="aiPrivacy">提问和近期对话会发送至服务器，请勿填写隐私信息。模型回答可能有误。</small>
     </footer>
     </section>
   </dialog>

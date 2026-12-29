@@ -400,6 +400,17 @@
       save.checked=true;
     }
   }catch{}
+  // Preserve earlier paired replies as ordinary, separate conversations.
+  const archived=[];
+  for(const c of chats){
+    for(const t of c.turns.filter(t=>t.pair)){
+      for(const r of t.pair.filter(r=>r.answer)){
+        archived.push({name:(r.variant==='base'?'Qwen3':'PianoLM')+' · '+t.q.slice(0,24),turns:[{q:t.q,...r}]});
+      }
+    }
+    c.turns=c.turns.filter(t=>!t.pair);
+  }
+  chats.push(...archived);
   if(!chats.length)chats.push(fresh());
   chat=chats[0];
   function persist(){
@@ -423,8 +434,86 @@
   function button(text,fn,title=text){
     const b=el('button',text);
     b.type='button';b.title=title;b.setAttribute('aria-label',title);b.onclick=fn;
+    const icon={'✎':'edit','×':'close','复制':'copy','重新生成':'retry','赞':'up','踩':'up'}[text];
+    if(icon){b.replaceChildren(glyph(icon));b.dataset.action=text;}
     return b;
   }
+  const paths={
+    keys:'M3 4h18v16H3z M9 4v16m6-16v16M8 4v9h2V4M14 4v9h2V4',
+    panel:'M3 4h18v16H3zM10 4v16M6 8h1m-1 4h1',
+    plus:'M5 12h14M12 5v14',close:'M6 6l12 12M18 6 6 18',
+    down:'M6 9l6 6 6-6',arrow:'M12 20V4M5 11l7-7 7 7',
+    check:'M4 12l5 5L20 6',new:'M13 5H4v15h15v-9M10 14l1-4 8-8 3 3-8 8z',
+    shrink:'M9 3v6H3m12 12v-6h6M9 9 3 3m12 12 6 6',
+    expand:'M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6',
+    spark:'M10 3q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9M19 2v6m-3-3h6',
+    bulb:'M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8zM10 21h4',
+    music:'M9 17V5l12-2v12M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0m12-2a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0',
+    clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2',
+    chat:'M5 18a9 8 0 1 1 4 1l-6 2z',
+    edit:'M4 20l1-5L17 3l4 4L9 19zM14 6l4 4',
+    copy:'M9 9h12v12H9zM15 6V3H3v12h3',
+    retry:'M4 5v6h6M4 11a8 8 0 1 1 1 6',
+    up:'M7 10l5-8q4 0 2 7h5q3 0 2 4l-2 7H7zM3 10v10',
+    stop:'M6 6h12v12H6z',go:'M6 18 18 6M7 6h11v11'
+  };
+  function glyph(name){
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+    const path=document.createElementNS(svg.namespaceURI,'path');
+    path.setAttribute('d',paths[name]);svg.append(path);
+    return svg;
+  }
+  dialog.querySelectorAll('[data-glyph]').forEach(n=>{
+    n.replaceChildren(glyph(n.dataset.glyph));
+    if(n.ariaLabel)n.title=n.ariaLabel;
+  });
+  const picker=$('aiPicker'), choices=$('aiChoices');
+  let selected='piano';
+  const models={
+    piano:{name:'PianoLM',badge:'LoRA',icon:'keys',title:'今天想练点什么？',
+      topics:[['节奏练习','三连音怎么练？'],['演奏技巧','怎样让左手伴奏轻一点？'],['练琴计划','帮我安排十分钟热身']]},
+    base:{name:'Qwen3-0.6B',badge:'原版',icon:'spark',title:'今天想聊点什么？',
+      topics:[['知识问答','为什么天空是蓝色的？'],['写作灵感','帮我构思一篇湖畔随笔'],['学习计划','怎样高效复习新知识？']]}
+  };
+  function menu(show){
+    choices.hidden=!show;picker.setAttribute('aria-expanded',String(show));
+  }
+  function choose(id){
+    selected=id;
+    const m=models[id];
+    $('aiModelName').textContent=m.name;$('aiBadge').textContent=m.badge;
+    $('aiMark').replaceChildren(glyph(m.icon));
+    field.placeholder='给 '+m.name+' 发消息…';
+    for(const b of choices.querySelectorAll('button')){
+      b.setAttribute('aria-pressed',String(b.dataset.model===id));
+    }
+    menu(false);
+    if(feed.querySelector('.welcome'))welcome();
+  }
+  picker.onclick=()=>menu(choices.hidden);
+  choices.querySelectorAll('button').forEach(b=>b.onclick=()=>{choose(b.dataset.model);picker.focus();});
+  dialog.addEventListener('click',e=>{if(!e.target.closest('#aiOptions'))menu(false);});
+  dialog.addEventListener('cancel',e=>{
+    if(!choices.hidden){e.preventDefault();menu(false);picker.focus();}
+    else if(dialog.classList.contains('show-side')){e.preventDefault();dialog.classList.remove('show-side');}
+  });
+  function welcome(){
+    const m=models[selected],wrap=el('div','','welcome'),hero=el('div','','aiHero');
+    const intro=choices.querySelector('[data-model="'+selected+'"] small').textContent;
+    hero.append(el('span',m.name+'  /  '+m.badge),el('h3',m.title),el('p',intro));
+    const topics=el('div','','aiTopics');
+    m.topics.forEach(([label,q],i)=>{
+      const b=button('',()=>{field.value=q;resize();field.focus();},q);
+      const heading=el('span',label);
+      heading.prepend(glyph(['music','spark','clock'][i]));
+      heading.append(glyph('go'));b.append(heading,el('div',q));topics.append(b);
+    });
+    wrap.append(hero,topics);feed.replaceChildren(wrap);
+  }
+  function resize(){field.style.height='auto';field.style.height=Math.min(150,field.scrollHeight)+'px';}
+  field.oninput=resize;
+  choose('piano');
   function sidebar(){
     $('aiList').replaceChildren(...chats.map(c=>{
       const row=el('div','',c===chat?'selected':'');
@@ -437,22 +526,17 @@
         if(!chats.length)chats.push(fresh());
         if(c===chat)openChat(chats[0]);else sidebar();
       },'删除对话'));
+      row.firstChild.prepend(glyph('chat'));
       return row;
     }));
     persist();
   }
-  const comparing=()=>info.variants&&$('aiModel').value==='compare';
-  $('aiModel').onchange=status;
   function status(){
-    if(comparing()){
-      mode.textContent='同题依次生成 · '+(info.seeded?'相同采样种子':'当前服务未固定种子')+' · 对比结果不自动加入上下文';
-      return;
-    }
-    mode.textContent=info.stream==='ndjson'?'多轮对话 · 流式输出 · '+info.context+' tokens（含回复）':'当前服务为单轮模式 · 每条最多 100 字';
+    mode.textContent=info.stream==='ndjson'?'流式输出 · '+info.context+' tokens':'单轮模式 · 最多 100 字';
   }
   function busy(value){
-    send.textContent=value?'停止':'发送';
-    field.disabled=$('aiModel').disabled=$('aiThink').disabled=value;
+    send.replaceChildren(glyph(value?'stop':'arrow'));send.setAttribute('aria-label',value?'停止':'发送');
+    field.disabled=picker.disabled=$('aiThink').disabled=value;
   }
   function stop(){
     if(!active)return;
@@ -465,13 +549,8 @@
     stop();editing=null;field.value='';chat=c;
     dialog.classList.remove('show-side');
     feed.replaceChildren();
-    if(!c.turns.length){
-      const welcome=el('div','','welcome');
-      welcome.append(el('b','今天想聊点什么？'));
-      for(const q of ['三连音怎么练？','怎样让左手伴奏轻一点？','帮我安排十分钟热身'])
-        welcome.append(button(q,()=>{field.value=q;field.focus();}));
-      feed.append(welcome);
-    }
+    if(!c.turns.length)welcome();
+    resize();
     c.turns.forEach(render);
     sidebar();status();bottom();field.focus();
   }
@@ -489,75 +568,47 @@
     if(active)return;
     editing=i;field.value=chat.turns[i].q;
     mode.textContent='将从此处创建新分支，原对话保留 · Esc 取消';
-    field.focus();
+    resize();field.focus();
     if(submit)$('aiForm').requestSubmit();
-  }
-  const labels={base:'Qwen3 · 原版',piano:'PianoLM · LoRA'};
-  function panels(){
-    const box=el('div','','aiPair');
-    const cells=['base','piano'].map(id=>{
-      const card=el('div','','bubble');
-      const content=el('div','等待生成…','aiText');
-      card.append(el('strong',labels[id]),content);
-      box.append(card);
-      return content;
-    });
-    feed.append(box);
-    return cells;
-  }
-  function continueWith(i,result){
-    if(active)return;
-    const turns=structuredClone(chat.turns.slice(0,i));
-    turns.push({q:chat.turns[i].q,answer:result.answer,stats:result.stats});
-    chats.unshift({name:chat.name.slice(0,28)+' · '+labels[result.variant],turns});
-    $('aiModel').value=result.variant;
-    openChat(chats[0]);
   }
   function render(t,i){
     const q=bubble(true,t.q);
     q.after(button('编辑',()=>edit(i,false)));
-    if(t.pair){
-      const cells=panels();
-      cells.forEach((cell,j)=>{
-        const result=t.pair[j];
-        if(!result)cell.textContent="未生成";
-        else if(result.answer)renderAnswer(result,i,cell,true);
-        else cell.textContent=result.error;
-      });
-      return;
-    }
-    renderAnswer(t,i,bubble(false,''),false);
-  }
-  function renderAnswer(t,i,a,paired){
-    a.textContent='';
+    const a=bubble(false,'');
     a.classList.add('formatted');
     try{a.innerHTML=window.renderPianoMarkdown(t.answer);}catch{a.textContent=t.answer;}
     const actions=el('div','','aiActions');
     const copy=button('复制',async()=>{
-      try{await navigator.clipboard.writeText(t.answer);copy.textContent='已复制';}
+      try{await navigator.clipboard.writeText(t.answer);copy.replaceChildren(glyph('check'));setTimeout(()=>copy.replaceChildren(glyph('copy')),1600);}
       catch{copy.textContent='复制失败';}
     });
-    actions.append(copy,paired?button('沿此回答继续',()=>continueWith(i,t)):button('重新生成',()=>edit(i,true)));
+    actions.append(copy,button('重新生成',()=>edit(i,true)));
     for(const value of ['赞','踩']){
       const b=button(value,()=>{
         t.vote=t.vote===value?'':value;
-        actions.querySelectorAll('[aria-pressed]').forEach(item=>item.setAttribute('aria-pressed',String(item.textContent===t.vote)));
+        actions.querySelectorAll('[aria-pressed]').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.action===t.vote)));
         persist();
       });
       b.setAttribute('aria-pressed',String(t.vote===value));actions.append(b);
     }
-    a.after(el('small',t.stats),actions);
+    const byline=el('strong',t.stats.split(' · ')[0],'aiByline');
+    byline.prepend(glyph(t.stats.startsWith('Qwen')?'spark':'keys'));
+    a.before(byline);
+    const details=el('details');details.append(el('summary','生成详情'),el('small',t.stats));
+    actions.append(details);a.after(actions);
   }
   $('aiNew').onclick=()=>{chats.unshift(fresh());openChat(chats[0]);};
+  $('aiQuick').onclick=$('aiNew').onclick;
+  $('aiHide').onclick=()=>dialog.classList.remove('show-side');
   $('aiMain').addEventListener('click',e=>{if(e.target===$('aiMain'))dialog.classList.remove('show-side');});
   $('aiMenu').onclick=()=>dialog.classList.toggle('show-side');
-  $('aiFull').onclick=()=>{$('aiFull').textContent=dialog.classList.toggle('windowed')?'全屏':'窗口';};
+  $('aiFull').onclick=()=>{$('aiFull').replaceChildren(glyph(dialog.classList.toggle('windowed')?'expand':'shrink'));};
   $('aiClose').onclick=()=>dialog.close();
-  dialog.onclose=()=>{probe?.abort();probe=null;stop();};
+  dialog.onclose=()=>{menu(false);probe?.abort();probe=null;stop();};
   $('aiOpen').onclick=async()=>{
     dialog.showModal();
     if(!feed.childElementCount)openChat(chat);
-    field.focus();send.disabled=true;
+    field.focus();send.disabled=true;picker.disabled=true;
     mode.textContent='正在连接在线知音…';
     const ctl=probe=new AbortController();
     const timer=setTimeout(()=>ctl.abort(),5000);
@@ -570,7 +621,9 @@
     finally{
       clearTimeout(timer);
       if(probe===ctl){
-        $('aiOptions').hidden=!info.variants;
+        picker.disabled=!info.variants;
+        $('aiReason').hidden=!info.variants;
+        if(!info.variants)choose('piano');
         field.maxLength=info.stream==='ndjson'?32768:100;
         send.disabled=false;status();
       }
@@ -613,48 +666,41 @@
       chats.unshift(branch);openChat(branch);
     }
     const ctl=active=new AbortController();
-    const pair=comparing();
+    const timer=setTimeout(()=>ctl.abort(),420000),start=performance.now();
     feed.querySelector('.welcome')?.remove();
-    const prompt=bubble(true,q);
-    const cells=pair?panels():[bubble(false,'正在连接…')];
-    const container=cells[0].closest(pair?'.aiPair':'.turn');
-    container.classList.add('typing');
-    field.value='';busy(true);bottom();
+    const prompt=bubble(true,q),p=bubble(false,'正在连接…');
+    p.classList.add('typing');
+    field.value='';resize();busy(true);bottom();
     const modern=info.stream==='ndjson';
-    const messages=chat.turns.filter(t=>!t.pair).slice(-100).flatMap(t=>[{role:'user',content:t.q},{role:'assistant',content:t.answer}]);
+    const messages=chat.turns.slice(-100).flatMap(t=>[{role:'user',content:t.q},{role:'assistant',content:t.answer}]);
     messages.push({role:'user',content:q});
     while(messages.length>1&&new Blob([JSON.stringify(messages)]).size>155000)messages.splice(0,2);
-    const seed=pair&&info.seeded?crypto.getRandomValues(new Uint32Array(1))[0]>>>1:null;
-    const variants=pair?['base','piano']:[info.variants?$('aiModel').value:'piano'];
-    const thinking=$('aiThink').checked;
-    async function generate(variant,p){
-      const start=performance.now();
-      const request=modern?{stream:true,messages}:{q};
-      if(modern&&info.variants)Object.assign(request,{variant,thinking});
-      if(seed!==null)request.seed=seed;
-      let answer='',first='',inputTokens=0,stats=request.variant==='base'?'Qwen3 原版':'PianoLM';
-      if(request.thinking)stats+=' · 思考';
-      function update(event){
-        if(active!==ctl)return;
-        const follow=near();
-        if(event.queue)p.textContent='等待中 · 前方 '+event.queue+' 个请求';
-        if(event.tokens){
-          inputTokens=event.tokens;
-          mode.textContent='上下文 '+event.tokens+' / '+info.context+' tokens'+(event.removed?' · 已省略 '+event.removed+' 轮':'');
-          p.textContent=request.thinking?'正在思考…':'正在生成…';
-        }
-        if(event.delta){
-          if(!first)first=((performance.now()-start)/1000).toFixed(2);
-          answer+=event.delta;p.textContent=answer;
-          mode.textContent='首字 '+first+' 秒'+(event.speed?' · 约 '+event.speed+' tokens/s':'');
-        }
-        if(event.done){
-          stats+=' · 首字 '+first+' 秒';
-          if(event.output)stats+=' · 输入 '+inputTokens+' / 输出 '+event.output+' tokens · '+event.speed+' tokens/s';
-          if(event.reason==='length')stats+=' · 达到输出上限';
-        }
-        if(follow)bottom();
+    const request=modern?{stream:true,messages}:{q};
+    if(modern&&info.variants)Object.assign(request,{variant:selected,thinking:$('aiThink').checked});
+    let answer='',first='',inputTokens=0,stats=request.variant==='base'?'Qwen3 原版':'PianoLM';
+    if(request.thinking)stats+=' · 思考';
+    function update(event){
+      if(active!==ctl)return;
+      const follow=near();
+      if(event.queue)p.textContent='等待中 · 前方 '+event.queue+' 个请求';
+      if(event.tokens){
+        inputTokens=event.tokens;
+        mode.textContent='上下文 '+event.tokens+' / '+info.context+' tokens'+(event.removed?' · 已省略 '+event.removed+' 轮':'');
+        p.textContent=request.thinking?'正在思考…':'正在生成…';
       }
+      if(event.delta){
+        if(!first)first=((performance.now()-start)/1000).toFixed(2);
+        answer+=event.delta;p.textContent=answer;
+        mode.textContent='首字 '+first+' 秒'+(event.speed?' · 约 '+event.speed+' tokens/s':'');
+      }
+      if(event.done){
+        stats+=' · 首字 '+first+' 秒';
+        if(event.output)stats+=' · 输入 '+inputTokens+' / 输出 '+event.output+' tokens · '+event.speed+' tokens/s';
+        if(event.reason==='length')stats+=' · 达到输出上限';
+      }
+      if(follow)bottom();
+    }
+    try{
       const res=await fetch(window.PIANO_QWEN_URL,{
         method:'POST',credentials:'omit',referrerPolicy:'no-referrer',signal:ctl.signal,
         headers:{'Content-Type':'application/json'},body:JSON.stringify(request)
@@ -664,41 +710,20 @@
       else{update({delta:(await res.json()).answer});update({done:true});}
       if(active!==ctl)return;
       if(!answer.trim())throw Error('模型没有返回内容。');
-      stats+=' · 总计 '+((performance.now()-start)/1000).toFixed(2)+' 秒';
-      if(seed!==null)stats+=' · 种子 '+seed;
-      return {variant,answer,stats};
-    }
-    const results=[];
-    try{
-      for(const [j,variant] of variants.entries()){
-        const timer=setTimeout(()=>ctl.abort(),420000);
-        const p=cells[j];
-        p.classList.add('typing');
-        try{
-          const result=await generate(variant,p);
-          if(active!==ctl)return;
-          results.push(result);
-        }catch(err){
-          if(active!==ctl)return;
-          const error=ctl.signal.aborted?'请求超时，请重试。':err.name==='Error'?err.message:'连接失败，请稍后重试。';
-          p.textContent=error;
-          results.push({variant,error});
-          if(ctl.signal.aborted||!pair)break;
-        }finally{
-          clearTimeout(timer);p.classList.remove('typing');
-        }
-      }
-      if(!results.some(r=>r.answer)){field.value=q;return;}
       const follow=near(),scroll=feed.scrollTop;
-      prompt.closest('.turn').remove();container.remove();
-      const turn=pair?{q,pair:results}:{q,...results[0]};
+      prompt.closest('.turn').remove();p.closest('.turn').remove();
+      const turn={q,answer,stats};
       chat.turns.push(turn);if(!chat.name)chat.name=q.slice(0,32);
       render(turn,chat.turns.length-1);sidebar();
       if(follow)bottom();else feed.scrollTop=scroll;
+    }catch(err){
+      if(active===ctl){
+        p.textContent=ctl.signal.aborted?'请求超时，请重试。':err.name==='Error'?err.message:'连接失败，请稍后重试。';
+        field.value=q;resize();
+      }else if(p.isConnected)p.textContent=answer+'\n已停止生成';
     }finally{
-      container.classList.remove('typing');
+      clearTimeout(timer);
       if(active===ctl){stop();if(innerWidth>620)field.focus();}
-      else if(container.isConnected)container.append(el('small','已停止生成'));
     }
   };
 })();

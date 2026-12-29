@@ -455,6 +455,7 @@
     copy:'M9 9h12v12H9zM15 6V3H3v12h3',
     retry:'M4 5v6h6M4 11a8 8 0 1 1 1 6',
     up:'M7 10l5-8q4 0 2 7h5q3 0 2 4l-2 7H7zM3 10v10',
+    gemma:'M12 3 21 9 18 19 6 19 3 9zM3 9h18M6 19l6-16 6 16',qwen:'M12 3a9 9 0 1 0 0 18c4 0 7-3 7-7M12 8a4 4 0 1 0 0 8c2 0 4-2 4-4M17 17l4 4',
     stop:'M6 6h12v12H6z',go:'M6 18 18 6M7 6h11v11'
   };
   function glyph(name){
@@ -474,12 +475,45 @@
     piano:{name:'PianoLM',badge:'LoRA',icon:'keys',title:'今天想练点什么？',
       topics:[['节奏练习','三连音怎么练？'],['演奏技巧','怎样让左手伴奏轻一点？'],['练琴计划','帮我安排十分钟热身']]},
     base:{name:'Qwen3-0.6B',badge:'原版',icon:'spark',title:'今天想聊点什么？',
-      topics:[['知识问答','为什么天空是蓝色的？'],['写作灵感','帮我构思一篇湖畔随笔'],['学习计划','怎样高效复习新知识？']]}
+      topics:[['知识问答','为什么天空是蓝色的？'],['写作灵感','帮我构思一篇湖畔随笔'],['学习计划','怎样高效复习新知识？']]},
+    gemma4:{name:'Gemma 4 E2B',badge:'Q4_0',icon:'gemma',title:'试试从新的角度探索',
+      topics:[['知识问答','为什么琴弦振动会发出不同音高？'],['写作灵感','用三句话描写一段钢琴旋律'],['语言表达','用英文解释什么是复调音乐']]},
+    qwen35:{name:'Qwen3.5-4B',badge:'Q4_K_M',icon:'qwen',title:'一起深入理解问题',
+      topics:[['中文解释','什么是节拍与节奏的区别？'],['逻辑推理','如何高效安排一周的练琴与学习？'],['编程学习','用 Python 写一个简单的节拍计算器']]}
   };
+  const newer=id=>id==='gemma4'||id==='qwen35';
+  const catalog=id=>Array.isArray(info.models)?info.models.find(m=>m&&m.id===id):null;
+  function available(id){
+    if(!Object.hasOwn(models,id))return false;
+    if(id==='piano')return true;
+    if(id==='base')return info.variants===true;
+    const m=catalog(id);
+    return info.stream==='ndjson'&&info.variants===true&&!!m&&(m.cached!==false||m.resident===true);
+  }
+  function modelState(id){
+    const m=catalog(id);
+    if(m?.cached===false&&!m.resident)return '服务器待就绪';
+    if(!available(id))return info.ok||info.variants?'待服务器升级':'尚未连接';
+    return m?.resident?'已加载':'可用 · 待加载';
+  }
+  function syncModels(){
+    for(const b of choices.querySelectorAll('button[data-model]')){
+      const id=b.dataset.model;
+      b.disabled=!available(id);
+      if(newer(id))b.querySelector('.aiModelState').textContent=modelState(id);
+      b.setAttribute('aria-pressed',String(id===selected));
+    }
+    $('aiModelHint').textContent=available('gemma4')||available('qwen35')
+      ?'模型由服务器按需加载；切换失败会显示实际回答模型。'
+      :'服务器准备好模型后即可选择，原模型仍可使用。';
+    if(!available(selected))choose('piano');
+    $('aiReason').hidden=!info.variants||catalog(selected)?.thinking===false;
+  }
   function menu(show){
     choices.hidden=!show;picker.setAttribute('aria-expanded',String(show));
   }
   function choose(id){
+    if(!available(id))return;
     selected=id;
     const m=models[id];
     $('aiModelName').textContent=m.name;$('aiBadge').textContent=m.badge;
@@ -488,6 +522,7 @@
     for(const b of choices.querySelectorAll('button')){
       b.setAttribute('aria-pressed',String(b.dataset.model===id));
     }
+    $('aiReason').hidden=!info.variants||catalog(id)?.thinking===false;
     menu(false);
     if(feed.querySelector('.welcome'))welcome();
   }
@@ -513,7 +548,7 @@
   }
   function resize(){field.style.height='auto';field.style.height=Math.min(150,field.scrollHeight)+'px';}
   field.oninput=resize;
-  choose('piano');
+  choose('piano');syncModels();
   function sidebar(){
     $('aiList').replaceChildren(...chats.map(c=>{
       const row=el('div','',c===chat?'selected':'');
@@ -592,7 +627,7 @@
       b.setAttribute('aria-pressed',String(t.vote===value));actions.append(b);
     }
     const byline=el('strong',t.stats.split(' · ')[0],'aiByline');
-    byline.prepend(glyph(t.stats.startsWith('Qwen')?'spark':'keys'));
+    byline.prepend(glyph(t.stats.startsWith('PianoLM')?'keys':t.stats.startsWith('Gemma')?'gemma':t.stats.startsWith('Qwen3.5')?'qwen':'spark'));
     a.before(byline);
     const details=el('details');details.append(el('summary','生成详情'),el('small',t.stats));
     actions.append(details);a.after(actions);
@@ -615,15 +650,15 @@
     try{
       const res=await fetch(new URL('/health',new URL(window.PIANO_QWEN_URL,location.href)),{
         signal:ctl.signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+      if(!res.ok)throw Error('health');
       const data=await res.json();
-      if(probe===ctl)info=data;
+      if(probe===ctl)info=data&&typeof data==='object'?data:{};
     }catch{if(probe===ctl)info={};}
     finally{
       clearTimeout(timer);
       if(probe===ctl){
-        picker.disabled=!info.variants;
-        $('aiReason').hidden=!info.variants;
-        if(!info.variants)choose('piano');
+        picker.disabled=false;
+        syncModels();
         field.maxLength=info.stream==='ndjson'?32768:100;
         send.disabled=false;status();
       }
@@ -649,7 +684,7 @@
         for(const line of lines){
           if(!line.trim())continue;
           const event=JSON.parse(line);
-          if(event.error)throw Error(({context:'问题超出上下文，请缩短。',queue_timeout:'排队超时，请稍后重试。'})[event.error]||'回答中断，请重试。');
+          if(event.error)throw Error(({context:'问题超出上下文，请缩短。',queue_timeout:'排队超时，请稍后重试。',model_unavailable:'模型无法加载，回退也未成功。请稍后重试或选择其他模型。',incomplete:'回答未完整生成，请重试。'})[event.error]||'回答中断，请重试。');
           update(event);
           if(event.done)return;
         }
@@ -666,7 +701,15 @@
       chats.unshift(branch);openChat(branch);
     }
     const ctl=active=new AbortController();
-    const timer=setTimeout(()=>ctl.abort(),420000),start=performance.now();
+    const start=performance.now();
+    const extended=info.stream==='ndjson'&&newer(selected);
+    const timer=setTimeout(()=>ctl.abort(),extended?40*60*1000:420000);
+    let idleTimer=null;
+    function heartbeat(){
+      if(!extended)return;
+      clearTimeout(idleTimer);idleTimer=setTimeout(()=>ctl.abort(),90000);
+    }
+    heartbeat();
     feed.querySelector('.welcome')?.remove();
     const prompt=bubble(true,q),p=bubble(false,'正在连接…');
     p.classList.add('typing');
@@ -676,26 +719,59 @@
     messages.push({role:'user',content:q});
     while(messages.length>1&&new Blob([JSON.stringify(messages)]).size>155000)messages.splice(0,2);
     const request=modern?{stream:true,messages}:{q};
-    if(modern&&info.variants)Object.assign(request,{variant:selected,thinking:$('aiThink').checked});
-    let answer='',first='',inputTokens=0,stats=request.variant==='base'?'Qwen3 原版':'PianoLM';
-    if(request.thinking)stats+=' · 思考';
+    if(modern&&info.variants)Object.assign(request,{variant:selected,thinking:!$('aiReason').hidden&&$('aiThink').checked});
+    const requested=request.variant||'piano';
+    let actual=requested,answer='',first='',inputTokens=0,stats=models[requested].name,switched=false,queueSeconds=null,loadSeconds=null;
+    let fallbackNotice='';
+    function progressText(event){
+      if(event.phase==='downloading'){
+        const gb=n=>(n/1e9).toFixed(2);
+        const have=Number(event.bytes),total=Number(event.total);
+        if(total>0&&Number.isFinite(have))return '服务器正在准备模型文件 · '+gb(have)+' / '+gb(total)+' GB ('+Math.min(100,Math.round(have/total*100))+'%)';
+        return '服务器正在准备模型文件…';
+      }
+      return ({verifying:'正在校验模型文件…',waiting_download:'等待模型文件下载…',loading:'正在加载模型…',fallback:'所选模型加载失败，正在尝试回退…'})[event.phase]||'';
+    }
     function update(event){
       if(active!==ctl)return;
+      heartbeat();
       const follow=near();
-      if(event.queue)p.textContent='等待中 · 前方 '+event.queue+' 个请求';
+      if(event.queue&&!answer){p.textContent='等待中 · 前方 '+event.queue+' 个请求';mode.textContent='请求排队中';}
+      const phase=progressText(event);
+      if(phase&&!answer){p.textContent=phase;mode.textContent=phase;}
+      if(event.requested===requested&&Object.hasOwn(event,'fallback')&&Object.hasOwn(models,event.model)){
+        actual=event.model;
+        switched=actual!==requested;
+        fallbackNotice=switched?'已回退至 '+models[actual].name:'';
+        queueSeconds=Number.isFinite(event.queueSeconds)?event.queueSeconds:null;
+        loadSeconds=Number.isFinite(event.loadSeconds)?event.loadSeconds:null;
+        stats=models[actual].name+(switched?' · 从 '+models[requested].name+' 回退':'');
+        if(Array.isArray(info.models)){
+          for(const m of info.models){
+            const same=m.id===actual||(['piano','base'].includes(actual)&&['piano','base'].includes(m.id));
+            m.resident=same;if(same)m.cached=true;
+          }
+          syncModels();
+        }
+        if(switched&&!answer)p.textContent=fallbackNotice+'，正在生成…';
+      }
       if(event.tokens){
         inputTokens=event.tokens;
-        mode.textContent='上下文 '+event.tokens+' / '+info.context+' tokens'+(event.removed?' · 已省略 '+event.removed+' 轮':'');
-        p.textContent=request.thinking?'正在思考…':'正在生成…';
+        const ctx=catalog(actual)?.context||info.context;
+        mode.textContent='上下文 '+event.tokens+' / '+ctx+' tokens'+(event.removed?' · 已省略 '+event.removed+' 轮':'');
+        p.textContent=(fallbackNotice?fallbackNotice+' · ':'')+(request.thinking?'正在思考…':'正在生成…');
       }
       if(event.delta){
         if(!first)first=((performance.now()-start)/1000).toFixed(2);
         answer+=event.delta;p.textContent=answer;
-        mode.textContent='首字 '+first+' 秒'+(event.speed?' · 约 '+event.speed+' tokens/s':'');
+        mode.textContent=(fallbackNotice?fallbackNotice+' · ':'')+'首字 '+first+' 秒'+(event.speed?' · 约 '+event.speed+' tokens/s':'');
       }
       if(event.done){
+        if(request.thinking)stats+=' · 思考';
         stats+=' · 首字 '+first+' 秒';
-        if(event.output)stats+=' · 输入 '+inputTokens+' / 输出 '+event.output+' tokens · '+event.speed+' tokens/s';
+        if(event.output)stats+=' · 输入 '+inputTokens+' / 输出 '+event.output+' tokens'+(event.speed?' · '+event.speed+' tokens/s':'');
+        if(queueSeconds!==null&&queueSeconds>0)stats+=' · 排队 '+queueSeconds+' 秒';
+        if(loadSeconds!==null&&loadSeconds>0)stats+=' · 加载 '+loadSeconds+' 秒';
         if(event.reason==='length')stats+=' · 达到输出上限';
       }
       if(follow)bottom();
@@ -712,7 +788,7 @@
       if(!answer.trim())throw Error('模型没有返回内容。');
       const follow=near(),scroll=feed.scrollTop;
       prompt.closest('.turn').remove();p.closest('.turn').remove();
-      const turn={q,answer,stats};
+      const turn={q,answer,stats,model:actual,requestedModel:requested};
       chat.turns.push(turn);if(!chat.name)chat.name=q.slice(0,32);
       render(turn,chat.turns.length-1);sidebar();
       if(follow)bottom();else feed.scrollTop=scroll;
@@ -722,7 +798,7 @@
         field.value=q;resize();
       }else if(p.isConnected)p.textContent=answer+'\n已停止生成';
     }finally{
-      clearTimeout(timer);
+      clearTimeout(timer);clearTimeout(idleTimer);
       if(active===ctl){stop();if(innerWidth>620)field.focus();}
     }
   };

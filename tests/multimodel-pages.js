@@ -1,0 +1,131 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH});
+  try{
+    const page=await browser.newPage({serviceWorkers:'block',viewport:{width:360,height:720}});
+    page.setDefaultTimeout(7000);
+    const site='https://secularize1.github.io/pianopath/';
+    const headers={'Access-Control-Allow-Origin':new URL(site).origin,
+      'Access-Control-Allow-Methods':'POST, GET, OPTIONS','Access-Control-Allow-Headers':'Content-Type'};
+    const requests=[];
+    let modern=false;
+    await page.route('**/*',route=>{
+      const req=route.request(),url=req.url();
+      if(url.startsWith('https://api.example.com/')){
+        if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+        if(url.endsWith('/health'))return route.fulfill({headers,json:modern?{
+          apiVersion:2,ok:true,stream:'ndjson',context:8192,variants:true,models:[
+            {id:'piano',context:8192,cached:true,resident:true,thinking:true},
+            {id:'base',context:8192,cached:true,resident:true,thinking:true},
+            {id:'gemma4',context:8192,cached:modern!=='missing',resident:false,thinking:true},
+            {id:'qwen35',context:8192,cached:true,resident:false,thinking:true}]
+        }:{ok:true,stream:'ndjson',context:8192,variants:true}});
+        const data=req.postDataJSON();requests.push(data);
+        let events;
+        if(data.variant==='gemma4'){
+          events=[{queue:1},{heartbeat:true},{phase:'verifying'},{phase:'loading',model:'gemma4'},
+            {requested:'gemma4',model:'gemma4',modelName:'Gemma 4 E2B',fallback:null,queueSeconds:1.5,loadSeconds:8},
+            {tokens:83,removed:0,model:'gemma4'},{delta:'来自 Gemma 的回答。',speed:10},
+            {done:true,model:'gemma4',reason:'stop',output:12,speed:10}];
+        }else if(data.variant==='qwen35'){
+          events=[{phase:'loading',model:'qwen35'},{phase:'fallback',requested:'qwen35',model:'piano'},
+            {requested:'qwen35',model:'piano',modelName:'PianoLM',fallback:'model_exited',queueSeconds:0,loadSeconds:3},
+            {tokens:90,removed:1,model:'piano'},{delta:'由 PianoLM 回答。'},
+            {done:true,model:'piano',reason:'stop',output:9,speed:12}];
+        }else{events=[{tokens:35},{delta:'旧版回答。'},{done:true,reason:'stop'}];}
+        return route.fulfill({headers,contentType:'application/x-ndjson',body:events.map(e=>JSON.stringify(e)+'\n').join('')});
+      }
+      if(!url.startsWith(site))return route.abort();
+      const file=new URL(url).pathname.slice('/pianopath/'.length);
+      if(!file)return route.fulfill({contentType:'text/html',body:fs.readFileSync('index.html','utf8')
+        .replace(/name="qwen-api" content="[^"]*"/,'name="qwen-api" content="https://api.example.com"')});
+      return fs.existsSync(file)?route.fulfill({path:path.resolve(file)}):route.abort();
+    });
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(site,{waitUntil:'domcontentloaded'});
+    await page.click('#aiOpen');
+    await page.getByText(/8192/).first().waitFor();
+    await page.click('#aiPicker');
+    assert.equal(await page.locator('[data-model=gemma4]').isDisabled(),true);
+    assert.equal(await page.locator('[data-model=qwen35]').isDisabled(),true);
+    assert.equal(await page.locator('#aiChoices button:not(:disabled)').count(),2);
+    assert.match(await page.locator('[data-model=gemma4]').innerText(),/待服务器升级/);
+    await page.click('#aiClose');
+    modern='missing';
+    await page.click('#aiOpen');
+    await page.getByText(/8192/).first().waitFor();
+    await page.click('#aiPicker');
+    assert.equal(await page.locator('[data-model=gemma4]').isDisabled(),true);
+    assert.match(await page.locator('[data-model=gemma4]').innerText(),/服务器待就绪/);
+    await page.click('#aiClose');
+    modern=true;
+    await page.click('#aiOpen');
+    await page.getByText(/8192/).first().waitFor();
+    await page.click('#aiPicker');
+    assert.equal(await page.locator('#aiChoices button:not(:disabled)').count(),4);
+    assert.match(await page.locator('[data-model=gemma4]').innerText(),/可用 · 待加载/);
+    assert.match(await page.locator('[data-model=qwen35]').innerText(),/可用 · 待加载/);
+    for(const width of [320,360,390,680,1024,1440]){
+      await page.setViewportSize({width,height:720});
+      const menu=await page.locator('#aiChoices').boundingBox();
+      assert.ok(menu.x>=0&&menu.x+menu.width<=width+1,'model menu outside viewport '+width);
+      assert.ok(menu.y+menu.height<=721,'model menu too tall '+width);
+    }
+    await page.setViewportSize({width:360,height:720});
+    if(process.env.PIANO_PREVIEW_SCREENSHOT)await page.screenshot({path:process.env.PIANO_PREVIEW_SCREENSHOT});
+    await page.click('[data-model=gemma4]');
+    assert.equal(await page.locator('#aiModelName').innerText(),'Gemma 4 E2B');
+    await page.getByText('试试从新的角度探索').waitFor();
+    assert.equal(requests.length,0,'choosing does not start a model download');
+    await page.evaluate(()=>{
+      window.statusHistory=[];
+      const target=document.getElementById('aiFeed');
+      new MutationObserver(records=>{
+        for(const r of records)for(const n of r.addedNodes)if(n.nodeType===3)window.statusHistory.push(n.textContent);
+        window.statusHistory.push(document.getElementById('aiMode').textContent);
+      }).observe(target,{subtree:true,childList:true,characterData:true});
+    });
+    const ask=async q=>{
+      await page.fill('#aiInput',q);await page.click('#aiSubmit');
+      await page.waitForSelector('#aiFeed .typing',{state:'detached'});
+    };
+    await ask('三连音怎么练？');
+    assert.equal(requests[0].variant,'gemma4');
+    assert.equal(requests[0].stream,true);
+    await page.getByText('来自 Gemma 的回答。').waitFor();
+    assert.equal(await page.locator('.aiByline').last().innerText(),'Gemma 4 E2B');
+    const progress=await page.evaluate(()=>window.statusHistory.join('\n'));
+    assert.match(progress,/正在校验模型文件/);
+    assert.doesNotMatch(progress,/下载量化模型/);
+    assert.match(progress,/正在加载模型/);
+    await page.click('#aiPicker');
+    assert.match(await page.locator('[data-model=gemma4]').innerText(),/已加载/);
+    await page.click('[data-model=qwen35]');
+    assert.equal(await page.locator('#aiModelName').innerText(),'Qwen3.5-4B');
+    await page.check('#aiThink');
+    await ask('如何计算节拍？');
+    assert.equal(requests[1].variant,'qwen35');
+    assert.equal(requests[1].thinking,true);
+    await page.getByText('由 PianoLM 回答。').waitFor();
+    assert.equal(await page.locator('.aiByline').last().innerText(),'PianoLM');
+    await page.locator('.aiActions details summary').last().click();
+    await page.getByText(/从 Qwen3.5-4B 回退/).waitFor();
+    assert.equal(await page.locator('#aiModelName').innerText(),'Qwen3.5-4B','fallback is per request');
+    await page.click('#aiMenu');
+    await page.check('#aiSave');
+    const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('pianopath.chat.v1')));
+    assert.equal(stored[0].turns[0].model,'gemma4');
+    assert.equal(stored[0].turns[1].requestedModel,'qwen35');
+    assert.equal(stored[0].turns[1].model,'piano');
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.click('#aiOpen');
+    await page.getByText('由 PianoLM 回答。').waitFor();
+    assert.equal(await page.locator('.aiByline').last().innerText(),'PianoLM');
+    assert.deepEqual(errors,[]);
+    console.log('Multimodel Pages UI: availability, mobile layout, NDJSON progress, fallback identity and saved history passed');
+  } finally {await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});

@@ -26,8 +26,10 @@ def main() -> None:
 
     for script in ("coach-model.js", "knowledge.js", "tutor.js", "tutor-guide.js", "assets/chat-render.js", "tutor-ui.js", "lake.js"):
         code = (ROOT / script).read_text(encoding="utf-8")
-        html = html.replace(f'<script src="{script}"' + (' defer' if script == 'lake.js' else '') + '></script>',
-                            '<script>' + code + '</script>')
+        pattern = r'<script src="' + re.escape(script) + r'(?:\?[^"]*)?"' + (' defer' if script == 'lake.js' else '') + r'></script>'
+        html, count = re.subn(pattern, lambda _: '<script>' + code + '</script>', html, count=1)
+        if count != 1:
+            raise SystemExit(f"Standalone script not found: {script}")
     html = html.replace('</head>', '<!-- ' + (ROOT / 'assets/OFL.txt').read_text(encoding='utf8') + ' -->\n</head>')
 
     # The web build derives piano sample paths from a zone manifest. A single-file
@@ -70,11 +72,10 @@ def main() -> None:
         count=1,
         flags=re.S,
     )
-    html = html.replace(
-        '<link rel="stylesheet" href="styles.css">',
-        "<style>\n" + css + "\n</style>",
-        1,
-    )
+    html, count = re.subn(r'<link rel="stylesheet" href="styles\.css(?:\?[^"]*)?">',
+        lambda _: "<style>\n" + css + "\n</style>", html, count=1)
+    if count != 1:
+        raise SystemExit("Standalone stylesheet not found")
     html = html.replace(
         '<script src="data.js"></script>',
         "<script>\n" + data + "\n</script>",

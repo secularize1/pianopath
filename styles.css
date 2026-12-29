@@ -2775,3 +2775,16 @@ body:has(#aiChat[open]){overflow:hidden}
  .aiToolbar{margin-top:0;gap:8px}
  #aiChat #aiMode{font-size:11px}
 }
+
+/* Multi-model selector: keep semantic states legible on narrow screens. */
+#aiChoices{max-height:min(510px,calc(100dvh - 90px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#aiChoices button>span{min-width:0;flex:1}
+#aiChoices button b{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#aiChoices .aiModelState{font-size:10px;font-weight:500;font-style:normal;color:var(--mint);background:#81dcc51a;border:1px solid #81dcc52b;border-radius:6px;padding:2px 5px;white-space:nowrap}
+#aiChoices button:disabled{opacity:.7;cursor:not-allowed}
+#aiChoices button:disabled .aiModelState{color:#b7c5cc;background:#a0b0bd14;border-color:#a0b0bd29}
+#aiChoices .aiModelHint{color:#9fb9c2;font-size:11px;line-height:1.5;margin:7px 12px 4px}
+#aiOptions{min-width:0}
+#aiModelName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#aiPicker #aiBadge{flex:none;white-space:nowrap}
+@media(max-width:680px){#aiChat #aiPicker{max-width:calc(100vw - 126px)}#aiChoices{max-height:calc(100dvh - 76px)}}

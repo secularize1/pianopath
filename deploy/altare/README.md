@@ -74,7 +74,7 @@ curl http://127.0.0.1:8787/health
 curl -N http://127.0.0.1:8787/api/tutor/qwen   -H 'Origin: https://secularize1.github.io' -H 'Content-Type: application/json'   -d '{"variant":"gemma4","stream":true,"messages":[{"role":"user","content":"如何练习三连音？"}]}'
 ```
 
-将 variant 改为 qwen35 即测试另一模型。旧网页和旧单轮 {"q":"..."} 请求仍兼容；当前网页选择器只有 piano/base 两种，新增两个选项需要前端读取 /health.models。不要把仅通过 API 测试误说成前端已上线。
+将 variant 改为 qwen35 即测试另一模型。旧网页和旧单轮 {"q":"..."} 请求仍兼容；新版网页通过 /health.models 自动启用已准备的 Gemma 4 E2B 和 Qwen3.5-4B，并标注待加载/已加载；未准备好的模型不允许从网页发起推理。旧版服务仍可使用原两款模型。
 
 ### 状态、排队与故障处理
 

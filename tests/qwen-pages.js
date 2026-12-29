@@ -48,7 +48,10 @@ const path=require('node:path');
     assert.equal(await page.getByText('同题对比').count(),0);
     await page.click('#aiPicker');
     await page.getByText(/基于 Qwen3-0.6B 做了/).first().waitFor();
-    assert.equal(await page.locator('#aiChoices button').count(),2);
+    assert.equal(await page.locator('#aiChoices button').count(),4);
+    assert.equal(await page.locator('#aiChoices button:not(:disabled)').count(),2);
+    assert.equal(await page.locator('[data-model=gemma4]').isDisabled(),true);
+    assert.equal(await page.locator('[data-model=qwen35]').isDisabled(),true);
     await page.keyboard.press('Escape');
     assert.equal(await page.isVisible('#aiChat'),true);
     const ask=async text=>{

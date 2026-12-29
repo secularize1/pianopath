@@ -911,13 +911,27 @@
   </div>
   <script src="coach-model.js"></script>
   <dialog id="aiChat" aria-labelledby="aiTitle">
+    <aside id="aiSide">
+      <strong>对话记录</strong>
+      <button id="aiNew" type="button">＋ 新对话</button>
+      <div id="aiList"></div>
+      <label><input type="checkbox" id="aiSave"> 在此浏览器保存</label>
+      <small id="aiStorage">关闭后仅在本页保留</small>
+    </aside>
+    <section id="aiMain">
     <header>
-      <div><h2 id="aiTitle">在线知音</h2><small>Qwen3-0.6B · PianoLM</small></div>
-      <button id="aiNew" type="button">新对话</button>
+      <button id="aiMenu" type="button" aria-label="对话记录" aria-controls="aiSide">☰</button>
+      <div><h2 id="aiTitle">在线知音</h2><small>Qwen3-0.6B</small></div>
+      <button id="aiFull" type="button">窗口</button>
       <button id="aiClose" type="button" aria-label="关闭在线对话">×</button>
     </header>
     <div id="aiFeed" tabindex="0" role="log" aria-label="在线聊天记录"></div>
     <footer>
+      <button id="aiLatest" hidden type="button">↓ 最新消息</button>
+      <div id="aiOptions" hidden>
+        <select id="aiModel" aria-label="选择模型"><option value="piano">PianoLM · LoRA</option><option value="base">Qwen3 · 原版</option></select>
+        <label><input type="checkbox" id="aiThink"> 思考</label>
+      </div>
       <small id="aiMode" role="status"></small>
       <form id="aiForm">
         <textarea id="aiInput" rows="2" aria-label="给在线知音发消息" placeholder="输入问题，Shift + Enter 换行" required></textarea>
@@ -925,6 +939,7 @@
       </form>
       <small>在线提问会发送至服务器，多轮模式附带近期对话。请勿输入隐私信息。回答可能有误。</small>
     </footer>
+    </section>
   </dialog>
   <dialog id="tutor" aria-labelledby="tutorTitle">
     <header class="tutor-head">
@@ -950,6 +965,7 @@
   <script src="knowledge.js"></script>
   <script src="tutor.js"></script>
   <script src="tutor-guide.js"></script>
+  <script src="assets/chat-render.js"></script>
   <script src="tutor-ui.js"></script>
   <script src="app.js"></script>
   <script src="lake.js" defer></script>

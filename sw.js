@@ -9,6 +9,7 @@ const APP_SHELL = [
   './knowledge.js',
   './tutor.js',
   './tutor-guide.js',
+  './assets/chat-render.js',
   './tutor-ui.js',
   './coach-model.js',
   './lake.js',

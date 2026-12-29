@@ -2668,3 +2668,50 @@ body:has(#aiChat[open]){overflow:hidden}
   #appShell .topbar .topbar-actions{gap:4px}
   #appShell .topbar :is(#aiOpen,#tutorOpen,#coachEntry){font-size:12px;padding:0 6px}
 }
+
+#aiChat[open]{width:100vw;height:100dvh;max-width:100vw;flex-direction:row;border-radius:0}
+#aiChat.windowed{width:min(1050px,94vw);height:92dvh;border-radius:22px}
+#aiMain{display:flex;flex-direction:column;flex:1;min-width:0}
+#aiMain header{flex:none}
+#aiMain footer{position:relative;width:min(100%,860px);margin:auto;box-sizing:border-box}
+#aiMain #aiNew{margin:0}
+#aiChat #aiFull{margin-left:auto}
+#aiMain #aiFeed{padding:24px max(14px,calc(50% - 400px));overflow-anchor:none}
+#aiChat #aiSide{display:flex;flex-direction:column;gap:14px;width:244px;padding:24px 14px;background:#0a1a22;border-right:1px solid var(--rim);font-size:14px;box-sizing:border-box}
+#aiChat #aiNew{margin:0;color:var(--mint);border-color:#80d0bc55}
+#aiList{flex:1;overflow:auto}
+#aiList>div{display:flex;gap:2px;margin-bottom:6px;border-radius:12px}
+#aiList>div.selected{background:#24434a}
+#aiChat #aiList button{min-width:0;border:0;background:none;padding:9px 6px;color:#bdd6d9}
+#aiChat #aiList button:first-child{flex:1;text-align:left;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#aiChat #aiMenu{display:none}
+#aiOptions:not([hidden]){display:flex;gap:16px;align-items:center;font-size:13px;margin-bottom:6px}
+#aiModel{background:#152f39;border:1px solid #608287;color:#c2e7da;border-radius:12px;padding:5px}
+#aiChat button:hover,#aiChat button[aria-pressed=true]{color:#f8d895;border-color:#f8d89599}
+#aiChat button:disabled{opacity:.6}
+#aiChat #aiSubmit:hover{color:#153236}
+#aiChat .bubble button{background:transparent;color:#abcacb;padding:3px 9px;font-size:12px}
+#aiChat .bubble button:hover,#aiChat .bubble button[aria-pressed=true]{color:#ffe3b9}
+#aiChat .bubble small{margin:9px 0 5px}
+#aiChat .bubble{max-width:min(92%,720px)}
+#aiChat .aiText{white-space:pre-wrap;overflow-wrap:anywhere}
+#aiChat .formatted,#aiChat .formatted p{white-space:normal}
+#aiChat .formatted> :first-child{margin-top:0}
+#aiChat .formatted p{margin:.45em 0}
+#aiChat .formatted pre,#aiChat .formatted table,#aiChat .formatted math[display=block]{display:block;overflow:auto;max-width:100%}
+#aiChat .formatted pre{background:#081821;padding:14px;border-radius:12px;white-space:pre}
+#aiChat .formatted th,#aiChat .formatted td{border:1px solid #517478;padding:4px 9px}
+#aiChat .formatted table{border-collapse:collapse}
+#aiChat .formatted annotation{display:none}
+#aiChat .aiActions{display:flex;gap:5px;flex-wrap:wrap}
+#aiChat #aiLatest{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:#254852}
+@media(max-width:860px){
+ #aiChat #aiSide{display:none;position:absolute;inset:0 auto 0 0;z-index:3;box-shadow:4px 0 20px #0006}
+ #aiChat.show-side #aiSide{display:flex}
+ #aiChat.show-side #aiMain::after{content:'';position:absolute;inset:0 0 0 244px;z-index:2;background:#0006}
+ #aiChat #aiMenu{display:block}
+ #aiChat #aiFull{display:none}
+ #aiChat #aiClose{margin-left:auto}
+ #aiChat #aiFeed{padding:14px}
+ #aiChat .bubble{padding:10px 12px;max-width:96%}
+}

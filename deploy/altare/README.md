@@ -33,7 +33,7 @@ tail -f server.log
 
 ## 升级独立对话
 
-在 /root/zhiyin 中将新版 api.py 下载为 update.py，执行 `python3 update.py --upgrade`。脚本备份旧 api.py，仅重启当前目录中的 Python 模型接口，保留权重和隧道。默认监听 8787，固定 8192 token，单次最多输出 1024 token。时间较长的提问可能受隧道超时影响。历史在客户端内存中，服务端用模型分词器计算包含模板的长度并按完整轮次裁剪。仅保留最近 100 轮。网页通过 /health 的 stream 和 context 字段识别新版接口。新接口使用逐行 JSON 传输，兼容旧版单轮请求。
+在 /root/zhiyin 中将新版 api.py 下载为 update.py，执行 `python3 update.py --upgrade`。脚本备份旧 api.py，仅重启当前目录中的 Python 模型接口，保留权重和隧道。默认监听 8787，固定 8192 token，单次最多输出 2048 token。时间较长的提问可能受隧道超时影响。历史在客户端内存中，服务端用模型分词器计算包含模板的长度并按完整轮次裁剪。仅保留最近 100 轮。网页通过 /health 的 stream 和 context 字段识别新版接口。新接口使用逐行 JSON 传输，兼容旧版单轮请求。
 
 ## 运行维护
 
@@ -80,7 +80,7 @@ curl -N http://127.0.0.1:8787/api/tutor/qwen   -H 'Origin: https://secularize1.g
 
 - 同时只驻留一个 llama-server。PianoLM 和 Qwen3 原版共享基座（每次请求单独设置适配器权重）；切换到其他模型前终止并等待旧进程释放资源。默认闲置 300 秒释放；设置 PIANO_IDLE_SECONDS=0 禁用闲置释放。
 - 下载使用固定 URL、文件长度和 SHA-256，校验通过后才原子地替换目标文件。校验失败/下载中断不会覆盖现用权重；清理临时 .part 文件。模型启动失败时，新模型请求优先尝试原先驻留的模型，再回退 PianoLM；响应明确标注 requested/model/fallback，不能把回退回复标记成所选模型。旧版 piano/base 请求不跨模型回退。
-- 8K 窗口（8192 token）包含系统提示、对话模板、历史及最多 1024 token 回复。逐模型计算真实 tokenizer 长度；只裁剪完整旧轮次，当前问题过长则返回 context 错误。
+- 8K 窗口（8192 token）包含系统提示、对话模板、历史及最多 2048 token 回复。逐模型计算真实 tokenizer 长度；只裁剪完整旧轮次，当前问题过长则返回 context 错误。
 - 保留单路生成、最多三条等待、最多等待 180 秒、全局每分钟 10 次。流式输出仍是 NDJSON；新增下载/校验/加载、排队、实际模型和心跳事件。未流式请求仍只允许空闲时执行。
 - /health.models 报告模型 ID、上下文、缓存与驻留状态（cached 仅表示文件存在且长度相符，不代表已校验）。/health.stats 报告当前驻留模型及其 RSS（MiB，不是 GPU 显存）、排队、已服务数、切换/回退次数和分模型耗时、首字、tokens/s。进程重启清零。
 - PIANO_LOAD_SECONDS 默认 180，PIANO_DOWNLOAD_SECONDS 默认 1800。若整个容器因 OOM 被平台终止，进程级回退无法运行；应检查沙盒内存配额和日志。来源限制不是认证，仍仅用于受控试用。首次下载时间也可能超过旧网页的超时，推荐提前 prepare-models。

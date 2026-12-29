@@ -56,7 +56,7 @@ class H(BaseHTTPRequestHandler):
         if self.path=="/apply-template":return self.reply({"prompt":json.dumps(d["messages"],ensure_ascii=False)})
         if self.path=="/tokenize":return self.reply({"tokens":[0]*min(len(d["content"]),20000)})
         if self.path!="/v1/chat/completions":return self.reply({},404)
-        assert d["max_tokens"]==1024
+        assert d["max_tokens"]==2048
         if family=="qwen3":
             assert "lora" in d
             actual="piano" if d["lora"][0]["scale"]==1.0 else "base"
@@ -172,6 +172,7 @@ class GatewayTests(unittest.TestCase):
         initial=self.health()
         self.assertEqual(initial["apiVersion"],2)
         self.assertEqual(initial["context"],8192)
+        self.assertTrue(all(m["maxTokens"] == 2048 for m in initial["models"]))
         self.assertEqual(initial["stats"]["state"],"cold")
         self.assertEqual([m["id"] for m in initial["models"]],["piano","base","gemma4","qwen35"])
         self.assertEqual(self.artifacts.calls,[])
@@ -234,10 +235,13 @@ class GatewayTests(unittest.TestCase):
 
     def test_context_trim_and_reject_invalid_or_disallowed_requests(self):
         events=self.post({"stream":True,"model":"qwen35","messages":[
-            {"role":"user","content":"x"*8000},{"role":"assistant","content":"old"},
+            {"role":"user","content":"x"*6500},{"role":"assistant","content":"old"},
             {"role":"user","content":"new"}]})
         self.assert_stream(events,"qwen35")
         self.assertEqual(next(e["removed"] for e in events if "removed" in e),1)
+        # 6500 current-turn tokens fit the old output budget, not the new one.
+        rejected=self.stream("qwen35","x"*6500)
+        self.assertTrue(any(e.get("error")=="context" for e in rejected))
         for data,code,site in [
             ({"stream":True,"variant":"../model","messages":[]},400,api.origin),
             ({"q":"hi"},403,"https://invalid.example"),

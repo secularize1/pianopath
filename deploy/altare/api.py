@@ -57,7 +57,7 @@ class Model:
     top_p: float
     top_k: int
     repeat_penalty: float = 1.05
-    max_tokens: int = 1024
+    max_tokens: int = 2048
     context: int = context
     lora: float | None = None
 

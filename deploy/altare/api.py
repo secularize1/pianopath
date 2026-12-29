@@ -1,83 +1,404 @@
-import json, os, threading, time, subprocess, secrets, signal
+"""PianoPath's single-worker, text-only inference gateway for Altare.
+
+No model or tunnel secret is committed. This file remains a standalone upgrade
+payload for existing /root/zhiyin installations.
+"""
+import hashlib
+import json
+import os
+import secrets
+import shutil
+import signal
+import subprocess
+import threading
+import time
 from collections import deque
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.request import Request, urlopen
 
+API_VERSION = 2
 origin = os.getenv("SITE_ORIGIN", "https://secularize1.github.io")
-key = secrets.token_hex(32)
-condition = threading.Condition()
-waiting = deque()
-stats = {"served": 0, "restarts": 0}
-
-
-def snapshot():
-    with condition:
-        data = dict(
-            stats,
-            waiting=max(0, len(waiting) - 1),
-            busy=bool(waiting),
-            threads=int(threads),
-        )
-    try:
-        with open(f"/proc/{model.pid}/status") as proc:
-            for line in proc:
-                if line.startswith("VmRSS:"):
-                    data["rssMiB"] = round(int(line.split()[1]) / 1024)
-    except OSError:
-        pass
-    return data
-
-
-recent = deque()
 context = 8192
 threads = os.getenv("PIANO_THREADS", "1")
 if threads not in ("1", "2"):
     raise ValueError("PIANO_THREADS must be 1 or 2")
-sampling = dict(
-    max_tokens=1024, temperature=0.7, top_p=0.8, top_k=20, repeat_penalty=1.05
-)
-system = dict(
-    role="system",
-    content="你是知音，擅长钢琴与音乐教学，也回答其他领域的问题。根据问题自然作答，准确简洁，不确定时说明限制。",
-)
+IDLE_SECONDS = int(os.getenv("PIANO_IDLE_SECONDS", "300"))
+if not 0 <= IDLE_SECONDS <= 86400:
+    raise ValueError("PIANO_IDLE_SECONDS must be 0..86400")
+LOAD_SECONDS = int(os.getenv("PIANO_LOAD_SECONDS", "180"))
+DOWNLOAD_SECONDS = int(os.getenv("PIANO_DOWNLOAD_SECONDS", "1800"))
+if not 1 <= LOAD_SECONDS <= 1800 or not 1 <= DOWNLOAD_SECONDS <= 7200:
+    raise ValueError("Invalid model timeout")
+ROOT = Path(__file__).resolve().parent
+LLAMA = "llama-b13758/llama-server"
+UPSTREAM_PORT = 18081
+system = dict(role="system", content="你是知音，擅长钢琴与音乐教学，也回答其他领域的问题。根据问题自然作答，准确简洁，不确定时说明限制。")
+condition = threading.Condition()
+waiting, recent = deque(), deque()
+stats = dict(served=0, restarts=0, switches=0, fallbacks=0, errors=0, models={})
 
 
-def request(path, payload=None):
-    data = None if payload is None else json.dumps(payload).encode()
-    req = Request(
-        "http://127.0.0.1:18081/" + path,
-        data=data,
-        headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
-    )
-    return urlopen(req, timeout=180)
+@dataclass(frozen=True)
+class Artifact:
+    file: str
+    url: str
+    sha256: str
+    size: int = 0
 
 
-def backend(path, payload=None):
-    with request(path, payload) as r:
-        return json.load(r)
+@dataclass(frozen=True)
+class Model:
+    name: str
+    family: str
+    artifact: Artifact
+    temperature: float
+    top_p: float
+    top_k: int
+    repeat_penalty: float = 1.05
+    max_tokens: int = 1024
+    context: int = context
+    lora: float | None = None
+
+    def sampling(self):
+        return dict(max_tokens=self.max_tokens, temperature=self.temperature,
+                    top_p=self.top_p, top_k=self.top_k, repeat_penalty=self.repeat_penalty)
 
 
-def fit(messages, template):
-    # Count the templated prompt with the same tokenizer, preserving whole turns.
-    low, high = 0, len(messages) // 2
-    best = None
+# Canonical llama.cpp conversions, immutable Hugging Face revisions and their
+# LFS SHA-256 values. The gateway is text-only; no mmproj/MTP weights required.
+BASE = Artifact("base.gguf",
+    "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf",
+    "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031", 639446688)
+GEMMA = Artifact("gemma-4-E2B-it-Q4_0.gguf",
+    "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/2a8538c2e2d4687953a86c422c7c623cfd022880/gemma-4-E2B-it-Q4_0.gguf",
+    "8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52", 2841481184)
+QWEN35 = Artifact("Qwen3.5-4B-Q4_K_M.gguf",
+    "https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf",
+    "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14", 3032091584)
+MODELS = {
+    "piano": Model("PianoLM", "qwen3", BASE, .7, .8, 20, lora=1.0),
+    "base": Model("Qwen3-0.6B", "qwen3", BASE, .7, .8, 20, lora=0.0),
+    "gemma4": Model("Gemma 4 E2B", "gemma4", GEMMA, .8, .95, 64),
+    "qwen35": Model("Qwen3.5-4B", "qwen35", QWEN35, .7, .8, 20),
+}
+
+
+def quiet(**_):
+    pass
+
+
+class Cancelled(Exception):
+    pass
+
+
+class ModelUnavailable(Exception):
+    pass
+
+
+class Artifacts:
+    """Verified downloads, atomic promotion, and a per-file process lock."""
+    def __init__(self, root, opener=urlopen):
+        self.root = Path(root)
+        self.opener = opener
+        self.verified = {}
+
+    @staticmethod
+    def fingerprint(path):
+        s = path.stat()
+        return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+
+    def valid(self, artifact, progress=quiet):
+        path = self.root / artifact.file
+        if not path.is_file():
+            return False
+        fp = self.fingerprint(path)
+        if artifact.size and fp[2] != artifact.size:
+            return False
+        if self.verified.get(artifact.file) == (fp, artifact.sha256):
+            return True
+        digest = hashlib.sha256()
+        with path.open("rb") as fh:
+            while chunk := fh.read(4 * 1024 * 1024):
+                digest.update(chunk)
+                progress(phase="verifying", file=artifact.file)
+        if digest.hexdigest() != artifact.sha256 or self.fingerprint(path) != fp:
+            return False
+        self.verified[artifact.file] = (fp, artifact.sha256)
+        return True
+
+    def ensure(self, artifact, progress=quiet):
+        import fcntl
+        path = self.root / artifact.file
+        self.root.mkdir(parents=True, exist_ok=True)
+        deadline = time.monotonic() + DOWNLOAD_SECONDS
+        with (self.root / (artifact.file + ".lock")).open("a") as lock:
+            while True:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        raise ModelUnavailable("download_lock_timeout")
+                    progress(phase="waiting_download", file=artifact.file)
+                    time.sleep(1)
+            if self.valid(artifact, progress):
+                return path
+            if artifact.size and shutil.disk_usage(self.root).free < artifact.size + 64 * 1024**2:
+                raise ModelUnavailable("insufficient_disk")
+            tmp = path.with_name(path.name + ".part")
+            digest, size = hashlib.sha256(), 0
+            try:
+                progress(phase="downloading", file=artifact.file, bytes=0, total=artifact.size)
+                req = Request(artifact.url, headers={"User-Agent": "PianoPath/2"})
+                with self.opener(req, timeout=25) as response, tmp.open("wb") as fh:
+                    while chunk := response.read(1024 * 1024):
+                        if time.monotonic() >= deadline:
+                            raise ModelUnavailable("download_timeout")
+                        size += len(chunk)
+                        if artifact.size and size > artifact.size:
+                            raise ModelUnavailable("download_size")
+                        digest.update(chunk)
+                        fh.write(chunk)
+                        progress(phase="downloading", file=artifact.file, bytes=size, total=artifact.size)
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                if (artifact.size and size != artifact.size) or digest.hexdigest() != artifact.sha256:
+                    raise ModelUnavailable("checksum")
+                os.replace(tmp, path)
+                self.verified[artifact.file] = (self.fingerprint(path), artifact.sha256)
+                return path
+            finally:
+                tmp.unlink(missing_ok=True)
+
+
+class ModelManager:
+    """One llama-server subprocess at a time, never two resident families."""
+    def __init__(self, root=ROOT, artifacts=None, popen=subprocess.Popen,
+                 opener=urlopen, port=UPSTREAM_PORT, binary=LLAMA):
+        self.root, self.port, self.binary = Path(root), port, binary
+        self.artifacts = artifacts or Artifacts(self.root)
+        self.popen, self.opener = popen, opener
+        self.key = secrets.token_hex(32)
+        self.operation = threading.Lock()
+        self.spawn_lock = threading.RLock()
+        self.proc = None
+        self.family = None
+        self.variant = None
+        self.state = "cold"
+        self.last_used = time.monotonic()
+        self.failed = {}
+        self.closing = threading.Event()
+
+    def request(self, path, payload=None, timeout=180):
+        data = None if payload is None else json.dumps(payload).encode()
+        req = Request(f"http://127.0.0.1:{self.port}/" + path, data=data,
+                      headers={"Authorization": "Bearer " + self.key, "Content-Type": "application/json"})
+        return self.opener(req, timeout=timeout)
+
+    def backend(self, path, payload=None, timeout=180):
+        with self.request(path, payload, timeout) as response:
+            return json.load(response)
+
+    def alive(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def stop(self):
+        with self.spawn_lock:
+            self._stop()
+
+    def _stop(self):
+        proc = self.proc
+        self.state = "stopping" if proc else "cold"
+        if proc is not None:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5)
+            else:
+                proc.wait()
+        self.proc, self.family, self.variant = None, None, None
+        self.state = "cold"
+
+    def idle(self):
+        if not IDLE_SECONDS or not self.operation.acquire(blocking=False):
+            return
+        try:
+            if self.proc is not None and (not self.alive() or time.monotonic() - self.last_used >= IDLE_SECONDS):
+                self.stop()
+        finally:
+            self.operation.release()
+
+    def snapshot(self):
+        proc, variant, family = self.proc, self.variant, self.family
+        resident = self.state == "ready" and proc is not None and proc.poll() is None
+        data = dict(state=self.state, resident=family if resident else None,
+                    activeModel=variant if resident else None)
+        if proc is not None and proc.poll() is None:
+            try:
+                for line in Path(f"/proc/{proc.pid}/status").read_text().splitlines():
+                    if line.startswith("VmRSS:"):
+                        data["rssMiB"] = round(int(line.split()[1]) / 1024)
+                        break
+            except OSError:
+                pass
+        return data
+
+    def catalog(self):
+        active = self.snapshot().get("resident")
+        result = []
+        for id, config in MODELS.items():
+            file = self.root / config.artifact.file
+            try:
+                cached = file.is_file() and (not config.artifact.size or file.stat().st_size == config.artifact.size)
+            except OSError:
+                cached = False
+            result.append(dict(id=id, name=config.name, context=config.context,
+                               maxTokens=config.max_tokens, thinking=True, cached=cached,
+                               resident=active == config.family,
+                               bytes=config.artifact.size or None))
+        return result
+
+    def activate(self, variant, progress=quiet):
+        if self.closing.is_set():
+            raise Cancelled()
+        config = MODELS[variant]
+        if self.alive() and self.family == config.family:
+            self.variant, self.state = variant, "ready"
+            return
+        if self.failed.get(config.family, 0) > time.monotonic():
+            raise ModelUnavailable("model_cooldown")
+        # Verify or download before releasing the previous working model.
+        try:
+            weights = self.artifacts.ensure(config.artifact, progress)
+        except Cancelled:
+            raise
+        except Exception:
+            self.failed[config.family] = time.monotonic() + 30
+            raise
+        if config.family == "qwen3" and not (self.root / "piano.gguf").is_file():
+            raise ModelUnavailable("missing_lora")
+        if not (self.root / self.binary).is_file():
+            raise ModelUnavailable("missing_llama_server")
+        previous = self.family
+        self.stop()
+        self.state = "loading"
+        cmd = [str(self.root / self.binary), "-m", str(weights),
+               "-t", threads, "-tb", threads, "-c", str(config.context), "-np", "1",
+               "--jinja", "--reasoning", "auto", "--reasoning-budget", "256",
+               "--log-disable", "--host", "127.0.0.1", "--port", str(self.port)]
+        if config.family == "qwen3":
+            cmd.extend(["--lora", str(self.root / "piano.gguf")])
+        try:
+            progress(phase="loading", model=variant)
+            with self.spawn_lock:
+                if self.closing.is_set():
+                    raise Cancelled()
+                self.proc = self.popen(cmd, cwd=self.root, env=dict(os.environ, LLAMA_API_KEY=self.key))
+            deadline = time.monotonic() + LOAD_SECONDS
+            while time.monotonic() < deadline:
+                if self.closing.is_set():
+                    raise Cancelled()
+                if not self.alive():
+                    raise ModelUnavailable("model_exited")
+                try:
+                    if self.backend("health", timeout=3).get("status") == "ok":
+                        if config.family == "qwen3" and not self.backend("lora-adapters", timeout=3):
+                            raise ModelUnavailable("missing_lora")
+                        # Verify the actual selected tokenizer/template, not just port readiness.
+                        prompt = self.backend("apply-template", {"messages":[system, {"role":"user","content":"你好"}],
+                                               "chat_template_kwargs":{"enable_thinking":False}}, timeout=10)["prompt"]
+                        tokens = self.backend("tokenize", {"content":prompt,"parse_special":True,"add_special":True},
+                                              timeout=10)["tokens"]
+                        if not tokens:
+                            raise ModelUnavailable("tokenizer")
+                        self.family, self.variant, self.state = config.family, variant, "ready"
+                        self.failed.pop(config.family, None)
+                        with condition:
+                            stats["restarts"] += 1
+                            if previous and previous != config.family:
+                                stats["switches"] += 1
+                        return
+                except (OSError, ValueError, KeyError, TypeError):
+                    pass
+                progress(phase="loading", model=variant)
+                time.sleep(.5)
+            raise ModelUnavailable("load_timeout")
+        except BaseException:
+            self.stop()
+            self.failed[config.family] = time.monotonic() + 30
+            raise
+
+    def choose(self, requested, progress=quiet):
+        previous = self.variant if self.alive() else None
+        try:
+            self.activate(requested, progress)
+            return requested, None
+        except Cancelled:
+            raise
+        except Exception as exc:
+            # Legacy clients select PianoLM/base only. They must never silently
+            # receive a different model, so fallback applies to new selections.
+            if requested in ("piano", "base"):
+                raise ModelUnavailable("model_unavailable") from exc
+            reason = str(exc) if isinstance(exc, ModelUnavailable) else type(exc).__name__
+            for fallback in dict.fromkeys([previous, "piano"]):
+                if not fallback or fallback == requested:
+                    continue
+                try:
+                    progress(phase="fallback", requested=requested, model=fallback)
+                    self.activate(fallback, progress)
+                    with condition:
+                        stats["fallbacks"] += 1
+                    return fallback, reason
+                except Cancelled:
+                    raise
+                except Exception:
+                    continue
+            raise ModelUnavailable("fallback_unavailable") from exc
+
+
+manager = ModelManager()
+
+
+def fit(messages, config, template):
+    # Count actual templated tokens on the active model and preserve full turns.
+    low, high, best = 0, len(messages) // 2, None
     while low <= high:
-        cut = 0 if high == len(messages) // 2 and low == 0 else (low + high) // 2
-        turns = [system, *messages[2 * cut :]]
-        prompt = backend(
-            "apply-template", dict(messages=turns, chat_template_kwargs=template)
-        )["prompt"]
-        count = len(
-            backend(
-                "tokenize", dict(content=prompt, parse_special=True, add_special=True)
-            )["tokens"]
-        )
-        if count <= context - sampling["max_tokens"] - 8:
+        cut = (low + high) // 2
+        turns = [system, *messages[2 * cut:]]
+        prompt = manager.backend("apply-template", dict(messages=turns, chat_template_kwargs=template))["prompt"]
+        count = len(manager.backend("tokenize", dict(content=prompt, parse_special=True, add_special=True))["tokens"])
+        if count <= config.context - config.max_tokens - 8:
             best = (turns, cut, count)
             high = cut - 1
         else:
             low = cut + 1
     return best
+
+
+def snapshot():
+    with condition:
+        data = dict(stats, models={k:dict(v) for k,v in stats["models"].items()},
+                    waiting=max(0, len(waiting) - 1), busy=bool(waiting), threads=int(threads))
+    data.update(manager.snapshot())
+    return data
+
+
+def payload_for(config, messages, thinking, seed=None):
+    payload = dict(messages=messages, **config.sampling(),
+                   chat_template_kwargs={"enable_thinking":thinking})
+    if not thinking:
+        payload["reasoning_effort"] = "none"
+    if config.lora is not None:
+        payload["lora"] = [dict(id=0, scale=config.lora)]
+    if seed is not None:
+        payload.update(seed=seed, cache_prompt=False)
+    return payload
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -87,20 +408,23 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def headers_common(self):
+        self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Cache-Control", "no-store, no-transform")
+        self.send_header("Connection", "close")
+
     def reply(self, status, **data):
         self.close_connection = True
         raw = json.dumps(data, ensure_ascii=False).encode() if status != 204 else b""
         self.send_response(status)
+        self.headers_common()
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Connection", "close")
-        if status != 204:
-            self.send_header("Content-Length", str(len(raw)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Access-Control-Allow-Origin", origin)
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+        self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
-        self.wfile.write(raw)
+        if raw:
+            self.wfile.write(raw)
 
     def allowed(self):
         return self.path == "/api/tutor/qwen" and self.headers.get("Origin") == origin
@@ -111,72 +435,110 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path != "/health":
             return self.reply(404)
-        self.reply(
-            200,
-            ok=True,
-            model="Qwen3-0.6B + PianoLM LoRA",
-            stream="ndjson",
-            context=context,
-            variants=True,
-            seeded=True,
-            stats=snapshot(),
-        )
+        data = snapshot()
+        self.reply(200, ok=True, apiVersion=API_VERSION,
+                   model=MODELS[data.get("activeModel") or "piano"].name,
+                   stream="ndjson", context=context, variants=True, seeded=True,
+                   models=manager.catalog(), stats=data)
+
+    def parse(self):
+        n = int(self.headers.get("Content-Length", "0"))
+        if not 0 < n <= 160000 or self.headers.get_content_type() != "application/json":
+            return 413, None
+        data = json.loads(self.rfile.read(n))
+        if not isinstance(data, dict):
+            return 400, None
+        stream = data.get("stream") is True
+        requested = data.get("variant", data.get("model", "piano"))
+        if not isinstance(requested, str) or requested not in MODELS:
+            return 400, None
+        if "variant" in data and "model" in data and data["variant"] != data["model"]:
+            return 400, None
+        seed = data.get("seed")
+        thinking = data.get("thinking", False)
+        if type(thinking) is not bool or (seed is not None and (type(seed) is not int or not 0 <= seed < 2**31)):
+            return 400, None
+        if stream:
+            messages = data["messages"]
+            if not isinstance(messages, list) or len(messages) % 2 != 1 or len(messages) > 201:
+                return 400, None
+            for i,m in enumerate(messages):
+                if (not isinstance(m, dict) or set(m) != {"role","content"} or
+                    m["role"] != ("user","assistant")[i % 2] or
+                    not isinstance(m["content"], str) or not m["content"].strip() or
+                    "<|" in m["content"]):
+                    return 400, None
+        else:
+            q = data["q"]
+            if not isinstance(q, str) or not 1 <= len(q.strip()) <= 100 or "<|" in q:
+                return 400, None
+            messages = [{"role":"user","content":q.strip()}]
+        return 200, (stream, requested, messages, thinking, seed)
+
+    def begin_stream(self):
+        self.close_connection = True
+        self.emit_lock = threading.Lock()
+        self.cancelled = threading.Event()
+        self.send_response(200)
+        self.headers_common()
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+
+    def emit(self, **event):
+        if self.cancelled.is_set():
+            raise Cancelled()
+        with self.emit_lock:
+            try:
+                self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode())
+                self.wfile.flush()
+            except OSError as exc:
+                self.cancelled.set()
+                raise Cancelled() from exc
+
+    def progress(self, **event):
+        if self.cancelled.is_set():
+            raise Cancelled()
+        now = time.monotonic()
+        if event.get("phase") != getattr(self, "last_phase", None) or now - getattr(self, "last_progress", 0) >= 4:
+            self.last_phase, self.last_progress = event.get("phase"), now
+            self.emit(**event)
+
+    def heartbeat(self, stop):
+        while not stop.wait(8):
+            try:
+                self.emit(heartbeat=True)
+            except Cancelled:
+                return
 
     def do_POST(self):
         if not self.allowed():
             return self.reply(403)
         try:
-            n = int(self.headers.get("Content-Length", "0"))
-            if (
-                not 0 < n <= 160000
-                or self.headers.get_content_type() != "application/json"
-            ):
-                return self.reply(413)
-            data = json.loads(self.rfile.read(n))
-            stream = data.get("stream") is True
-            if stream:
-                variant = data.get("variant", "piano")
-                seed = data.get("seed")
-                if seed is not None and (type(seed) is not int or not 0 <= seed < 2**31):
-                    return self.reply(400)
-                thinking = data.get("thinking", False)
-                if variant not in ("piano", "base") or type(thinking) is not bool:
-                    return self.reply(400)
-                messages = data["messages"]
-                if (
-                    not isinstance(messages, list)
-                    or len(messages) % 2 != 1
-                    or len(messages) > 201
-                ):
-                    return self.reply(400)
-                for i, m in enumerate(messages):
-                    if (
-                        set(m) != {"role", "content"}
-                        or m["role"] != ("user", "assistant")[i % 2]
-                        or not isinstance(m["content"], str)
-                        or not m["content"].strip()
-                        or "<|" in m["content"]
-                    ):
-                        return self.reply(400)
-            else:
-                q = data["q"]
-                if not isinstance(q, str) or not 1 <= len(q.strip()) <= 100:
-                    return self.reply(400)
-        except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            status, params = self.parse()
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError, OSError):
             return self.reply(400)
+        if status != 200:
+            return self.reply(status)
+        stream, requested, messages, thinking, seed = params
         ticket = object()
+        received = time.monotonic()
         with condition:
-            now = time.monotonic()
-            while recent and recent[0] < now - 60:
+            while recent and recent[0] < received - 60:
                 recent.popleft()
-            if len(recent) >= 10 or len(waiting) >= 4 or (waiting and not stream):
-                return self.reply(429)
-            recent.append(now)
-            waiting.append(ticket)
+            rejected = len(recent) >= 10 or len(waiting) >= 4 or (bool(waiting) and not stream)
+            if not rejected:
+                recent.append(received)
+                waiting.append(ticket)
+        if rejected:
+            return self.reply(429)
+        stop_heartbeat, heartbeat_thread = threading.Event(), None
+        stream_started = False
         try:
             if stream:
                 self.begin_stream()
-                deadline = time.monotonic() + 180
+                stream_started = True
+                deadline = received + 180
                 while True:
                     with condition:
                         ahead = waiting.index(ticket)
@@ -188,121 +550,138 @@ class Handler(BaseHTTPRequestHandler):
                     with condition:
                         if waiting[0] is not ticket:
                             condition.wait(4)
-                return self.stream_chat(messages, variant, thinking, seed)
-            result = backend(
-                "v1/chat/completions",
-                dict(
-                    messages=[system, dict(role="user", content=q.strip())],
-                    **sampling,
-                    chat_template_kwargs={"enable_thinking": False},
-                ),
-            )
-            answer = result["choices"][0]["message"]["content"].strip()
-            if not answer:
-                return self.reply(502, error="empty")
-        except Exception as e:
-            print(type(e).__name__, flush=True)
-            if stream:
+                heartbeat_thread = threading.Thread(target=self.heartbeat, args=(stop_heartbeat,), daemon=True)
+                heartbeat_thread.start()
+            queue_seconds = time.monotonic() - received
+            with manager.operation:
                 try:
-                    self.emit(error="upstream")
-                except OSError:
-                    pass
-                return
-            return self.reply(502)
+                    load_start = time.monotonic()
+                    actual, fallback = manager.choose(requested, self.progress if stream else quiet)
+                    load_seconds = time.monotonic() - load_start
+                    config = MODELS[actual]
+                    if stream:
+                        self.emit(requested=requested, model=actual, modelName=config.name,
+                                  fallback=fallback, queueSeconds=round(queue_seconds,2),
+                                  loadSeconds=round(load_seconds,2))
+                    fitted = fit(messages, config, {"enable_thinking":thinking})
+                    if not fitted:
+                        return self.emit(error="context") if stream else self.reply(413, error="context")
+                    turns, cut, count = fitted
+                    payload = payload_for(config, turns, thinking, seed)
+                    if stream:
+                        return self.stream_chat(actual, payload, cut, count, queue_seconds, load_seconds)
+                    started = time.monotonic()
+                    result = manager.backend("v1/chat/completions", payload)
+                    answer = result["choices"][0]["message"]["content"].strip()
+                    if not answer:
+                        return self.reply(502, error="empty")
+                    with condition:
+                        stats["served"] += 1
+                        stats["models"][actual] = dict(lastSeconds=round(time.monotonic()-started,2),
+                            queueSeconds=round(queue_seconds,2), loadSeconds=round(load_seconds,2),
+                            served=stats["models"].get(actual,{}).get("served",0)+1)
+                    return self.reply(200, answer=answer, model=actual, requested=requested, fallback=fallback)
+                finally:
+                    manager.last_used = time.monotonic()
+        except Cancelled:
+            return
+        except Exception as exc:
+            print(type(exc).__name__, flush=True)
+            with condition:
+                stats["errors"] += 1
+            error = "model_unavailable" if isinstance(exc, ModelUnavailable) else "upstream"
+            if stream_started:
+                try:
+                    return self.emit(error=error)
+                except Cancelled:
+                    return
+            return self.reply(502, error=error)
         finally:
+            stop_heartbeat.set()
+            if heartbeat_thread:
+                heartbeat_thread.join(timeout=1)
             with condition:
                 waiting.remove(ticket)
                 condition.notify_all()
-        self.reply(200, answer=answer)
 
-    def begin_stream(self):
-        self.send_response(200)
-        self.send_header("Access-Control-Allow-Origin", origin)
-        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
-        self.send_header("Cache-Control", "no-store, no-transform")
-        self.send_header("X-Accel-Buffering", "no")
-        self.send_header("Connection", "close")
-        self.end_headers()
+    def stream_chat(self, actual, payload, cut, count, queue_seconds, load_seconds):
+        started, first, chunks = time.monotonic(), None, 0
+        reason, usage, timings = None, {}, {}
+        self.emit(tokens=count, removed=cut, model=actual)
+        payload = dict(payload, stream=True, stream_options={"include_usage": True})
+        with manager.request("v1/chat/completions", payload) as response:
+            for line in response:
+                if self.cancelled.is_set():
+                    raise Cancelled()
+                if not line.startswith(b"data:"):
+                    continue
+                raw = line[5:].strip()
+                if raw == b"[DONE]":
+                    break
+                event = json.loads(raw)
+                if event.get("usage"):
+                    usage = event["usage"]
+                if event.get("timings"):
+                    timings = event["timings"]
+                if not event.get("choices"):
+                    continue
+                choice = event["choices"][0]
+                delta = choice.get("delta", {}).get("content")
+                if delta:
+                    now = time.monotonic()
+                    first = first or now
+                    chunks += 1
+                    speed = round((chunks-1)/(now-first),1) if now-first > .5 else None
+                    self.emit(delta=delta, speed=speed)
+                if choice.get("finish_reason"):
+                    reason = choice["finish_reason"]
+        if not reason or first is None:
+            return self.emit(error="incomplete")
+        elapsed = time.monotonic() - started
+        speed = round(timings.get("predicted_per_second", 0),1)
+        if not speed and usage.get("completion_tokens") and elapsed > 0:
+            speed = round(usage["completion_tokens"]/elapsed,1)
+        metrics = dict(lastSeconds=round(elapsed,2), firstSeconds=round(first-started,2),
+                       tokensPerSecond=speed, queueSeconds=round(queue_seconds,2),
+                       loadSeconds=round(load_seconds,2))
+        with condition:
+            stats["served"] += 1
+            metrics["served"] = stats["models"].get(actual,{}).get("served",0)+1
+            stats["models"][actual] = metrics
+            stats.update({k:v for k,v in metrics.items() if k!="served"})
+        return self.emit(done=True, model=actual, reason=reason, output=usage.get("completion_tokens"), speed=speed)
 
-    def emit(self, **event):
-        self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode())
-        self.wfile.flush()
 
-    def stream_chat(self, messages, variant, thinking, seed):
-        template = {"enable_thinking": thinking}
-        fitted = fit(messages, template)
-        if not fitted:
-            return self.emit(error="context")
-        turns, cut, count = fitted
-        payload = dict(
-            messages=turns,
-            stream=True,
-            lora=[dict(id=0, scale=1.0 if variant == "piano" else 0.0)],
-            **sampling,
-            stream_options={"include_usage": True},
-            chat_template_kwargs=template,
-        )
-        if seed is not None:
-            payload["seed"] = seed
-            payload["cache_prompt"] = False
-        emit = self.emit
-        started = time.monotonic()
-        try:
-            emit(tokens=count, removed=cut)
-            with request("v1/chat/completions", payload) as response:
-                first = None
-                chunks = 0
-                reason = None
-                usage = {}
-                timings = {}
-                for line in response:
-                    if not line.startswith(b"data:"):
-                        continue
-                    raw = line[5:].strip()
-                    if raw == b"[DONE]":
-                        break
-                    event = json.loads(raw)
-                    if event.get("usage"):
-                        usage = event["usage"]
-                        timings = event.get("timings", {})
-                    if not event.get("choices"):
-                        continue
-                    choice = event["choices"][0]
-                    delta = choice.get("delta", {}).get("content")
-                    if delta:
-                        now = time.monotonic()
-                        first = first or now
-                        chunks += 1
-                        speed = (
-                            round((chunks - 1) / (now - first), 1)
-                            if now - first > 0.5
-                            else None
-                        )
-                        emit(delta=delta, speed=speed)
-                    if choice.get("finish_reason"):
-                        reason = choice["finish_reason"]
-                if reason and first:
-                    with condition:
-                        stats.update(
-                            served=stats["served"] + 1,
-                            lastSeconds=round(time.monotonic() - started, 2),
-                            firstSeconds=round(first - started, 2),
-                            tokensPerSecond=round(
-                                timings.get("predicted_per_second", 0), 1
-                            ),
-                        )
-                    return emit(
-                        done=True,
-                        reason=reason,
-                        output=usage.get("completion_tokens"),
-                        speed=round(timings.get("predicted_per_second", 0), 1),
-                    )
-            emit(error="incomplete")
-        except (BrokenPipeError, ConnectionResetError):
-            return
-        except Exception:
-            emit(error="upstream")
+def prepare_models(args):
+    requested = args or ["gemma4","qwen35"]
+    if any(name not in MODELS for name in requested):
+        raise SystemExit("Models: piano base gemma4 qwen35")
+    last = {}
+    def progress(**event):
+        now = time.monotonic()
+        if now - last.get(event.get("file"),0) >= 5:
+            print(json.dumps(event, ensure_ascii=False), flush=True)
+            last[event.get("file")] = now
+    for name in requested:
+        artifact = MODELS[name].artifact
+        manager.artifacts.ensure(artifact, progress)
+        print(f"{name}: verified {artifact.file}", flush=True)
 
+
+def serve():
+    def reap():
+        while not manager.closing.wait(5):
+            manager.idle()
+    thread = threading.Thread(target=reap, daemon=True)
+    thread.start()
+    try:
+        with ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT", "8787"))), Handler) as http:
+            print(f"PianoPath multi-model API ready on {http.server_port} | lazy load | 8192 tokens", flush=True)
+            http.serve_forever()
+    finally:
+        manager.closing.set()
+        # SIGTERM must not leave a llama-server orphan on the private port.
+        manager.stop()
 
 def resume():
     """Idempotent entry point for a sandbox startup task."""
@@ -366,149 +745,124 @@ def resume():
                 running = False
             if not running:
                 launch("named-tunnel", args)
-        print("PianoLM ready | 8192 tokens | streaming")
+        print("PianoPath multi-model API ready | 8192 tokens | streaming")
+
+
+def upgrade_smoke(port):
+    req = Request(f"http://127.0.0.1:{port}/api/tutor/qwen",
+                  data=json.dumps({"stream":True,"variant":"piano",
+                        "messages":[{"role":"user","content":"请用一句话问好。"}]}).encode(),
+                  headers={"Content-Type":"application/json","Origin":origin})
+    text = False
+    with urlopen(req, timeout=180) as res:
+        for line in res:
+            event = json.loads(line)
+            if event.get("error"):
+                return False
+            if event.get("delta"):
+                text = True
+            if event.get("done"):
+                return text and event.get("model") == "piano"
+    return False
 
 
 def upgrade():
-    """Run from the existing installation directory as python3 update.py --upgrade."""
+    """Run the downloaded update.py in the existing zhiyin directory."""
     import sys
-    import shutil
-    from pathlib import Path
+    import fcntl
 
     root = Path.cwd()
     target = root / "api.py"
     source = Path(__file__).resolve()
-    if source == target or not all(
-        (root / f).is_file()
-        for f in ["api.py", "llama-b13758/llama-server", "base.gguf", "piano.gguf"]
-    ):
+    if source == target or not all((root / f).is_file()
+        for f in ["api.py", LLAMA, "base.gguf", "piano.gguf"]):
         sys.exit("Run the downloaded update.py from the existing zhiyin directory.")
-    workers = []
-    for proc in Path("/proc").glob("[0-9]*"):
-        try:
-            args = (proc / "cmdline").read_bytes().split(b"\0")
-            if (
-                (proc / "cwd").resolve() == root
-                and args[0].split(b"/")[-1].startswith(b"python")
-                and args[1:3] in ([b"-u", b"api.py"], [b"api.py", b""])
-            ):
-                workers.append(int(proc.name))
-        except (OSError, RuntimeError):
-            pass
-    if len(workers) > 1:
-        sys.exit("Multiple API processes found. No changes made.")
-    backup = root / ("api.py.backup-" + str(time.time_ns()))
-    shutil.copy2(target, backup)
-    for pid in workers:
-        os.kill(pid, signal.SIGTERM)
-        for _ in range(100):
-            if not Path(f"/proc/{pid}/cwd").exists():
-                break
-            time.sleep(0.2)
-        else:
-            sys.exit("Previous process still running. No changes made.")
+    with (root / ".startup.lock").open("a") as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        workers = []
+        for proc in Path("/proc").glob("[0-9]*"):
+            try:
+                if (proc / "cwd").resolve(strict=True) != root:
+                    continue
+                args = (proc / "cmdline").read_bytes().split(b"\0")
+                if (args[0].split(b"/")[-1].startswith(b"python") and
+                    args[1:3] in ([b"-u", b"api.py"], [b"api.py", b""])):
+                    workers.append(int(proc.name))
+            except (OSError, RuntimeError):
+                pass
+        if len(workers) > 1:
+            sys.exit("Multiple API processes found. No changes made.")
+        backup = root / ("api.py.backup-" + str(time.time_ns()))
+        shutil.copy2(target, backup)
+        for pid in workers:
+            os.kill(pid, signal.SIGTERM)
+            for _ in range(125):
+                if not Path(f"/proc/{pid}/cwd").exists():
+                    break
+                time.sleep(.2)
+            else:
+                sys.exit("Previous process still running. No changes made.")
 
-    def start():
-        with open("server.log", "ab") as log:
-            worker = subprocess.Popen(
-                [sys.executable, "-u", "api.py"],
-                start_new_session=True,
-                stdin=subprocess.DEVNULL,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-            )
-        (root / "server.pid").write_text(str(worker.pid))
-        return worker
+        def start():
+            with open("server.log", "ab") as log:
+                worker = subprocess.Popen([sys.executable, "-u", "api.py"],
+                    start_new_session=True, stdin=subprocess.DEVNULL,
+                    stdout=log, stderr=subprocess.STDOUT)
+            (root / "server.pid").write_text(str(worker.pid))
+            return worker
 
-    source.replace(target)
-    worker = start()
-    for _ in range(60):
-        if worker.poll() is not None:
-            break
+        staged = root / "api.py.next"
+        worker = None
+        success = False
         try:
+            shutil.copy2(source, staged)
+            os.replace(staged, target)
+            worker = start()
             port = int(os.getenv("PORT", "8787"))
-            with urlopen(f"http://127.0.0.1:{port}/health", timeout=10) as res:
-                info = json.load(res)
-            if info.get("variants") and info.get("context") == 8192:
-                print("PianoLM ready | 8192 tokens | streaming")
-                return
-        except (OSError, ValueError):
+            for _ in range(60):
+                if worker.poll() is not None:
+                    break
+                try:
+                    with urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as res:
+                        info = json.load(res)
+                    if info.get("apiVersion") == API_VERSION and info.get("context") == context:
+                        print("API ready; checking existing PianoLM...", flush=True)
+                        success = upgrade_smoke(port)
+                        break
+                except (OSError, ValueError):
+                    pass
+                time.sleep(1)
+        except (OSError, ValueError, KeyboardInterrupt):
             pass
-        time.sleep(1)
-    worker.terminate()
-    worker.wait(timeout=20)
-    shutil.copy2(backup, target)
-    if workers:
-        start()
-    sys.exit("Upgrade failed. Restored previous api.py. Check server.log.")
+        finally:
+            if not success:
+                if worker and worker.poll() is None:
+                    worker.terminate()
+                    try:
+                        worker.wait(timeout=25)
+                    except subprocess.TimeoutExpired:
+                        worker.kill()
+                        worker.wait()
+                shutil.copy2(backup, staged)
+                os.replace(staged, target)
+                if workers:
+                    start()
+        if not success:
+            sys.exit("Upgrade failed. Restored previous api.py. Check server.log.")
+        print(f"PianoPath multi-model API ready | 8192 tokens | backup: {backup.name}")
 
 
 if __name__ == "__main__":
     import sys
-
-    if sys.argv[1:] == ["--resume"]:
+    args = sys.argv[1:]
+    if args == ["--resume"]:
         resume()
-        sys.exit(0)
-    if sys.argv[1:] == ["--upgrade"]:
+    elif args == ["--upgrade"]:
         upgrade()
-        sys.exit(0)
-    signal.signal(signal.SIGTERM, lambda *_: exit(0))
-    with ThreadingHTTPServer(
-        ("0.0.0.0", int(os.getenv("PORT", "8787"))), Handler
-    ) as http:
-        failures = deque()
-        while True:
-            now = time.monotonic()
-            while failures and now - failures[0] > 300:
-                failures.popleft()
-            if len(failures) >= 4:
-                raise RuntimeError("Model repeatedly exited")
-            failures.append(now)
-            model = subprocess.Popen(
-                [
-                    "./llama-b13758/llama-server",
-                    "-m",
-                    "base.gguf",
-                    "--lora",
-                    "piano.gguf",
-                    "-t",
-                    threads,
-                    "-tb",
-                    threads,
-                    "-c",
-                    str(context),
-                    "-np",
-                    "1",
-                    "--reasoning",
-                    "auto",
-                    "--reasoning-budget",
-                    "256",
-                    "--log-disable",
-                    "--host",
-                    "127.0.0.1",
-                    "--port",
-                    "18081",
-                ],
-                env=dict(os.environ, LLAMA_API_KEY=key),
-            )
-            try:
-                for _ in range(120):
-                    if model.poll() != None:
-                        raise RuntimeError("llama-server failed")
-                    try:
-                        if backend("lora-adapters")[0]["scale"] == 1:
-                            break
-                    except Exception:
-                        pass
-                    time.sleep(1)
-                else:
-                    raise RuntimeError("LoRA unavailable")
-                print("PianoLM ready", http.server_port, flush=True)
-                http.timeout = 1
-                while model.poll() is None:
-                    http.handle_request()
-            finally:
-                model.terminate()
-                model.wait()
-            stats["restarts"] += 1
-            time.sleep(2)
+    elif args[:1] == ["--prepare-models"]:
+        prepare_models(args[1:])
+    elif not args:
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        serve()
+    else:
+        sys.exit("Usage: api.py [--resume | --upgrade | --prepare-models [model ...]]")

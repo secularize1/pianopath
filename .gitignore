@@ -26,3 +26,6 @@ tests/recording-*.png
 *.gguf
 tunnel.token
 api.py.backup-*
+
+*.gguf.part
+*.gguf.lock

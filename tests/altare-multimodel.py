@@ -1,0 +1,267 @@
+"""Offline integration tests for the real HTTP gateway, with a fake llama-server.
+No model weights, live tunnel or third-party API are touched.
+"""
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import socket
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+path = Path(__file__).resolve().parents[1] / "deploy" / "altare" / "api.py"
+spec = importlib.util.spec_from_file_location("altare_api", path)
+api = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = api
+spec.loader.exec_module(api)
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+FAKE = r'''#!/usr/bin/env python3
+import json, os, sys, time
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+argv=sys.argv
+weight=Path(argv[argv.index("-m")+1]).name
+family="gemma4" if "gemma" in weight else "qwen35" if "3.5" in weight else "qwen3"
+if Path("fail-"+family).exists():
+    sys.exit(42)
+port=int(argv[argv.index("--port")+1])
+class H(BaseHTTPRequestHandler):
+    def log_message(self,*a): pass
+    def reply(self,body,status=200):
+        raw=json.dumps(body).encode()
+        self.send_response(status);self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw)
+    def do_GET(self):
+        if self.headers.get("Authorization")!="Bearer "+os.environ["LLAMA_API_KEY"]:
+            return self.reply({},403)
+        if self.path=="/health":return self.reply({"status":"ok"})
+        if self.path=="/lora-adapters":
+            return self.reply([{"id":0,"scale":1.0}] if "--lora" in argv else [])
+        self.reply({},404)
+    def do_POST(self):
+        if self.headers.get("Authorization")!="Bearer "+os.environ["LLAMA_API_KEY"]:
+            return self.reply({},403)
+        d=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path=="/apply-template":return self.reply({"prompt":json.dumps(d["messages"],ensure_ascii=False)})
+        if self.path=="/tokenize":return self.reply({"tokens":[0]*min(len(d["content"]),20000)})
+        if self.path!="/v1/chat/completions":return self.reply({},404)
+        assert d["max_tokens"]==1024
+        if family=="qwen3":
+            assert "lora" in d
+            actual="piano" if d["lora"][0]["scale"]==1.0 else "base"
+        else:
+            assert "lora" not in d
+            actual=family
+        if actual=="gemma4":assert d["top_k"]==64
+        if actual=="qwen35":assert d["top_k"]==20
+        if d["messages"][-1]["content"]=="slow":time.sleep(.6)
+        if not d.get("stream"):return self.reply({"choices":[{"message":{"content":actual}}]})
+        self.send_response(200);self.send_header("Content-Type","text/event-stream");self.end_headers()
+        for item in [
+            {"choices":[{"delta":{"content":actual},"finish_reason":None}]},
+            {"choices":[{"delta":{},"finish_reason":"stop"}]},
+            {"choices":[],"usage":{"completion_tokens":3},"timings":{"predicted_per_second":12.0}}]:
+            self.wfile.write(("data: "+json.dumps(item)+"\n\n").encode());self.wfile.flush()
+        self.wfile.write(b"data: [DONE]\n\n")
+ThreadingHTTPServer(("127.0.0.1",port),H).serve_forever()
+'''
+
+class FakeArtifacts:
+    def __init__(self, root): self.root = root; self.calls = []
+    def ensure(self, artifact, progress):
+        self.calls.append(artifact.file)
+        path=self.root / artifact.file
+        path.write_bytes(b'fake')
+        progress(phase="downloading", file=artifact.file, bytes=4, total=4)
+        return path
+
+class ArtifactTests(unittest.TestCase):
+    def test_download_verified_then_reused_and_corruption_not_promoted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            blob=b"small fixture"
+            artifact=api.Artifact("model.gguf","https://example.invalid/weights",hashlib.sha256(blob).hexdigest(),len(blob))
+            downloads=[]
+            def open_ok(req, timeout):
+                downloads.append(req.full_url)
+                return io.BytesIO(blob)
+            store=api.Artifacts(tmp,open_ok)
+            target=store.ensure(artifact)
+            self.assertEqual(target.read_bytes(),blob)
+            self.assertEqual(store.ensure(artifact),target)
+            self.assertEqual(len(downloads),1)
+            target.write_bytes(b"x"*len(blob))
+            store.opener=lambda *_args,**_kwargs:io.BytesIO(b"y"*len(blob))
+            with self.assertRaisesRegex(api.ModelUnavailable,"checksum"):
+                store.ensure(artifact)
+            self.assertEqual(target.read_bytes(),b"x"*len(blob))
+            self.assertFalse(target.with_name(target.name+".part").exists())
+            store.opener=open_ok
+            self.assertEqual(store.ensure(artifact).read_bytes(),blob)
+            self.assertEqual(len(downloads),2)
+
+    def test_cancelled_download_leaves_no_partial_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            blob=b"fixture"
+            artifact=api.Artifact("model.gguf","https://example.invalid/weights",hashlib.sha256(blob).hexdigest(),len(blob))
+            store=api.Artifacts(tmp,lambda *_args,**_kwargs:io.BytesIO(blob))
+            def cancel(**event):
+                if event.get("bytes"):
+                    raise api.Cancelled()
+            with self.assertRaises(api.Cancelled):
+                store.ensure(artifact,cancel)
+            self.assertFalse((Path(tmp)/artifact.file).exists())
+            self.assertFalse((Path(tmp)/(artifact.file+".part")).exists())
+
+
+class GatewayTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.root=Path(self.tmp.name)
+        exe=self.root/"fake-llama"
+        exe.write_text(FAKE)
+        exe.chmod(0o700)
+        (self.root/"piano.gguf").write_bytes(b"private fixture")
+        self.original_manager=api.manager
+        self.artifacts=FakeArtifacts(self.root)
+        api.manager=api.ModelManager(self.root,artifacts=self.artifacts,port=free_port(),binary=exe.name)
+        with api.condition:
+            api.waiting.clear();api.recent.clear()
+            api.stats.clear();api.stats.update(served=0,restarts=0,switches=0,fallbacks=0,errors=0,models={})
+        self.http=api.ThreadingHTTPServer(("127.0.0.1",0),api.Handler)
+        self.worker=threading.Thread(target=self.http.serve_forever,daemon=True)
+        self.worker.start()
+        self.url=f"http://127.0.0.1:{self.http.server_port}"
+
+    def tearDown(self):
+        self.http.shutdown();self.http.server_close();self.worker.join(timeout=2)
+        api.manager.stop();api.manager=self.original_manager
+        self.tmp.cleanup()
+
+    def health(self):
+        with urlopen(self.url+"/health",timeout=5) as res:return json.load(res)
+
+    def post(self,data,origin=api.origin):
+        req=Request(self.url+"/api/tutor/qwen",data=json.dumps(data).encode(),
+                    headers={"Content-Type":"application/json","Origin":origin})
+        with urlopen(req,timeout=15) as res:
+            if data.get("stream"):return [json.loads(line) for line in res if line.strip()]
+            return json.load(res)
+
+    def stream(self,variant,content="你好",**extra):
+        return self.post(dict(stream=True,variant=variant,messages=[dict(role="user",content=content)],**extra))
+
+    def assert_stream(self,events,actual):
+        self.assertEqual("".join(e.get("delta","") for e in events),actual)
+        self.assertTrue(events[-1]["done"])
+        self.assertEqual(events[-1]["model"],actual)
+        self.assertEqual(events[-1]["output"],3)
+        self.assertTrue(any("tokens" in e for e in events))
+
+    def test_cold_health_legacy_lora_and_on_demand_switch(self):
+        initial=self.health()
+        self.assertEqual(initial["apiVersion"],2)
+        self.assertEqual(initial["context"],8192)
+        self.assertEqual(initial["stats"]["state"],"cold")
+        self.assertEqual([m["id"] for m in initial["models"]],["piano","base","gemma4","qwen35"])
+        self.assertEqual(self.artifacts.calls,[])
+        self.assertEqual(self.post({"q":"练琴"})["answer"],"piano")
+        first=api.manager.proc
+        self.assert_stream(self.stream("base"),"base")
+        self.assertIs(first,api.manager.proc,"base and LoRA must reuse the same process")
+        self.assert_stream(self.stream("gemma4"),"gemma4")
+        self.assertIsNotNone(first.poll(),"old model must be unloaded")
+        self.assert_stream(self.stream("qwen35"),"qwen35")
+        h=self.health()
+        self.assertEqual(h["stats"]["activeModel"],"qwen35")
+        self.assertEqual(h["stats"]["served"],4)
+        self.assertEqual(h["stats"]["models"]["qwen35"]["tokensPerSecond"],12.0)
+        self.assertIn("rssMiB",h["stats"])
+
+    def test_failed_model_switch_falls_back_to_previous_and_reports_identity(self):
+        self.assert_stream(self.stream("gemma4"),"gemma4")
+        previous=api.manager.proc
+        (self.root/"fail-qwen35").touch()
+        events=self.stream("qwen35")
+        self.assert_stream(events,"gemma4")
+        selection=next(e for e in events if e.get("requested")=="qwen35" and "fallback" in e)
+        self.assertEqual(selection["model"],"gemma4")
+        self.assertTrue(selection["fallback"])
+        self.assertIsNotNone(previous.poll())
+        self.assertEqual(self.health()["stats"]["fallbacks"],1)
+
+    def test_corrupt_download_does_not_stop_current_model(self):
+        self.assert_stream(self.stream("piano"),"piano")
+        old=api.manager.proc
+        ensure=self.artifacts.ensure
+        def fail(artifact,progress):
+            if artifact==api.GEMMA:raise api.ModelUnavailable("checksum")
+            return ensure(artifact,progress)
+        self.artifacts.ensure=fail
+        self.assert_stream(self.stream("gemma4"),"piano")
+        self.assertIs(old,api.manager.proc)
+        self.assertIsNone(old.poll())
+
+    def test_upgrade_smoke_uses_existing_piano_variant_and_rate_limiter(self):
+        self.assertTrue(api.upgrade_smoke(self.http.server_port))
+        self.assertEqual(self.health()["stats"]["activeModel"],"piano")
+        with api.condition:
+            api.recent.extend([time.monotonic()]*10)
+        with self.assertRaises(HTTPError) as error:
+            self.post({"q":"hi"})
+        self.assertEqual(error.exception.code,429)
+        self.assertFalse(api.waiting)
+
+    def test_idle_release_and_reload(self):
+        self.assert_stream(self.stream("gemma4"),"gemma4")
+        old=api.manager.proc
+        api.manager.last_used=time.monotonic()-api.IDLE_SECONDS-1
+        api.manager.idle()
+        self.assertIsNotNone(old.poll())
+        self.assertEqual(self.health()["stats"]["state"],"cold")
+        self.assert_stream(self.stream("gemma4"),"gemma4")
+        self.assertIsNot(old,api.manager.proc)
+
+    def test_context_trim_and_reject_invalid_or_disallowed_requests(self):
+        events=self.post({"stream":True,"model":"qwen35","messages":[
+            {"role":"user","content":"x"*8000},{"role":"assistant","content":"old"},
+            {"role":"user","content":"new"}]})
+        self.assert_stream(events,"qwen35")
+        self.assertEqual(next(e["removed"] for e in events if "removed" in e),1)
+        for data,code,site in [
+            ({"stream":True,"variant":"../model","messages":[]},400,api.origin),
+            ({"q":"hi"},403,"https://invalid.example"),
+            ({"stream":True,"variant":"gemma4","messages":[{"role":"system","content":"hi"}]},400,api.origin),
+            ({"q":"hi","model":"base","variant":"piano"},400,api.origin)]:
+            with self.assertRaises(HTTPError) as error:self.post(data,site)
+            self.assertEqual(error.exception.code,code)
+
+    def test_requests_wait_fifo_and_switch_after_active_finishes(self):
+        self.assert_stream(self.stream("piano"),"piano")
+        out={}
+        first=threading.Thread(target=lambda:out.update(a=self.stream("piano","slow")))
+        first.start()
+        deadline=time.monotonic()+2
+        while not self.health()["stats"]["busy"]:
+            self.assertLess(time.monotonic(),deadline);time.sleep(.02)
+        second=threading.Thread(target=lambda:out.update(b=self.stream("gemma4")))
+        second.start()
+        first.join(15);second.join(15)
+        self.assertFalse(first.is_alive());self.assertFalse(second.is_alive())
+        self.assert_stream(out["a"],"piano")
+        self.assert_stream(out["b"],"gemma4")
+        self.assertTrue(any(e.get("queue",0)>=1 for e in out["b"]))
+        self.assertEqual(self.health()["stats"]["activeModel"],"gemma4")
+
+if __name__=="__main__":
+    unittest.main(verbosity=2)

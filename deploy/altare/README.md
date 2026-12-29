@@ -42,3 +42,46 @@ tail -f server.log
 - 模型进程意外退出时，接口进程会重新拉起模型。五分钟内最多启动四次。容器整体重启后，需要在沙盒内部执行 `python3 /root/zhiyin/api.py --resume`，可放进支持沙盒内命令的启动任务。重复执行不会重启健康的实例。请保留面板原有的 ./.sandbox/start.sh。
 - 如果沙盒启动时会运行交互式 Bash，可选择在沙盒的 ~/.bashrc 末尾加一行 `[ ! -f /root/zhiyin/api.py ] || python3 /root/zhiyin/api.py --resume`，取消时删除此行。它只在交互式 Bash 初始化时生效。升级命令不会代改 shell 配置。
 - 固定地址需要自己的 Cloudflare 域名。创建远程管理的命名隧道，发布主机名，目标为 http://127.0.0.1:8787。将该隧道令牌单独保存在服务器 /root/zhiyin/tunnel.token，运行 `chmod 600 /root/zhiyin/tunnel.token`。安装支持 --token-file 的 cloudflared 到 /root/cloudflared，再运行 --resume。用新域名的 /health 核验，按上面的配置方法发布前端。没有令牌文件时 --resume 不会操作隧道。临时隧道无法保证重启后继续使用原域名。切勿提交令牌、模型或服务日志。
+
+
+## 第二阶段：多模型后端（API v2）
+
+仍使用原端口 8787、原 /api/tutor/qwen、原 Cloudflare 隧道和 SITE_ORIGIN。llama-server b13758 仍绑定 127.0.0.1:18081，不能对公网开放。保留现有 base.gguf 和私有 piano.gguf，不合并或重新训练 LoRA。
+
+| variant | 模型 | 文件 | 字节数 |
+|---|---|---|---:|
+| piano | PianoLM LoRA | base.gguf + 私有 piano.gguf | 原文件 |
+| base | Qwen3-0.6B | base.gguf (Q8_0) | 639446688 |
+| gemma4 | Gemma 4 E2B IT | gemma-4-E2B-it-Q4_0.gguf | 2841481184 |
+| qwen35 | Qwen3.5-4B | Qwen3.5-4B-Q4_K_M.gguf | 3032091584 |
+
+新模型都使用 llama.cpp 官方转换库的固定修订版及对应 LFS SHA-256（常量写入 api.py）。只下载文本模型权重，不下载图像投影器或 MTP 权重。新权重总计约 5.87 GB；建议预留至少 7 GB 额外磁盘空间。实际运行内存、8K 长对话速度与 Altare 配额有关，需要在机器上实测。
+
+### 更新步骤
+
+将新版 api.py 作为 update.py 上传到现有 /root/zhiyin 安装目录。为避免首次在线对话等待几 GB 下载，可在旧服务仍运行时先下载并校验两个模型（也可以跳过，首次选择时自动下载）。
+
+```bash
+cd /root/zhiyin
+python3 update.py --prepare-models gemma4 qwen35
+PORT=8787 python3 update.py --upgrade
+```
+
+升级只替换 Python 接口脚本，保留原权重、Cloudflare 隧道和私有 LoRA。先生成带时间戳的 api.py.backup-*，再停止本目录里的旧接口进程。新版 /health 返回 apiVersion: 2，并完成一次既有 PianoLM 的短生成才确认升级。若启动或短生成失败则还原并尝试重启旧接口。脚本不会升级 llama.cpp 二进制、重置数据或重建隧道。
+
+```bash
+curl http://127.0.0.1:8787/health
+curl -N http://127.0.0.1:8787/api/tutor/qwen   -H 'Origin: https://secularize1.github.io' -H 'Content-Type: application/json'   -d '{"variant":"gemma4","stream":true,"messages":[{"role":"user","content":"如何练习三连音？"}]}'
+```
+
+将 variant 改为 qwen35 即测试另一模型。旧网页和旧单轮 {"q":"..."} 请求仍兼容；当前网页选择器只有 piano/base 两种，新增两个选项需要前端读取 /health.models。不要把仅通过 API 测试误说成前端已上线。
+
+### 状态、排队与故障处理
+
+- 同时只驻留一个 llama-server。PianoLM 和 Qwen3 原版共享基座（每次请求单独设置适配器权重）；切换到其他模型前终止并等待旧进程释放资源。默认闲置 300 秒释放；设置 PIANO_IDLE_SECONDS=0 禁用闲置释放。
+- 下载使用固定 URL、文件长度和 SHA-256，校验通过后才原子地替换目标文件。校验失败/下载中断不会覆盖现用权重；清理临时 .part 文件。模型启动失败时，新模型请求优先尝试原先驻留的模型，再回退 PianoLM；响应明确标注 requested/model/fallback，不能把回退回复标记成所选模型。旧版 piano/base 请求不跨模型回退。
+- 8K 窗口（8192 token）包含系统提示、对话模板、历史及最多 1024 token 回复。逐模型计算真实 tokenizer 长度；只裁剪完整旧轮次，当前问题过长则返回 context 错误。
+- 保留单路生成、最多三条等待、最多等待 180 秒、全局每分钟 10 次。流式输出仍是 NDJSON；新增下载/校验/加载、排队、实际模型和心跳事件。未流式请求仍只允许空闲时执行。
+- /health.models 报告模型 ID、上下文、缓存与驻留状态（cached 仅表示文件存在且长度相符，不代表已校验）。/health.stats 报告当前驻留模型及其 RSS（MiB，不是 GPU 显存）、排队、已服务数、切换/回退次数和分模型耗时、首字、tokens/s。进程重启清零。
+- PIANO_LOAD_SECONDS 默认 180，PIANO_DOWNLOAD_SECONDS 默认 1800。若整个容器因 OOM 被平台终止，进程级回退无法运行；应检查沙盒内存配额和日志。来源限制不是认证，仍仅用于受控试用。首次下载时间也可能超过旧网页的超时，推荐提前 prepare-models。
+- 本地测试：在仓库根目录运行 `python3 tests/altare-multimodel.py`。测试使用模拟 llama-server 的独立进程及本地 HTTP，验证下载校验、模型切换、进程释放、失败回退、8K 裁剪、队列与旧协议；不代表两份真实 GGUF 已在 Altare 上完成推理。

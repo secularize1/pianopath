@@ -739,25 +739,35 @@
       const node=walker.currentNode;
       if(!node.parentElement.closest('pre,code,math,.katex,a')&&/\[\d+\]/.test(node.data))nodes.push(node);
     }
+    const cited=new Set();
     for(const node of nodes){
       const parts=node.data.split(/(\[\d+\])/g);
       node.replaceWith(...parts.map((part,i)=>{
         if(i%2===0)return part;
         const n=Number(part.slice(1,-1)),source=links[n-1];
         if(!source)return part;
+        cited.add(n);
         const cite=sourceAnchor(source,String(n));
         cite.className='aiCitation';cite.title=source.title;
         cite.setAttribute('aria-label','来源 '+n+' · '+source.title);
         return cite;
       }));
     }
-    const box=el('details','','aiSources');
-    box.append(el('summary',(reused?'沿用上文来源':'搜索来源')+' · '+links.length));
-    links.forEach((source,i)=>{
-      box.append(sourceAnchor(source,'['+(i+1)+'] '+source.title+' · '+new URL(source.url).hostname));
-      if(source.snippet)box.append(el('small',source.snippet));
-    });
-    a.after(box);
+    const groups=document.createDocumentFragment();
+    for(const used of [true,false]){
+      const count=used?cited.size:links.length-cited.size;
+      if(!count)continue;
+      const box=el('details','','aiSources');
+      const label=used?'回答引用':'未引用的搜索结果';
+      box.append(el('summary',(reused?'沿用上文 · ':'')+label+' · '+count));
+      links.forEach((source,i)=>{
+        if(cited.has(i+1)!==used)return;
+        box.append(sourceAnchor(source,'['+(i+1)+'] '+source.title+' · '+new URL(source.url).hostname));
+        if(source.snippet)box.append(el('small',source.snippet));
+      });
+      groups.append(box);
+    }
+    a.after(groups);
   }
   function controls(){
     const value=!!session().task;
@@ -994,7 +1004,8 @@
     while(messages.length>1&&new Blob([JSON.stringify(messages)]).size>155000)messages.splice(0,2);
     const request=modern?{stream:true,messages}:{q};
     if(modern&&info.variants)Object.assign(request,{variant:selected,thinking:!$('aiReason').hidden&&$('aiThink').checked});
-    let sources=[],searchCall,eventCut=0;
+    if(modern)request.timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+    let sources=[],searchCall,eventCut=0,searchSkipped=false;
     if(searching)Object.assign(request,{search:true,provider:info.search});
     if(reference){
       const position=2*(reference.index-owner.turns.length)+messages.length-1;
@@ -1030,7 +1041,8 @@
     function update(event){
       if(state.task!==task||ctl.signal.aborted)return;
       heartbeat();
-      if(event.phase==='planning')pending('正在准备搜索');
+      if(event.phase==='planning')pending('正在判断是否需要搜索');
+      if(searching&&event.searchSkipped===true){searchSkipped=true;pending('正在生成回答');}
       if(event.phase==='searching')pending('正在联网搜索');
       if(searching&&Array.isArray(event.sources)){
         searchCall=event.searchCall;
@@ -1066,7 +1078,7 @@
         pending(fallbackNotice||ordinaryPending);
       }
       if(event.delta){
-        if(searching&&(!searchCall||!sources.length))throw Error('服务器未提供搜索来源，请重试。');
+        if(searching&&!searchSkipped&&(!searchCall||!sources.length))throw Error('服务器未提供搜索来源，请重试。');
         if(!first)first=((performance.now()-start)/1000).toFixed(2);
         clearPending();answer+=event.delta;p.textContent=answer;
         progress((fallbackNotice?fallbackNotice+' · ':'')+'首字 '+first+' 秒'+(event.speed?' · 约 '+event.speed+' tokens/s':''));

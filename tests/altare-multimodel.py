@@ -58,7 +58,7 @@ class H(BaseHTTPRequestHandler):
         if self.path!="/v1/chat/completions":return self.reply({},404)
         if d.get("tools"):
             assert d["tools"][0]["function"]["name"]=="web_search"
-            assert d["tool_choice"]=="required"
+            assert d["tool_choice"]=="auto"
             assert d["messages"][-1]["role"]=="user"
             call=dict(id="call1",type="function",function=dict(name="web_search",arguments=json.dumps({"query":"Chopin"})))
             return self.reply(dict(choices=[dict(message=dict(role="assistant",content="",tool_calls=[call]))]))
@@ -207,6 +207,19 @@ class GatewayTests(unittest.TestCase):
         self.assertIn("作者提出新论证",tool["content"])
         self.assertNotIn("caution",sources[1])
 
+    def test_clock(self):
+        from unittest.mock import patch
+        instant = api.datetime(2026,12,31,17,tzinfo=api.timezone.utc)
+        self.assertIn("2027年01月01日星期五",api.clock_context("Asia/Shanghai",instant))
+        self.assertIn("2026年12月31日",api.clock_context("../bad",instant))
+        self.assertFalse(api.clock_only("今天有什么新闻？"))
+        self.assertFalse(api.clock_only("今天的侦探是哪年上映的？"))
+        with patch.object(api,"search_web") as lookup:
+            events=self.stream("base","今天是几月几号",search=True,provider=self.health()["search"],timeZone="Asia/Shanghai")
+            self.assert_stream(events,"base")
+            self.assertTrue(any(e.get("searchSkipped") for e in events))
+            lookup.assert_not_called()
+
     def test_search(self):
         from unittest.mock import patch
         result = dict(title="Chopin", snippet="pianist <|test|>", url="https://example.org/a")
@@ -243,7 +256,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],4)
+        self.assertEqual(initial["apiVersion"],5)
         self.assertEqual(initial["context"],8192)
         self.assertTrue(all(m["maxTokens"] == 2048 for m in initial["models"]))
         self.assertEqual(initial["stats"]["state"],"cold")

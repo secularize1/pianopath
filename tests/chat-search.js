@@ -27,6 +27,7 @@ const path=require('node:path');
           {title:'论证',url:'https://example.org/proof',snippet:'作者借助 Claude 构建论证 <img src=x>'},
           {title:'bad',url:'javascript:alert(1)'}
         ]});
+        if(data.messages.at(-1).content==='今天是几月几号')events.splice(0,events.length,{searchSkipped:true},{delta:'日期回答测试'},{done:true});
         if(data.messages.at(-1).content==='missing')events.splice(0,events.length,{error:'no_sources'});
         return route.fulfill({headers,contentType:'application/x-ndjson',body:events.map(x=>JSON.stringify(x)+'\n').join('')});
       }
@@ -61,6 +62,7 @@ const path=require('node:path');
     assert.equal(await page.locator('.aiCitation').count(),1);
     assert.equal(await page.getAttribute('.aiCitation','href'),'https://example.org/topic');
     assert.equal(await page.locator('.aiSources a').count(),2);
+    assert.deepEqual(await page.locator(".aiSources summary").allTextContents(),["回答引用 · 1","未引用的搜索结果 · 1"]);
     await page.click('#aiMenu');
     await page.check('#aiSave');
     await page.reload({waitUntil:'domcontentloaded'});
@@ -82,6 +84,9 @@ const path=require('node:path');
     await page.click('#aiClose');
     provider='brave';
     await open();
+    await ask('今天是几月几号',true);
+    assert.ok(requests.at(-1).timeZone);
+    await page.getByText('日期回答测试').waitFor();
     await ask('missing',true);
     assert.equal(requests.at(-1).provider,'brave');
     await page.getByText(/未找到相关资料/).waitFor();

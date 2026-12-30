@@ -64,7 +64,7 @@
         </div>
         <div class="topbar-actions">
           <button id="tutorOpen" aria-haspopup="dialog" type="button"><span class="orbit" aria-hidden="true">✦</span>问知音</button>
-          <button id="aiOpen" type="button" aria-haspopup="dialog" hidden>在线对话</button>
+          <button id="aiOpen" type="button" aria-haspopup="dialog" aria-label="在线对话，多模型知音" hidden><svg class="aiEntryIcon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2c0 6-4 10-10 10 6 0 10 4 10 10 0-6 4-10 10-10C16 12 12 8 12 2Z"/><path d="M20 2v6m-3-3h6"/></svg><span>在线对话</span></button>
           <button id="coachEntry" type="button" aria-haspopup="dialog">跟弹陪练</button>
           <button class="icon-button" id="themeToggle" aria-label="切换深色模式" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 15.2A8 8 0 0 1 8.8 4a8.5 8.5 0 1 0 11.2 11.2Z"/></svg></button>
           <button class="icon-button" id="searchButton" aria-label="搜索教学">
@@ -793,7 +793,7 @@
         <div class="form-actions"><button type="submit" class="btn btn-primary">保存计划</button></div>
       </form>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 2.4.6 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
+      <div class="app-version">琴阶 2.4.7 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -927,11 +927,11 @@
     <header>
       <button id="aiMenu" type="button" aria-label="对话记录" aria-controls="aiSide" data-glyph="panel"></button>
       <div id="aiOptions">
-        <button id="aiPicker" type="button" aria-controls="aiChoices" aria-expanded="false">
-          <i id="aiMark" data-glyph="keys"></i><span id="aiModelName">PianoLM</span><small id="aiBadge">自研</small><i data-glyph="down"></i>
+        <button id="aiPicker" type="button" data-model="piano" aria-label="切换模型，当前 PianoLM" aria-controls="aiChoices" aria-expanded="false">
+          <i id="aiMark" data-glyph="keys"></i><span class="aiPickerCopy"><span id="aiModelName">PianoLM</span><span class="aiPickerMeta"><span>切换模型</span><small id="aiBadge">自研</small></span></span><i class="aiPickerChevron" data-glyph="down"></i>
         </button>
         <div id="aiChoices" hidden>
-          <div class="aiCaption">选择模型</div>
+          <div class="aiModelHeading"><strong>选择模型</strong><small>每段对话独立切换</small></div>
           <button type="button" data-model="gemma4" disabled><i data-glyph="gemma"></i><span><b>Gemma 4 E2B · 推荐 <em class="aiModelState">等待连接</em></b><small>Google 轻量级模型，适合日常交流、多语言问答与创意写作。</small></span><i data-glyph="check"></i></button>
           <button type="button" data-model="qwen35" disabled><i data-glyph="qwen"></i><span><b>Qwen3.5-4B · 推理 <em class="aiModelState">等待连接</em></b><small>擅长复杂问题分析、知识问答与逻辑推理，响应时间较长。</small></span><i data-glyph="check"></i></button>
           <button type="button" data-model="piano"><i data-glyph="keys"></i><span><b>PianoLM · 自研</b><small>基于 Qwen3 微调的钢琴专项模型，专注音乐学习与练习指导。</small></span><i data-glyph="check"></i></button>
@@ -997,7 +997,7 @@
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const status = document.querySelector('#storageStatus');
-      const expectedCache = 'pianopath-v2.4.6';
+      const expectedCache = 'pianopath-v2.4.7';
       let refreshing = false, updateReady = false;
       const notice = document.querySelector('#pianoUpdateNotice');
       const applyUpdate = document.querySelector('#pianoUpdateApply');

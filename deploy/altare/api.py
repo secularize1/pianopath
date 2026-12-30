@@ -25,7 +25,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-API_VERSION = 13
+API_VERSION = 14
 origin = os.getenv("SITE_ORIGIN", "https://secularize1.github.io")
 context = 8192
 
@@ -697,7 +697,7 @@ def fit(messages, config, template, instruction=system, exchange=None, tools=Non
             turns[at:at] = exchange[1]
         params = dict(messages=turns, chat_template_kwargs=template)
         if tools:
-            params.update(tools=tools, tool_choice="required")
+            params.update(tools=tools, tool_choice="required", parallel_tool_calls=False)
         prompt = manager.backend("apply-template", params)["prompt"]
         check()
         count = len(manager.backend("tokenize", dict(content=prompt, parse_special=True, add_special=True))["tokens"])
@@ -758,7 +758,57 @@ def skip_lookup(question):
     if re.search(r"联网|搜索|查证|搜一下|最新|新闻|search|look up|latest", q):
         return False
     return bool(re.fullmatch(r"(?:你好|您好|谢谢你?|再见|好[的吧]?|hi|hello|thanks|bye)[!！。. ]*", q)
-                or re.match(r"(?:(?:请|帮我|请帮我)\s*)?(?:翻译[：:]|润色[：:]|改写[：:]|总结以下|translate:|rewrite:)", q))
+                or re.match(r"(?:(?:请|帮我|请帮我)\s*)?(?:翻译[：:]|润色[：:]|改写[：:]|总结以下|translate:|rewrite:)", q)
+                or re.fullmatch(r"(?:(?:请|帮我|请帮我)\s*)?(?:写|创作)(?:一)?(?:首(?:(?:小|短)|(?:关于)?(?:春天|夏天|秋天|冬天|友谊|梦想|钢琴|音乐|月亮|星空)(?:的)?)?诗|个(?:小|短|虚构的)?故事)[!！。.]?", q))
+
+
+def stream_search_plan(payload, check=quiet):
+    # Streaming the short tool plan (rather than waiting for one blocking JSON
+    # response) lets a disconnected downstream cancel its occupied model slot.
+    # A tool argument is never sent to the browser or search provider until the
+    # complete SSE response is received and the one allowed call is validated.
+    call = dict(type="function", function=dict(name="", arguments=""))
+    saw_call, completed, reason = False, False, None
+    with manager.request("v1/chat/completions", dict(payload, stream=True, sse_ping_interval=1)) as response:
+        for line in response:
+            check()
+            if not line.startswith(b"data:"):
+                continue
+            raw = line[5:].strip()
+            if raw == b"[DONE]":
+                completed = True
+                break
+            try:
+                event = json.loads(raw)
+                choices = event.get("choices") or []
+                if not choices:
+                    continue
+                if len(choices) != 1:
+                    raise ToolError("tool_call")
+                choice = choices[0]
+                delta = choice.get("delta") or {}
+                fragments = delta.get("tool_calls") or []
+                for fragment in fragments:
+                    if (type(fragment.get("index")) is not int or fragment["index"] != 0
+                            or fragment.get("type") not in (None, "function")):
+                        raise ToolError("tool_call")
+                    saw_call = True
+                    if fragment.get("id") is not None:
+                        call["id"] = call.get("id", "") + fragment["id"]
+                    for key in ("name", "arguments"):
+                        value = (fragment.get("function") or {}).get(key)
+                        if value is not None:
+                            call["function"][key] += value
+                    if (len(call.get("id", "")) > 96 or len(call["function"]["name"]) > 32
+                            or len(call["function"]["arguments"]) > 2048):
+                        raise ToolError("tool_call")
+                reason = choice.get("finish_reason") or reason
+            except (AttributeError, KeyError, TypeError, ValueError):
+                raise ToolError("tool_call")
+    check()
+    if not completed or not saw_call or reason not in ("tool_calls", "stop"):
+        raise ToolError("tool_call")
+    return dict(tool_calls=[call])
 
 
 def call_search(config, messages, emit, performance=None, check=quiet):
@@ -768,21 +818,26 @@ def call_search(config, messages, emit, performance=None, check=quiet):
         emit(searchSkipped=True)
         return None
     started = time.monotonic()
+    emit(phase="planning")
     tools = [SEARCH_TOOL, DIRECT_TOOL]
     fitted = fit(messages[-5:], config, {"enable_thinking":False}, LOOKUP, tools=tools, check=check)
     if not fitted:
         raise ToolError("context")
     payload = payload_for(config, fitted[0], False)
-    payload.update(tools=tools, tool_choice="required", max_tokens=64, temperature=0)
+    payload.update(tools=tools, tool_choice="required", parallel_tool_calls=False, max_tokens=64, temperature=0)
     check()
-    result = manager.backend("v1/chat/completions", payload)
+    message = stream_search_plan(payload, check=check)
     check()
     performance["searchPlanSeconds"] = round(time.monotonic()-started, 2)
-    message = result["choices"][0]["message"]
     calls = message.get("tool_calls")
     if (isinstance(calls, list) and len(calls) == 1 and isinstance(calls[0], dict)
             and calls[0].get("type") == "function" and isinstance(calls[0].get("function"), dict)
             and calls[0]["function"].get("name") == "answer_directly"):
+        try:
+            if json.loads(calls[0]["function"]["arguments"]) != {}:
+                raise ToolError("tool_call")
+        except (ValueError, KeyError, TypeError):
+            raise ToolError("tool_call")
         emit(searchSkipped=True)
         return None
     call = parse_call(message)

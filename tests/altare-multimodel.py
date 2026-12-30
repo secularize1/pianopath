@@ -62,14 +62,35 @@ class H(BaseHTTPRequestHandler):
         if self.path!="/v1/chat/completions":return self.reply({},404)
         if d.get("tools"):
             assert d["tools"][0]["function"]["name"]=="web_search"
-            assert d["tool_choice"]=="required"
+            assert d["tool_choice"]=="required" and d["parallel_tool_calls"] is False
             assert d["messages"][-1]["role"]=="user"
             assert d["tools"][1]["function"]["name"]=="answer_directly"
-            if d["messages"][-1]["content"]=="写首诗":
-                direct=dict(type="function",function=dict(name="answer_directly",arguments="{}"))
-                return self.reply(dict(choices=[dict(message=dict(tool_calls=[direct]))]))
-            call=dict(id="call1",type="function",function=dict(name="web_search",arguments=json.dumps({"query":"Chopin"})))
-            return self.reply(dict(choices=[dict(message=dict(role="assistant",content="",tool_calls=[call]))]))
+            assert d["stream"] is True and d["sse_ping_interval"]==1
+            assert d["max_tokens"]==64 and d["temperature"]==0
+            assert d["reasoning_effort"]=="none"
+            question=d["messages"][-1]["content"]
+            self.send_response(200);self.send_header("Content-Type","text/event-stream");self.end_headers()
+            def emit_plan(delta,reason=None):
+                item={"choices":[{"delta":delta,"finish_reason":reason}]}
+                self.wfile.write(("data: "+json.dumps(item)+"\n\n").encode());self.wfile.flush()
+            if question=="cancel plan before tool":
+                Path("planner-started").touch()
+                try:
+                    for i in range(60):
+                        self.wfile.write(b": ping\n\n");self.wfile.flush();time.sleep(.2)
+                except OSError:
+                    Path("planner-cancelled").touch()
+                    return
+                Path("planner-finished").touch()
+            direct=question=="解释二加二"
+            name="answer_directly" if direct else "web_search"
+            arguments="{}" if direct else json.dumps({"query":"Chopin"})
+            emit_plan({"tool_calls":[{"index":0,"id":"call1","type":"function","function":{"name":name,"arguments":arguments[:6]}}]})
+            emit_plan({"tool_calls":[{"index":1 if question=="multiple plans" else 0,"function":{"arguments":arguments[6:]}}]})
+            emit_plan({},"tool_calls")
+            if question!="incomplete plan":
+                self.wfile.write(b"data: [DONE]\n\n");self.wfile.flush()
+            return
         if any(m["role"]=="tool" for m in d["messages"]):
             turns=d["messages"]
             assert turns[1]==dict(role="user",content="private question")
@@ -334,10 +355,18 @@ class GatewayTests(unittest.TestCase):
                 dict(role="user",content="请问今天的日期是几月几号？")]))
             self.assert_stream(events,"base")
             self.assertTrue(any(e.get("removed")==1 for e in events))
-            for q in ("你好","写首诗"):
+            for q in ("你好","写首诗","请写一首春天的诗","帮我创作一个小故事"):
                 events=self.stream("base",q,search=True,provider=self.health()["search"])
                 self.assert_stream(events,"base")
                 self.assertFalse(any(e.get("phase") in ("planning","searching") for e in events))
+            # A normal model-selected direct response still uses the planner,
+            # whereas an unambiguous creative task avoids it entirely.
+            events=self.stream("base","解释二加二",search=True,provider=self.health()["search"])
+            self.assert_stream(events,"base")
+            self.assertTrue(any(e.get("phase")=="planning" for e in events))
+            self.assertTrue(any(e.get("searchSkipped") for e in events))
+            self.assertFalse(api.skip_lookup("搜索一下再写一首诗"))
+            self.assertFalse(api.skip_lookup("写首关于今天股市的诗"))
             lookup.assert_not_called()
 
     def test_search(self):
@@ -349,6 +378,8 @@ class GatewayTests(unittest.TestCase):
             events = self.stream("base", "private question", search=True, provider=provider)
             lookup.assert_called_once_with("Chopin")
             self.assert_stream(events, "base")
+            phases=[e["phase"] for e in events if e.get("phase") in ("planning","searching")]
+            self.assertEqual(phases,["planning","searching"])
             evidence = next(e for e in events if "sources" in e)
             self.assertEqual(evidence["sources"],[result])
             history = dict(position=0,call=evidence["searchCall"],sources=evidence["sources"])
@@ -376,7 +407,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],13)
+        self.assertEqual(initial["apiVersion"],14)
         self.assertEqual(initial["context"],8192)
         self.assertTrue(all(m["maxTokens"] == 2048 for m in initial["models"]))
         self.assertEqual(initial["stats"]["state"],"cold")
@@ -640,14 +671,52 @@ class GatewayTests(unittest.TestCase):
         self.stream("base")
         emitted=[]
         def check():
-            # The fake planner already returned; cancellation should prevent
-            # any external search, not merely hide its result.
-            if backend.call_args and backend.call_args.args[0]=="v1/chat/completions":
+            # Cancellation during streamed tool fragments should prevent any
+            # external search, not merely hide its result.
+            if request.call_args and request.call_args.args[0]=="v1/chat/completions":
                 raise api.Cancelled()
-        with patch.object(api.manager,"backend",wraps=api.manager.backend) as backend, patch.object(api,"search_web") as lookup:
+        with patch.object(api.manager,"request",wraps=api.manager.request) as request, patch.object(api,"search_web") as lookup:
             with self.assertRaises(api.Cancelled):
                 api.call_search(config,[dict(role="user",content="private question")],lambda **e:emitted.append(e),check=check)
             lookup.assert_not_called()
+
+    def test_invalid_streamed_tool_plans_never_lookup(self):
+        from unittest.mock import patch
+        provider=self.health()["search"]
+        with patch.object(api,"search_web") as lookup:
+            for question in ("incomplete plan","multiple plans"):
+                events=self.stream("base",question,search=True,provider=provider)
+                self.assertEqual(events[-1]["error"],"tool_call")
+                self.assertFalse(any(e.get("searchCall") or e.get("done") for e in events))
+            lookup.assert_not_called()
+        self.assert_stream(self.stream("base"),"base")
+
+    def test_disconnect_during_search_plan_releases_slot(self):
+        from unittest.mock import patch
+        self.assert_stream(self.stream("base"),"base")
+        data=json.dumps(dict(stream=True,variant="base",thinking=False,search=True,
+                    provider=self.health()["search"],messages=[dict(role="user",content="cancel plan before tool")])).encode()
+        with patch.object(api,"search_web") as lookup:
+            conn=socket.create_connection(("127.0.0.1",self.http.server_port),timeout=5)
+            try:
+                request=(f"POST /api/tutor/qwen HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                         f"Content-Type: application/json\r\nOrigin: {api.origin}\r\n"
+                         f"Content-Length: {len(data)}\r\n\r\n").encode()+data
+                conn.sendall(request)
+                deadline=time.monotonic()+3
+                while not (self.root/"planner-started").exists():
+                    self.assertLess(time.monotonic(),deadline);time.sleep(.02)
+                conn.setsockopt(socket.SOL_SOCKET,socket.SO_LINGER,struct.pack("ii",1,0))
+            finally:
+                conn.close()
+            deadline=time.monotonic()+6
+            while self.health()["stats"]["active"] or not (self.root/"planner-cancelled").exists():
+                self.assertLess(time.monotonic(),deadline,"cancelled planner held its slot")
+                time.sleep(.05)
+            self.assertFalse((self.root/"planner-finished").exists())
+            lookup.assert_not_called()
+        self.assert_stream(self.stream("base"),"base")
+        self.assertEqual(self.health()["stats"]["errors"],0)
 
     def test_requests_wait_fifo_and_switch_after_active_finishes(self):
         self.assert_stream(self.stream("piano"),"piano")

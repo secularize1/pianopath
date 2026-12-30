@@ -561,6 +561,7 @@
     selected=id;
     const m=models[id];
     $('aiModelName').textContent=m.name;$('aiBadge').textContent=m.badge;
+    picker.dataset.model=id;picker.setAttribute('aria-label','切换模型，当前 '+m.name);picker.title='切换模型 · '+m.name;
     $('aiMark').replaceChildren(glyph(m.icon));
     field.placeholder='给 '+m.name+' 发消息…';
     for(const b of choices.querySelectorAll('button')){

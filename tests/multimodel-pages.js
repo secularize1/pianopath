@@ -86,12 +86,20 @@ const path=require('node:path');
       const menu=await page.locator('#aiChoices').boundingBox();
       assert.ok(menu.x>=0&&menu.x+menu.width<=width+1,'model menu outside viewport '+width);
       assert.ok(menu.y+menu.height<=721,'model menu too tall '+width);
+      const pickerBox=await page.locator('#aiPicker').boundingBox();
+      const iconBox=await page.locator('#aiMark').boundingBox();
+      assert.ok(pickerBox.x>=0&&pickerBox.x+pickerBox.width<=width+1&&pickerBox.height>=44,'model entry outside viewport '+width);
+      assert.ok(iconBox&&iconBox.width>=24,'model icon missing '+width);
+      assert.notEqual(await page.locator('#aiPicker').evaluate(e=>getComputedStyle(e).borderTopWidth),'0px');
+      assert.equal(await page.locator('#aiPicker').getAttribute('aria-label'),'切换模型，当前 PianoLM');
     }
     await page.setViewportSize({width:360,height:720});
     if(process.env.PIANO_PREVIEW_SCREENSHOT)await page.screenshot({path:process.env.PIANO_PREVIEW_SCREENSHOT});
     await page.click('[data-model=gemma4]');
     assert.equal(await page.locator('#aiModelName').innerText(),'Gemma 4 E2B');
     assert.equal(await page.locator('#aiBadge').innerText(),'推荐');
+    assert.equal(await page.locator('#aiPicker').getAttribute('data-model'),'gemma4');
+    assert.equal(await page.locator('#aiPicker').getAttribute('aria-label'),'切换模型，当前 Gemma 4 E2B');
     await page.getByText('试试从新的角度探索').waitFor();
     assert.equal(requests.length,0,'choosing does not start a model download');
     await page.evaluate(()=>{

@@ -25,7 +25,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-API_VERSION = 9
+API_VERSION = 10
 origin = os.getenv("SITE_ORIGIN", "https://secularize1.github.io")
 context = 8192
 
@@ -70,9 +70,13 @@ if threads not in tuple(map(str, range(1, 9))) or batch_threads not in tuple(map
 SLOTS = int(os.getenv("PIANO_SLOTS") or default_slots())
 if SLOTS not in (1, 2):
     raise ValueError("PIANO_SLOTS must be 1 or 2")
-IDLE_SECONDS = int(os.getenv("PIANO_IDLE_SECONDS", "300"))
+IDLE_OVERRIDE = os.getenv("PIANO_IDLE_SECONDS") or None
+IDLE_SECONDS = int(IDLE_OVERRIDE or "300")
 if not 0 <= IDLE_SECONDS <= 86400:
     raise ValueError("PIANO_IDLE_SECONDS must be 0..86400")
+CACHE_RAM_MAX = int(os.getenv("PIANO_CACHE_RAM_MIB", "2048"))
+if not 0 <= CACHE_RAM_MAX <= 8192:
+    raise ValueError("PIANO_CACHE_RAM_MIB must be 0..8192")
 LOAD_SECONDS = int(os.getenv("PIANO_LOAD_SECONDS", "180"))
 DOWNLOAD_SECONDS = int(os.getenv("PIANO_DOWNLOAD_SECONDS", "1800"))
 if not 1 <= LOAD_SECONDS <= 1800 or not 1 <= DOWNLOAD_SECONDS <= 7200:
@@ -228,13 +232,73 @@ class Artifacts:
                 tmp.unlink(missing_ok=True)
 
 
+MIB = 1024**2
+
+
+@dataclass(frozen=True)
+class MemoryState:
+    limit: int
+    used: int
+    reclaimable: int
+
+    @property
+    def available(self):
+        return max(0, min(self.limit, self.limit - self.used + self.reclaimable))
+
+
+def read_memory(root=Path("/sys/fs/cgroup")):
+    """Conservative cgroup v2 estimate; never assume host RAM is available."""
+    try:
+        limit = int((root / "memory.max").read_text().strip())
+        used = int((root / "memory.current").read_text().strip())
+        if limit <= 0 or used < 0:
+            return None
+    except (OSError, ValueError):
+        return None
+    try:
+        fields = dict(row.split() for row in (root / "memory.stat").read_text().splitlines())
+        reclaimable = min(used, max(0, int(fields.get("inactive_file", 0))))
+    except (OSError, ValueError):
+        reclaimable = 0
+    return MemoryState(limit, used, reclaimable)
+
+
+def cache_ram_budget(config, memory, slots, adapter_bytes=0, maximum=None):
+    """Bound extra saved prompts, distinct from the active 8K slot's KV."""
+    maximum = CACHE_RAM_MAX if maximum is None else maximum
+    if memory is None:
+        return min(maximum, 256)
+    # Conservative estimate, not an allocation promise. Weight bytes plus
+    # per-slot KV/scratch reserve, adapter and 512 MiB fixed safety headroom.
+    reserve = config.artifact.size + adapter_bytes + (1024*slots + 1024)*MIB
+    spare = max(0, memory.available - reserve)
+    # Allocate at most half the estimated spare RAM to reusable prompt states.
+    return min(maximum, int(spare // (2*MIB)))
+
+
+def idle_timeout(memory, override=IDLE_OVERRIDE):
+    if override is not None:
+        return int(override)
+    if memory is None:
+        return IDLE_SECONDS
+    # Reuse a warm worker longer when comfortably below its cgroup limit;
+    # release only while idle under tight memory pressure, never mid-request.
+    if memory.available < 256*MIB:
+        return 30
+    if memory.available >= 1024*MIB:
+        return 900
+    return IDLE_SECONDS
+
+
 class ModelManager:
     """One llama-server subprocess at a time, never two resident families."""
     def __init__(self, root=ROOT, artifacts=None, popen=subprocess.Popen,
-                 opener=urlopen, port=UPSTREAM_PORT, binary=LLAMA):
+                 opener=urlopen, port=UPSTREAM_PORT, binary=LLAMA, memory_reader=read_memory):
         self.root, self.port, self.binary = Path(root), port, binary
         self.artifacts = artifacts or Artifacts(self.root)
         self.popen, self.opener = popen, opener
+        self.memory_reader = memory_reader
+        self.cache_ram_mib = None
         self.key = secrets.token_hex(32)
         self.slow_until = 0
         self.operation = threading.Lock()
@@ -278,16 +342,18 @@ class ModelManager:
             else:
                 proc.wait()
         self.proc, self.family, self.variant = None, None, None
+        self.cache_ram_mib = None
         self.state = "cold"
 
     def idle(self):
-        if not IDLE_SECONDS or not self.operation.acquire(blocking=False):
+        if not self.operation.acquire(blocking=False):
             return
         try:
             with condition:
                 if waiting:
                     return
-            if self.proc is not None and (not self.alive() or time.monotonic() - self.last_used >= IDLE_SECONDS):
+            timeout = idle_timeout(self.memory_reader())
+            if self.proc is not None and (not self.alive() or (timeout and time.monotonic() - self.last_used >= timeout)):
                 self.stop()
         finally:
             self.operation.release()
@@ -296,7 +362,9 @@ class ModelManager:
         proc, variant, family = self.proc, self.variant, self.family
         resident = self.state == "ready" and proc is not None and proc.poll() is None
         data = dict(state=self.state, resident=family if resident else None,
-                    activeModel=variant if resident else None)
+                    activeModel=variant if resident else None,
+                    cacheRamMiB=self.cache_ram_mib if resident else None,
+                    idleSeconds=idle_timeout(self.memory_reader()))
         if proc is not None and proc.poll() is None:
             try:
                 for line in Path(f"/proc/{proc.pid}/status").read_text().splitlines():
@@ -346,8 +414,11 @@ class ModelManager:
         previous = self.family
         self.stop()
         self.state = "loading"
+        adapter_bytes = (self.root / "piano.gguf").stat().st_size if config.family == "qwen3" else 0
+        self.cache_ram_mib = cache_ram_budget(config, self.memory_reader(), SLOTS, adapter_bytes)
         cmd = [str(self.root / self.binary), "-m", str(weights),
                "-t", threads, "-tb", batch_threads, "-c", str(config.context * SLOTS), "-np", str(SLOTS), "--cont-batching",
+               "--cache-ram", str(self.cache_ram_mib),
                "--jinja", "--reasoning", "auto", "--reasoning-budget", "256",
                "--log-disable", "--host", "127.0.0.1", "--port", str(self.port)]
         if config.family == "qwen3":

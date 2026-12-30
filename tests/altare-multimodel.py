@@ -34,6 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 argv=sys.argv
 slots=int(argv[argv.index("-np")+1])
 assert slots in (1,2) and int(argv[argv.index("-c")+1])==8192*slots and "--cont-batching" in argv
+assert 0 <= int(argv[argv.index("--cache-ram")+1]) <= 8192
 weight=Path(argv[argv.index("-m")+1]).name
 family="gemma4" if "gemma" in weight else "qwen35" if "3.5" in weight else "qwen3"
 if Path("fail-"+family).exists():
@@ -152,6 +153,44 @@ class ThreadTests(unittest.TestCase):
         self.assertFalse(api.payload_for(api.MODELS["base"],[],False,seed=42)["cache_prompt"])
 
 
+class MemoryTests(unittest.TestCase):
+    def test_cgroup_read_conservative(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            self.assertIsNone(api.read_memory(root))
+            (root/"memory.max").write_text(str(4*1024**3))
+            (root/"memory.current").write_text(str(2*1024**3))
+            (root/"memory.stat").write_text(f"file {api.MIB*500}\ninactive_file {api.MIB*100}\n")
+            memory=api.read_memory(root)
+            self.assertEqual(memory.available, 2148*api.MIB)
+            (root/"memory.stat").write_text("bad")
+            self.assertEqual(api.read_memory(root).available, 2*1024**3)
+            (root/"memory.max").write_text("max")
+            self.assertIsNone(api.read_memory(root))
+
+    def test_budget_respects_model_and_memory(self):
+        m=api.MemoryState
+        sample=m(4*1024**3,512*api.MIB,256*api.MIB)
+        small=api.cache_ram_budget(api.MODELS["base"],sample,1,maximum=2048)
+        big=api.cache_ram_budget(api.MODELS["gemma4"],sample,1,maximum=2048)
+        self.assertGreater(small,0)
+        self.assertEqual(big,0)
+        self.assertLess(api.cache_ram_budget(api.MODELS["base"],sample,2,maximum=2048),small)
+        self.assertLess(api.cache_ram_budget(api.MODELS["base"],sample,1,adapter_bytes=128*api.MIB,maximum=2048),small)
+        abundant=m(32*1024**3,1024*api.MIB,0)
+        self.assertEqual(api.cache_ram_budget(api.MODELS["base"],abundant,1,maximum=2048),2048)
+        self.assertEqual(api.cache_ram_budget(api.MODELS["base"],None,1,maximum=1000),256)
+        self.assertEqual(api.cache_ram_budget(api.MODELS["base"],abundant,1,maximum=0),0)
+
+    def test_idle_timeout(self):
+        m=api.MemoryState
+        self.assertEqual(api.idle_timeout(m(4096*api.MIB,4000*api.MIB,0),override=None),30)
+        self.assertEqual(api.idle_timeout(m(4096*api.MIB,2000*api.MIB,0),override=None),900)
+        self.assertEqual(api.idle_timeout(m(4096*api.MIB,3600*api.MIB,0),override=None),300)
+        self.assertEqual(api.idle_timeout(None,override=None),300)
+        self.assertEqual(api.idle_timeout(m(4096*api.MIB,4000*api.MIB,0),override="0"),0)
+
+
 class ArtifactTests(unittest.TestCase):
     def test_download_verified_then_reused_and_corruption_not_promoted(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -207,7 +246,7 @@ class GatewayTests(unittest.TestCase):
         self.addCleanup(stub.stop)
         self.original_manager=api.manager
         self.artifacts=FakeArtifacts(self.root)
-        api.manager=api.ModelManager(self.root,artifacts=self.artifacts,port=free_port(),binary=exe.name)
+        api.manager=api.ModelManager(self.root,artifacts=self.artifacts,port=free_port(),binary=exe.name,memory_reader=lambda:None)
         with api.condition:
             api.waiting.clear();api.recent.clear()
             api.stats.clear();api.stats.update(served=0,restarts=0,switches=0,fallbacks=0,errors=0,models={})
@@ -325,7 +364,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],9)
+        self.assertEqual(initial["apiVersion"],10)
         self.assertEqual(initial["context"],8192)
         self.assertTrue(all(m["maxTokens"] == 2048 for m in initial["models"]))
         self.assertEqual(initial["stats"]["state"],"cold")
@@ -441,6 +480,35 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(self.health()["stats"]["state"],"cold")
         self.assert_stream(self.stream("gemma4"),"gemma4")
         self.assertIsNot(old,api.manager.proc)
+
+    def test_warm_retention_and_pressure_never_interrupt_active(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from unittest.mock import patch
+        m=api.MemoryState
+        # Capacity known and enough memory: retain the same process past 5 min.
+        api.manager.memory_reader=lambda:m(8*1024**3,2*1024**3,0)
+        self.assert_stream(self.stream("base"),"base")
+        old=api.manager.proc
+        h=self.health()["stats"]
+        self.assertEqual(h["idleSeconds"],900)
+        self.assertEqual(h["cacheRamMiB"],int(old.args[old.args.index("--cache-ram")+1]))
+        api.manager.last_used=time.monotonic()-301
+        api.manager.idle()
+        self.assertIs(api.manager.proc,old)
+        # Tight memory shortens idle retention; a running generation is protected.
+        api.manager.memory_reader=lambda:m(4096*api.MIB,4000*api.MIB,0)
+        with ThreadPoolExecutor(1) as pool:
+            active=pool.submit(self.stream,"base","slow")
+            deadline=time.monotonic()+2
+            while self.health()["stats"]["active"]!=1:
+                self.assertLess(time.monotonic(),deadline);time.sleep(.01)
+            api.manager.idle()
+            self.assertIs(api.manager.proc,old)
+            self.assert_stream(active.result(),"base")
+        api.manager.last_used=time.monotonic()-31
+        api.manager.idle()
+        self.assertIsNone(api.manager.proc)
+        self.assertIsNone(self.health()["stats"]["cacheRamMiB"])
 
     def test_context_trim_and_reject_invalid_or_disallowed_requests(self):
         events=self.post({"stream":True,"model":"qwen35","messages":[

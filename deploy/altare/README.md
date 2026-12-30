@@ -67,7 +67,7 @@ python3 update.py --prepare-models gemma4 qwen35
 PORT=8787 python3 update.py --upgrade
 ```
 
-升级只替换 Python 接口脚本，保留原权重、Cloudflare 隧道和私有 LoRA。先生成带时间戳的 api.py.backup-*，再停止本目录里的旧接口进程。新版 /health 返回 apiVersion: 9，并完成一次既有 PianoLM 的短生成才确认升级。若启动或短生成失败则还原并尝试重启旧接口。脚本不会升级 llama.cpp 二进制、重置数据或重建隧道。
+升级只替换 Python 接口脚本，保留原权重、Cloudflare 隧道和私有 LoRA。先生成带时间戳的 api.py.backup-*，再停止本目录里的旧接口进程。新版 /health 返回 apiVersion: 10，并完成一次既有 PianoLM 的短生成才确认升级。若启动或短生成失败则还原并尝试重启旧接口。脚本不会升级 llama.cpp 二进制、重置数据或重建隧道。
 
 ```bash
 curl http://127.0.0.1:8787/health
@@ -78,7 +78,7 @@ curl -N http://127.0.0.1:8787/api/tutor/qwen   -H 'Origin: https://secularize1.g
 
 ### 状态、排队与故障处理
 
-- 同时只驻留一个 llama-server。PianoLM 和 Qwen3 原版共享基座（每次请求单独设置适配器权重）；切换到其他模型前终止并等待旧进程释放资源。默认闲置 300 秒释放；设置 PIANO_IDLE_SECONDS=0 禁用闲置释放。
+- 同时只驻留一个 llama-server。PianoLM 和 Qwen3 原版共享基座（每次请求单独设置适配器权重）；切换到其他模型前终止并等待旧进程释放资源。API v10 按 cgroup 可用内存决定闲置释放：至少 1 GiB 余量时保留 900 秒，低于 256 MiB 时空闲 30 秒释放，其他或未知时保持 300 秒。设置 PIANO_IDLE_SECONDS 可覆盖（0 禁用闲置卸载）。
 - 下载使用固定 URL、文件长度和 SHA-256，校验通过后才原子地替换目标文件。校验失败/下载中断不会覆盖现用权重；清理临时 .part 文件。Gemma 启动失败时，优先尝试原先驻留的模型，再回退 PianoLM；响应明确标注 requested/model/fallback，不能把回退回复标记成所选模型。旧版 piano/base 请求不跨模型回退。
 - 8K 窗口（8192 token）包含系统提示、对话模板、历史及最多 2048 token 回复。逐模型计算真实 tokenizer 长度；只裁剪完整旧轮次，当前问题过长则返回 context 错误。
 - 同一基座按资源分配 1 或 2 路连续批处理，每路仍为 8192 token。含等待合计最多四条请求、最多等待 180 秒、全局每分钟 10 次。流式输出仍是 NDJSON；新增下载/校验/加载、排队、实际模型和心跳事件。未流式请求仍只允许空闲时执行。
@@ -119,3 +119,10 @@ cd /root/zhiyin &&
 - `/health.stats.models.<id>` 以及流式完成事件的 `performance` 分别记录 `prepareSeconds`、`promptSeconds`、`promptTokensEvaluated`、`cachedPromptTokens`、`promptTokensPerSecond`、`decodeSeconds`、`decodedTokens`、`decodeTokensPerSecond`、`firstModelSeconds`、`reasoningWaitSeconds`、`searchPlanSeconds`、`searchLookupSeconds` 和 `totalSeconds`。其中思考等待仅表示观察到隐藏推理与可见正文之间的时间差，不回传隐藏内容；原生计时缺项返回 null，不把端到端均速冒充解码速度。
 - 保留四款模型、权重、8K 上下文、单次 2048 token 输出和既有隧道。KV 量化、LoRA 合并和更低精度权重尚未经真实模型验证，不自动改变模型权重或量化格式。
 - 升级后执行 `curl -fsS http://127.0.0.1:8787/health`，检查 API v9、slots、threads、batchThreads。使用同一模型、同一短问题，在关闭思考和联网时分别测冷启动、热启动和带历史的后续请求；对比缓存命中、预填充与解码速率。并发能力应单独测量，不把两路请求的总吞吐量视为单路生成速率。
+
+## API v10：内存预算与暖驻留
+
+- llama.cpp b13758 的额外 RAM prompt cache（`--cache-ram`）与活动槽内的 8K KV 不同。V10 根据有限 cgroup v2 内存、当前用量、可回收 inactive_file、权重与 LoRA 文件大小、槽数和保守的 KV/运行时预留，分配至多剩余估计空间的一半给额外缓存，默认最高 2048 MiB。识别不到有限配额时保守上限 256 MiB；紧张时可为 0，仍保留活动槽的上下文和前缀复用。不再采用不考虑小沙盒实际配额的默认 8192 MiB 缓存上限。
+- `PIANO_CACHE_RAM_MIB=0..8192` 可设缓存上限，自动预算仍不会突破估计可用空间。该估计不是保证；应通过实际 RAM 和长会话时的缓存命中进行校准，不将 cgroup 文件缓存与模型 RSS 重复相加。
+- 空闲且有足够 RAM 时让已加载模型保留 15 分钟，减少重载；内存紧张时尽快释放；有排队或生成中的请求时不会执行闲置卸载。显式 `PIANO_IDLE_SECONDS` 仍优先。所有模型保持单驻留基座，不增加并发 CPU 争用。
+- `/health.stats.cacheRamMiB` 是当前 worker 的额外缓存配置上限，不是已占用量；`idleSeconds` 是当前空闲释放阈值。无需公开内存配额或宿主机细节，仍用 RSS 和已有 native timing 判断效果。

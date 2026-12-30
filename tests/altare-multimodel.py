@@ -102,7 +102,7 @@ class H(BaseHTTPRequestHandler):
         if d["messages"][-1]["content"]=="请问今天的日期是几月几号？":
             assert len(d["messages"])==2 and d["reasoning_effort"]=="none"
             assert "Asia/Shanghai" in d["messages"][0]["content"]
-        assert d["max_tokens"]==2048
+        assert d["max_tokens"]==4096
         assert d["cache_prompt"] is (not ("seed" in d))
         if family=="qwen3":
             assert "lora" in d
@@ -407,9 +407,9 @@ class GatewayTests(unittest.TestCase):
 
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],14)
+        self.assertEqual(initial["apiVersion"],15)
         self.assertEqual(initial["context"],8192)
-        self.assertTrue(all(m["maxTokens"] == 2048 for m in initial["models"]))
+        self.assertTrue(all(m["maxTokens"] == 4096 for m in initial["models"]))
         self.assertEqual(initial["stats"]["state"],"cold")
         self.assertEqual([m["id"] for m in initial["models"]],["piano","base","gemma4","qwen35"])
         self.assertEqual(self.artifacts.calls,[])
@@ -582,13 +582,16 @@ class GatewayTests(unittest.TestCase):
 
     def test_context_trim_and_reject_invalid_or_disallowed_requests(self):
         events=self.post({"stream":True,"model":"qwen35","messages":[
-            {"role":"user","content":"x"*6500},{"role":"assistant","content":"old"},
+            {"role":"user","content":"x"*4500},{"role":"assistant","content":"old"},
             {"role":"user","content":"new"}]})
         self.assert_stream(events,"qwen35")
         self.assertEqual(next(e["removed"] for e in events if "removed" in e),1)
-        # 6500 current-turn tokens fit the old output budget, not the new one.
-        rejected=self.stream("qwen35","x"*6500)
+        # 4500 current-turn fixture tokens fit the old 2048-output budget, not 4096.
+        rejected=self.stream("qwen35","x"*4500)
         self.assertTrue(any(e.get("error")=="context" for e in rejected))
+        fitting=self.stream("qwen35","x"*3600)
+        self.assert_stream(fitting,"qwen35")
+        self.assertLessEqual(next(e["tokens"] for e in fitting if "tokens" in e)+4096+8,8192)
         for data,code,site in [
             ({"stream":True,"variant":"../model","messages":[]},400,api.origin),
             ({"q":"hi"},403,"https://invalid.example"),

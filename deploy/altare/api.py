@@ -25,7 +25,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-API_VERSION = 14
+API_VERSION = 15
 origin = os.getenv("SITE_ORIGIN", "https://secularize1.github.io")
 context = 8192
 
@@ -116,7 +116,7 @@ class Model:
     top_p: float
     top_k: int
     repeat_penalty: float = 1.05
-    max_tokens: int = 2048
+    max_tokens: int = 4096
     context: int = context
     lora: float | None = None
 

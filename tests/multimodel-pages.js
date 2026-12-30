@@ -18,11 +18,11 @@ const path=require('node:path');
       if(url.startsWith('https://api.example.com/')){
         if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
         if(url.endsWith('/health'))return route.fulfill({headers,json:modern?{
-          apiVersion:2,ok:true,stream:'ndjson',context:8192,variants:true,models:[
-            {id:'piano',context:8192,cached:true,resident:true,thinking:true},
-            {id:'base',context:8192,cached:true,resident:true,thinking:true},
-            {id:'gemma4',context:8192,cached:modern!=='missing',resident:false,thinking:true},
-            {id:'qwen35',context:8192,cached:true,resident:false,thinking:true}]
+          apiVersion:15,ok:true,stream:'ndjson',context:8192,variants:true,models:[
+            {id:'piano',context:8192,maxTokens:4096,cached:true,resident:true,thinking:true},
+            {id:'base',context:8192,maxTokens:4096,cached:true,resident:true,thinking:true},
+            {id:'gemma4',context:8192,maxTokens:4096,cached:modern!=='missing',resident:false,thinking:true},
+            {id:'qwen35',context:8192,maxTokens:4096,cached:true,resident:false,thinking:true}]
         }:{ok:true,stream:'ndjson',context:8192,variants:true}});
         const data=req.postDataJSON();requests.push(data);
         let events;
@@ -195,6 +195,18 @@ const path=require('node:path');
     await page.waitForSelector('#aiPicker:enabled');
     await ask('继续练习','正在回复');
     assert.equal(requests.at(-1).variant,'gemma4');
+    await page.click('#aiPicker');await page.click('[data-model=piano]');
+    assert.match(await page.locator('#aiMode').innerText(),/4096/);
+    await page.evaluate(()=>{
+      window.pianoTimeouts=[];
+      const native=window.setTimeout.bind(window);
+      window.setTimeout=(callback,delay,...args)=>{window.pianoTimeouts.push(delay);return native(callback,delay,...args);};
+    });
+    await ask('长回答测试','正在回复');
+    assert.equal(requests.at(-1).variant,'piano');
+    const times=await page.evaluate(()=>window.pianoTimeouts);
+    assert.ok(times.includes(3600000),'4096-token PianoLM request has extended ceiling');
+    assert.ok(times.includes(90000),'long request keeps idle heartbeat timeout');
     assert.deepEqual(errors,[]);
     console.log('Multimodel Pages UI: availability, mobile layout, NDJSON progress, fallback identity and saved history passed');
   } finally {await browser.close();}

@@ -703,7 +703,9 @@
     if(probe){mode.textContent='正在连接在线知音…';return;}
     if(!available(selected)){mode.textContent=models[selected].name+' 暂不可用，请切换模型';return;}
     if(selected!==chat.preferredModel){mode.textContent='单轮模式 · 暂用 PianoLM';return;}
-    mode.textContent=info.stream==='ndjson'?'流式输出 · '+info.context+' tokens':'单轮模式 · 最多 100 字';
+    const cap=catalog(selected)?.maxTokens;
+    mode.textContent=info.stream==='ndjson'?'流式输出 · '+info.context+' tokens'+(Number.isInteger(cap)?' · 输出 ≤ '+cap:''):'单轮模式 · 最多 100 字';
+    mode.title=mode.textContent;
   }
   const web=$('aiWeb');
   function resetSearch(){
@@ -1042,8 +1044,11 @@
       if(chat===owner)status();
     }
     const start=performance.now();
-    const extended=info.stream==='ndjson'&&newer(selected);
-    const timer=setTimeout(()=>ctl.abort(),extended?40*60*1000:420000);
+    const longOutput=Number(catalog(selected)?.maxTokens)>=4096;
+    const extended=info.stream==='ndjson'&&(newer(selected)||longOutput);
+    // 4096 tokens can take more than seven minutes even on the small models.
+    // Keep the heartbeat idle limit; the absolute cap is separate.
+    const timer=setTimeout(()=>ctl.abort(),extended?(longOutput?60:40)*60*1000:420000);
     let idleTimer=null;
     function heartbeat(){
       if(!extended)return;

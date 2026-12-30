@@ -793,7 +793,7 @@
         <div class="form-actions"><button type="submit" class="btn btn-primary">保存计划</button></div>
       </form>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 2.4.8 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
+      <div class="app-version">琴阶 2.4.9 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -952,7 +952,15 @@
         <textarea id="aiInput" rows="1" aria-label="给在线知音发消息" placeholder="给 PianoLM 发消息…" required></textarea>
         <small id="aiProvider" hidden></small>
         <div class="aiToolbar">
-          <label id="aiReason"><input type="checkbox" id="aiThink"><i data-glyph="bulb"></i>思考</label>
+          <div id="aiReasonWrap" hidden>
+            <label id="aiReason"><input type="checkbox" id="aiThink"><i data-glyph="bulb"></i>思考</label>
+            <button id="aiEffortToggle" type="button" aria-controls="aiEffortPanel" aria-expanded="false" hidden><i data-glyph="bulb"></i><span id="aiEffortName">轻度</span><i data-glyph="down"></i></button>
+            <div id="aiEffortPanel" hidden><div class="aiEffortHeading"><strong>推理强度</strong><span id="aiEffortCurrent">轻度</span></div>
+              <input id="aiEffortRange" type="range" min="0" max="3" step="1" value="0" aria-label="推理强度" aria-valuetext="轻度">
+              <div class="aiEffortTicks" aria-hidden="true"><span data-effort="0">轻度</span><span data-effort="1">中</span><span data-effort="2">高</span><span data-effort="3">MAX</span></div>
+              <small id="aiEffortHint">不启用额外思考，优先快速回答</small>
+            </div>
+          </div>
           <label id="aiWebLabel"><input type="checkbox" id="aiWeb" aria-describedby="aiProvider"><i data-glyph="globe"></i>联网搜索<span id="aiWebHint" hidden>需升级</span></label>
           <small id="aiMode" role="status"></small>
           <button id="aiSubmit" type="submit" aria-label="发送" data-glyph="arrow"></button>
@@ -997,7 +1005,7 @@
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const status = document.querySelector('#storageStatus');
-      const expectedCache = 'pianopath-v2.4.8';
+      const expectedCache = 'pianopath-v2.4.9';
       let refreshing = false, updateReady = false;
       const notice = document.querySelector('#pianoUpdateNotice');
       const applyUpdate = document.querySelector('#pianoUpdateApply');

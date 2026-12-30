@@ -391,7 +391,7 @@
   const $=id=>document.getElementById(id);
   const dialog=$('aiChat'), feed=$('aiFeed'), field=$('aiInput'), mode=$('aiMode');
   const send=$('aiSubmit'), key='pianopath.chat.v1';
-  const fresh=(preferredModel='piano')=>({name:'',turns:[],preferredModel});
+  const fresh=(preferredModel='piano')=>({name:'',turns:[],preferredModel,preferredReasoning:'light'});
   let chats=[],chat,probe,info={},editing=null,clearing=false;
   // Transient UI and requests stay out of the saved history.
   const sessions=new WeakMap();
@@ -512,6 +512,39 @@
     qwen35:{name:'Qwen3.5-4B',badge:'推理',icon:'qwen',title:'一起深入理解问题',
       topics:[['中文解释','什么是节拍与节奏的区别？'],['逻辑推理','如何高效安排一周的练琴与学习？'],['编程学习','用 Python 写一个简单的节拍计算器']]}
   };
+  const efforts=['light','medium','high','max'];
+  const effortNames=['轻度','中','高','MAX'];
+  const effortHints=['不启用额外思考，优先快速回答','适合日常分析与问答','增加思考预算，适合复杂问题','最高思考预算，等待可能更长'];
+  const effortRange=$('aiEffortRange'),effortButton=$('aiEffortToggle'),effortPanel=$('aiEffortPanel');
+  const supportsEffort=()=>efforts.every(id=>Number.isInteger(info.reasoningLevels?.[id]));
+  function effortIndex(){return Math.max(0,efforts.indexOf(chat.preferredReasoning));}
+  function showEffort(open){
+    effortPanel.hidden=!open;effortButton.setAttribute('aria-expanded',String(open));
+    if(open)effortRange.focus({preventScroll:true});
+  }
+  function syncReason(){
+    const visible=!!info.variants&&catalog(selected)?.thinking!==false;
+    const advanced=visible&&supportsEffort();
+    $('aiReasonWrap').hidden=!visible;$('aiReason').hidden=!visible||advanced;effortButton.hidden=!advanced;
+    const i=effortIndex();
+    $('aiThink').checked=i>0;effortRange.value=i;effortRange.setAttribute('aria-valuetext',effortNames[i]);
+    effortRange.style.setProperty('--effort-progress',`${i/3*100}%`);
+    $('aiEffortName').textContent=$('aiEffortCurrent').textContent=effortNames[i];
+    $('aiEffortHint').textContent=effortHints[i];
+    effortButton.setAttribute('aria-label','推理强度，当前 '+effortNames[i]);
+    effortButton.dataset.active=String(i>0);
+    for(const tick of effortPanel.querySelectorAll('[data-effort]'))tick.classList.toggle('selected',Number(tick.dataset.effort)===i);
+    if(!advanced)showEffort(false);
+  }
+  function selectEffort(i){
+    if(session().task||!Number.isInteger(i)||i<0||i>=efforts.length)return;
+    chat.preferredReasoning=efforts[i];syncReason();persist();
+  }
+  effortButton.onclick=()=>showEffort(effortPanel.hidden);
+  effortRange.oninput=()=>selectEffort(Number(effortRange.value));
+  effortPanel.querySelectorAll('[data-effort]').forEach(tick=>tick.onclick=()=>selectEffort(Number(tick.dataset.effort)));
+  $('aiThink').onchange=()=>selectEffort($('aiThink').checked?1:0);
+  dialog.addEventListener('click',e=>{if(!e.target.closest('#aiReasonWrap'))showEffort(false);});
   const newer=id=>id==='gemma4'||id==='qwen35';
   const catalog=id=>Array.isArray(info.models)?info.models.find(m=>m&&m.id===id):null;
   function available(id){
@@ -552,7 +585,7 @@
     const hint=$('aiModelHint');
     hint.hidden=available('gemma4')&&available('qwen35');
     hint.textContent='部分模型暂不可用，其他模型仍可正常选择。';
-    $('aiReason').hidden=!info.variants||catalog(selected)?.thinking===false;
+    syncReason();
   }
   function menu(show){
     choices.hidden=!show;picker.setAttribute('aria-expanded',String(show));
@@ -567,7 +600,7 @@
     for(const b of choices.querySelectorAll('button')){
       b.setAttribute('aria-pressed',String(b.dataset.model===id));
     }
-    $('aiReason').hidden=!info.variants||catalog(id)?.thinking===false;
+    syncReason();showEffort(false);
     menu(false);
     if(feed.querySelector('.welcome'))welcome();
   }
@@ -580,6 +613,7 @@
   dialog.addEventListener('click',e=>{if(!e.target.closest('#aiOptions'))menu(false);});
   dialog.addEventListener('cancel',e=>{
     if(target){e.preventDefault();closeMore(true);}
+    else if(!effortPanel.hidden){e.preventDefault();showEffort(false);effortButton.focus();}
     else if(!choices.hidden){e.preventDefault();menu(false);picker.focus();}
     else if(dialog.classList.contains('show-side')){e.preventDefault();dialog.classList.remove('show-side');}
   });
@@ -798,7 +832,8 @@
     send.replaceChildren(glyph(value?'stop':'arrow'));
     send.title=value?'停止':'发送';
     send.setAttribute('aria-label',send.title);
-    field.disabled=$('aiThink').disabled=value;
+    field.disabled=$('aiThink').disabled=effortButton.disabled=effortRange.disabled=value;
+    if(value)showEffort(false);
     picker.disabled=value||!!probe;
     const tools=info.stream==='ndjson'&&info.searchTool===true&&['wiki','brave'].includes(info.search);
     web.disabled=value||!!probe||!tools;
@@ -814,14 +849,13 @@
     if(search.value){search.value='';if(c===chat)filterChats();}
     if(feed.childElementCount){
       if(c===chat)return;
-      Object.assign(session(),{draft:field.value,editing,top:feed.scrollTop,think:$('aiThink').checked});
+      Object.assign(session(),{draft:field.value,editing,top:feed.scrollTop});
     }
     resetSearch();
     chat=c;
     const state=session();
     editing=state.editing;field.value=state.draft;
     feed.replaceChildren();
-    if(state.think!==undefined)$('aiThink').checked=state.think;
     restoreModel();
     if(!c.turns.length&&!state.task&&!state.failure&&!c.interrupted)welcome();
     c.turns.forEach(render);
@@ -1027,7 +1061,7 @@
     const searching=web.checked&&!web.disabled;
     resetSearch();
     if(editing!==null){
-      const branch={preferredModel:selected,name:chat.name.slice(0,28)+' · 分支',turns:structuredClone(chat.turns.slice(0,editing))};
+      const branch={preferredModel:selected,preferredReasoning:chat.preferredReasoning,name:chat.name.slice(0,28)+' · 分支',turns:structuredClone(chat.turns.slice(0,editing))};
       editing=null;field.value='';
       chats.unshift(branch);openChat(branch);
     }
@@ -1066,7 +1100,12 @@
     messages.push({role:'user',content:q});
     while(messages.length>1&&new Blob([JSON.stringify(messages)]).size>155000)messages.splice(0,2);
     const request=modern?{stream:true,messages}:{q};
-    if(modern&&info.variants)Object.assign(request,{variant:selected,thinking:!$('aiReason').hidden&&$('aiThink').checked});
+    if(modern&&info.variants){
+      const enabled=!$('aiReasonWrap').hidden;
+      const level=enabled?efforts[effortIndex()]:'light';
+      Object.assign(request,{variant:selected,thinking:level!=='light'});
+      if(supportsEffort())request.reasoningLevel=level;
+    }
     if(modern)request.timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
     let sources=[],searchCall,eventCut=0,searchSkipped=false;
     if(searching)Object.assign(request,{search:true,provider:info.search});
@@ -1083,7 +1122,7 @@
     }
     const requested=request.variant||'piano';
     let actual=requested,answer='',first='',inputTokens=0,stats=models[requested].name,switched=false,queueSeconds=null,loadSeconds=null;
-    let fallbackNotice='',outputNode=null;
+    let fallbackNotice='',outputNode=null,actualEffort=request.reasoningLevel;
     // The server can verify, load or switch a model before its first token.
     // Those are internal implementation details, not chat messages.
     const ordinaryPending=request.thinking?'思考中':'正在回复';
@@ -1135,6 +1174,7 @@
         if(!answer)pending(switched?fallbackNotice:ordinaryPending);
       }
       if(event.tokens){
+        if(efforts.includes(event.reasoningLevel))actualEffort=event.reasoningLevel;
         eventCut=event.removed||0;inputTokens=event.tokens;
         const ctx=catalog(actual)?.context||info.context;
         progress('上下文 '+event.tokens+' / '+ctx+' tokens'+(event.removed?' · 已省略 '+event.removed+' 轮':''));
@@ -1151,7 +1191,8 @@
         progress((fallbackNotice?fallbackNotice+' · ':'')+'首字 '+first+' 秒'+(event.speed?' · '+(info.apiVersion>=9?'解码 ':'约 ')+event.speed+' tokens/s':''));
       }
       if(event.done){
-        if(request.thinking)stats+=' · 思考';
+        if(actualEffort)stats+=' · 推理 '+effortNames[efforts.indexOf(actualEffort)];
+        else if(request.thinking)stats+=' · 思考';
         stats+=' · 首字 '+first+' 秒';
         if(event.output)stats+=' · 输入 '+inputTokens+' / 输出 '+event.output+' tokens'+(event.speed?' · '+event.speed+' tokens/s':'');
         if(queueSeconds!==null&&queueSeconds>0)stats+=' · 排队 '+queueSeconds+' 秒';

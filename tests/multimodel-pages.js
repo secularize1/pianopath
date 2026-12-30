@@ -18,7 +18,7 @@ const path=require('node:path');
       if(url.startsWith('https://api.example.com/')){
         if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
         if(url.endsWith('/health'))return route.fulfill({headers,json:modern?{
-          apiVersion:15,ok:true,stream:'ndjson',context:8192,variants:true,models:[
+          apiVersion:16,reasoningLevels:{light:0,medium:256,high:1024,max:2048},ok:true,stream:'ndjson',context:8192,variants:true,models:[
             {id:'piano',context:8192,maxTokens:4096,cached:true,resident:true,thinking:true},
             {id:'base',context:8192,maxTokens:4096,cached:true,resident:true,thinking:true},
             {id:'gemma4',context:8192,maxTokens:4096,cached:modern!=='missing',resident:false,thinking:true},
@@ -122,6 +122,7 @@ const path=require('node:path');
     await ask('三连音怎么练？','正在回复');
     assert.equal(requests[0].variant,'gemma4');
     assert.equal(requests[0].stream,true);
+    assert.equal(requests[0].reasoningLevel,'light');
     await page.getByText('来自 Gemma 的回答。').waitFor();
     assert.equal(await page.locator('.aiByline').last().innerText(),'Gemma 4 E2B');
     const details=page.locator('.aiActions details').last();
@@ -139,10 +140,22 @@ const path=require('node:path');
     await page.click('[data-model=qwen35]');
     assert.equal(await page.locator('#aiModelName').innerText(),'Qwen3.5-4B');
     assert.equal(await page.locator('#aiBadge').innerText(),'推理');
-    await page.check('#aiThink');
+    assert.equal(await page.locator('#aiEffortName').innerText(),'轻度');
+    await page.click('#aiEffortToggle');
+    assert.deepEqual(await page.locator('.aiEffortTicks span').allTextContents(),['轻度','中','高','MAX']);
+    const slider=page.locator('#aiEffortRange');
+    const panel=await page.locator('#aiEffortPanel').boundingBox();
+    assert.ok(panel.x>=0&&panel.x+panel.width<=361&&panel.y>=0,'effort slider fits mobile screen');
+    if(process.env.PIANO_EFFORT_SCREENSHOT)await page.screenshot({path:process.env.PIANO_EFFORT_SCREENSHOT});
+    await slider.press('End');assert.equal(await slider.getAttribute('aria-valuetext'),'MAX');
+    await slider.press('ArrowLeft');assert.equal(await slider.getAttribute('aria-valuetext'),'高');
+    await slider.press('ArrowLeft');assert.equal(await slider.getAttribute('aria-valuetext'),'中');
+    await slider.press('End');
+    await page.click('#aiEffortToggle');
     await ask('如何计算节拍？','思考中');
     assert.equal(requests[1].variant,'qwen35');
     assert.equal(requests[1].thinking,true);
+    assert.equal(requests[1].reasoningLevel,'max');
     await page.getByText('由 PianoLM 回答。').waitFor();
     assert.equal(await page.locator('.aiByline').last().innerText(),'PianoLM');
     await page.locator('.aiActions details summary').last().click();
@@ -155,6 +168,7 @@ const path=require('node:path');
     assert.equal(stored[0].turns[1].requestedModel,'qwen35');
     assert.equal(stored[0].turns[1].model,'piano');
     assert.equal(stored[0].preferredModel,'qwen35');
+    assert.equal(stored[0].preferredReasoning,'max');
     // Simulate history created before model preferences were stored.
     await page.evaluate(()=>{
       const key='pianopath.chat.v1',history=JSON.parse(localStorage.getItem(key));
@@ -168,6 +182,7 @@ const path=require('node:path');
     const modelName=()=>page.locator('#aiModelName').innerText();
     await page.waitForSelector('#aiPicker:enabled');
     assert.equal(await modelName(),'Qwen3.5-4B');
+    assert.equal(await page.locator('#aiEffortName').innerText(),'MAX');
     await page.click('#aiQuick');
     await page.click('#aiPicker');
     await page.click('[data-model=gemma4]');

@@ -25,9 +25,11 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-API_VERSION = 15
+API_VERSION = 16
 origin = os.getenv("SITE_ORIGIN", "https://secularize1.github.io")
 context = 8192
+# A reasoning budget is part of the 4096-token output, not extra context.
+REASONING_LEVELS = {"light": 0, "medium": 256, "high": 1024, "max": 2048}
 
 
 def cpu_capacity(cpu_max=Path("/sys/fs/cgroup/cpu.max"), allowed=None):
@@ -864,9 +866,11 @@ def snapshot():
     return data
 
 
-def payload_for(config, messages, thinking, seed=None):
+def payload_for(config, messages, thinking, seed=None, reasoning_level=None):
+    level = reasoning_level or ("medium" if thinking else "light")
     payload = dict(messages=messages, **config.sampling(),
-                   chat_template_kwargs={"enable_thinking":thinking}, cache_prompt=True)
+                   chat_template_kwargs={"enable_thinking":thinking}, cache_prompt=True,
+                   reasoning_budget_tokens=REASONING_LEVELS[level])
     if not thinking:
         payload["reasoning_effort"] = "none"
     if config.lora is not None:
@@ -915,6 +919,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, ok=True, apiVersion=API_VERSION, search=SEARCH, searchTool=True,
                    model=MODELS[data.get("activeModel") or "piano"].name,
                    stream="ndjson", context=context, variants=True, seeded=True,
+                   reasoningLevels=REASONING_LEVELS, defaultReasoning="light",
                    models=manager.catalog(), stats=data)
 
     def parse(self):
@@ -939,6 +944,11 @@ class Handler(BaseHTTPRequestHandler):
         thinking = data.get("thinking", False)
         if type(thinking) is not bool or (seed is not None and (type(seed) is not int or not 0 <= seed < 2**31)):
             return 400, None
+        level = data.get("reasoningLevel", "medium" if thinking else "light")
+        if (not isinstance(level, str) or level not in REASONING_LEVELS
+                or ("thinking" in data and thinking != (level != "light"))):
+            return 400, None
+        thinking = level != "light"
         if stream:
             messages = data["messages"]
             if not isinstance(messages, list) or len(messages) % 2 != 1 or len(messages) > 201:
@@ -955,7 +965,7 @@ class Handler(BaseHTTPRequestHandler):
                 return 400, None
             messages = [{"role":"user","content":q.strip()}]
         history = read_history(data["searchHistory"], messages) if "searchHistory" in data else None
-        return 200, (stream, requested, messages, thinking, seed, search, history, data.get("timeZone"))
+        return 200, (stream, requested, messages, thinking, level, seed, search, history, data.get("timeZone"))
 
     def begin_stream(self):
         self.close_connection = True
@@ -1020,7 +1030,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400)
         if status != 200:
             return self.reply(status)
-        stream, requested, messages, thinking, seed, search, history, zone = params
+        stream, requested, messages, thinking, level, seed, search, history, zone = params
         reason = pressure() if requested == "qwen35" else None
         target = "base" if reason else requested
         ticket = object()
@@ -1097,7 +1107,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.emit(searchSkipped=True)
                 omitted = len(messages) // 2
                 messages = messages[-1:]
-                thinking, exchange = False, None
+                thinking, level, exchange = False, "light", None
                 instruction = dict(role="system", content="按时钟简答。")
                 clock = clock_context(zone)
             else:
@@ -1112,9 +1122,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.emit(error="context") if stream else self.reply(413, error="context")
             performance["prepareSeconds"] = round(time.monotonic()-preparation_start, 2)
             turns, cut, count = fitted
-            payload = payload_for(config, turns, thinking, seed)
+            payload = payload_for(config, turns, thinking, seed, reasoning_level=level)
             if stream:
-                return self.stream_chat(actual, payload, cut + omitted, count, queue_seconds, load_seconds, received, performance)
+                return self.stream_chat(actual, payload, cut + omitted, count, queue_seconds, load_seconds, received, performance, level)
             started = time.monotonic()
             result = manager.backend("v1/chat/completions", payload)
             answer = result["choices"][0]["message"]["content"].strip()
@@ -1158,10 +1168,10 @@ class Handler(BaseHTTPRequestHandler):
                 condition.notify_all()
 
     def stream_chat(self, actual, payload, cut, count, queue_seconds, load_seconds,
-                    received, performance):
+                    received, performance, level):
         started, first, first_model, first_reasoning = time.monotonic(), None, None, None
         reason, usage, timings, completed = None, {}, {}, False
-        self.emit(tokens=count, removed=cut, model=actual)
+        self.emit(tokens=count, removed=cut, model=actual, reasoningLevel=level, reasoningBudget=REASONING_LEVELS[level])
         payload = dict(payload, stream=True, stream_options={"include_usage": True},
                        timings_per_token=True, sse_ping_interval=1)
         with manager.request("v1/chat/completions", payload) as response:

@@ -2868,3 +2868,22 @@ body:has(#aiChat[open]){overflow:hidden}
 #aiChat .aiText a.aiCitation{display:inline-block;min-width:1.45em;margin:0 .14em;padding:0 .25em;vertical-align:.2em;border-radius:1em;text-align:center;text-decoration:none;background:#93dbcd22;color:var(--mint);font-size:.73em;line-height:1.45}
 #aiChat .aiText a.aiCitation:hover{background:#93dbcd42}
 #aiChat .aiSources small{display:block;line-height:1.65;margin:0 0 10px;overflow-wrap:anywhere}
+
+/* Four discrete reasoning levels, with an actual keyboard/touch range control. */
+#aiReasonWrap{position:relative;flex:none;min-width:0}
+#aiChat #aiEffortToggle{gap:5px;border:1px solid #a1c6cd4a;border-radius:18px;color:#c4d7da;padding:5px 9px;min-height:34px;font-size:13px;background:#213943}
+#aiChat #aiEffortToggle:is([data-active=true],[aria-expanded=true]){border-color:#9ae7d288;color:var(--mint);background:#8de2cc19}
+#aiChat #aiEffortToggle i:last-child svg{width:12px;height:12px}
+#aiEffortPanel{position:absolute;bottom:calc(100% + 12px);left:0;z-index:4;width:min(270px,calc(100vw - 54px));padding:15px;box-sizing:border-box;border:1px solid #79a9ad65;border-radius:16px;background:#1b333e;box-shadow:0 12px 37px #04151dbb}
+.aiEffortHeading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:11px;color:#eff8f5}
+.aiEffortHeading strong{font-size:14px}
+#aiEffortCurrent{font-size:12px;color:var(--mint);font-weight:650}
+#aiEffortRange{appearance:none;-webkit-appearance:none;display:block;width:100%;height:6px;border:0;border-radius:8px;margin:14px 0 8px;padding:0;background:linear-gradient(90deg,var(--mint) 0 var(--effort-progress,0%),#46636a var(--effort-progress,0%) 100%);cursor:pointer;touch-action:pan-y}
+#aiEffortRange::-webkit-slider-thumb{appearance:none;width:19px;height:19px;border-radius:50%;border:2px solid #c8fae8;background:#78c9b6;box-shadow:0 2px 8px #06181b88}
+#aiEffortRange::-moz-range-thumb{width:16px;height:16px;border-radius:50%;border:2px solid #c8fae8;background:#78c9b6}
+#aiEffortRange:focus-visible{outline:2px solid #b4eddb;outline-offset:7px}
+.aiEffortTicks{display:flex;justify-content:space-between;margin:0 -2px 9px;color:#9bb6be;font-size:12px}
+.aiEffortTicks span{cursor:pointer;padding:4px 2px}
+.aiEffortTicks .selected{color:var(--mint);font-weight:700}
+#aiChat #aiEffortHint{display:block;line-height:1.5;color:#b2c8ce;border-top:1px solid #ffffff12;padding-top:8px}
+@media(max-width:420px){#aiChat #aiEffortToggle{padding:5px 7px;gap:3px}}

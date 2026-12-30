@@ -66,7 +66,7 @@ class H(BaseHTTPRequestHandler):
             assert d["messages"][-1]["role"]=="user"
             assert d["tools"][1]["function"]["name"]=="answer_directly"
             assert d["stream"] is True and d["sse_ping_interval"]==1
-            assert d["max_tokens"]==64 and d["temperature"]==0
+            assert d["max_tokens"]==64 and d["temperature"]==0 and d["reasoning_budget_tokens"]==0
             assert d["reasoning_effort"]=="none"
             question=d["messages"][-1]["content"]
             self.send_response(200);self.send_header("Content-Type","text/event-stream");self.end_headers()
@@ -103,6 +103,12 @@ class H(BaseHTTPRequestHandler):
             assert len(d["messages"])==2 and d["reasoning_effort"]=="none"
             assert "Asia/Shanghai" in d["messages"][0]["content"]
         assert d["max_tokens"]==4096
+        q=d["messages"][-1]["content"]
+        if q.startswith("effort "):
+            expected={"light":0,"medium":256,"high":1024,"max":2048}[q.split()[1]]
+            assert d["reasoning_budget_tokens"]==expected
+            assert d["chat_template_kwargs"]["enable_thinking"] is (expected>0)
+        assert d["reasoning_budget_tokens"] in (0,256,1024,2048)
         assert d["cache_prompt"] is (not ("seed" in d))
         if family=="qwen3":
             assert "lora" in d
@@ -407,8 +413,9 @@ class GatewayTests(unittest.TestCase):
 
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],15)
+        self.assertEqual(initial["apiVersion"],16)
         self.assertEqual(initial["context"],8192)
+        self.assertEqual(initial["reasoningLevels"],{"light":0,"medium":256,"high":1024,"max":2048})
         self.assertTrue(all(m["maxTokens"] == 4096 for m in initial["models"]))
         self.assertEqual(initial["stats"]["state"],"cold")
         self.assertEqual([m["id"] for m in initial["models"]],["piano","base","gemma4","qwen35"])
@@ -425,6 +432,18 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(h["stats"]["served"],4)
         self.assertEqual(h["stats"]["models"]["qwen35"]["tokensPerSecond"],12.0)
         self.assertIn("rssMiB",h["stats"])
+
+    def test_reasoning_levels_and_legacy_toggle(self):
+        for level,budget in api.REASONING_LEVELS.items():
+            events=self.stream("base","effort "+level,reasoningLevel=level)
+            self.assert_stream(events,"base")
+            selected=next(e for e in events if "tokens" in e)
+            self.assertEqual((selected["reasoningLevel"],selected["reasoningBudget"]),(level,budget))
+        legacy=self.stream("base","effort medium",thinking=True)
+        self.assertEqual(next(e["reasoningBudget"] for e in legacy if "tokens" in e),256)
+        for invalid in ({"reasoningLevel":"ultra"},{"reasoningLevel":[]},{"reasoningLevel":"max","thinking":False}):
+            with self.assertRaises(HTTPError) as error:self.stream("base",**invalid)
+            self.assertEqual(error.exception.code,400)
 
     def test_native_timing_and_missing_data(self):
         events=self.stream("base",thinking=True)

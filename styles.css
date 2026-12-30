@@ -2666,7 +2666,7 @@ body:has(#aiChat[open]){overflow:hidden}
 #aiChat svg{display:block;flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 #aiChat small{color:var(--sub);font-size:12px;line-height:1.6}
 #aiSide{display:flex;flex-direction:column;position:relative;flex:none;width:min(268px,86vw);padding:0 10px;background:#0b151c;border-right:1px solid #ffffff0d;box-sizing:border-box;color:#e1e7e9;font-size:14px}
-.aiBrand,#aiMain header,.aiControls,.aiToolbar,.aiActions,.aiByline,.aiLocal label,.aiSearch{display:flex;align-items:center}
+.aiBrand,#aiMain header,.aiControls,.aiToolbar,.aiActions,.aiByline,.aiLocal,.aiSearch{display:flex;align-items:center}
 .aiBrand{height:66px;flex:none;gap:10px;padding:0 4px 0 11px;font-size:16px}
 #aiChat .aiBrand svg{width:21px;height:21px}
 .aiBrand i{color:var(--mint)}
@@ -2696,12 +2696,8 @@ body:has(#aiChat[open]){overflow:hidden}
 #aiChat #aiMore button{width:100%;height:38px;justify-content:flex-start;padding:0 10px}
 #aiChat #aiDelete{color:#ff9696}
 .aiLocal{padding:16px 10px max(18px,env(safe-area-inset-bottom));border-top:1px solid #ffffff10}
-.aiLocal label{gap:11px;cursor:pointer}
+.aiLocal{gap:11px}
 .aiLocal small{display:block}
-#aiSave{appearance:none;flex:none;width:32px;height:18px;border-radius:12px;background:#46545d;cursor:pointer;margin:0 0 0 auto;padding:0;border:0}
-#aiSave:before{content:'';display:block;width:12px;height:12px;margin:3px;border-radius:50%;background:white}
-#aiSave:checked{background:#3d917e}
-#aiSave:checked:before{transform:translateX(14px)}
 #aiMain{flex:1;min-width:0;display:flex;flex-direction:column}
 #aiMain header{height:74px;flex:none;padding:0 26px;gap:6px;border-bottom:1px solid var(--line);position:relative;z-index:2}
 #aiOptions{position:relative}

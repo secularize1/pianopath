@@ -115,9 +115,9 @@ const path=require('node:path');
       assert.equal(await page.evaluate(()=>streams[3].signal.aborted),true);
       assert.equal(await input.inputValue(),'new draft');
       assert.equal(await page.locator('#aiList>div').count(),1);
-      // Opt-in saved history restores an interrupted reply and retry draft,
+      // Default local history restores an interrupted reply and retry draft,
       // while failed assistant text never becomes a model context turn.
-      await page.evaluate(()=>{const save=document.getElementById('aiSave');save.checked=true;save.dispatchEvent(new Event('change'));});
+      assert.equal(await page.locator('#aiSave').count(),0);
       await click(width<=900?'Quick':'New');
       await ask('断线测试');
       await emit(4,{delta:'部分回答仍可找回'});
@@ -170,14 +170,26 @@ const path=require('node:path');
       const finished=await page.evaluate(()=>JSON.parse(localStorage.getItem('pianopath.chat.v1')).find(c=>c.lastActive));
       assert.equal(finished.turns.length,2);
       assert.equal(finished.interrupted,undefined);
-      await page.evaluate(()=>{const save=document.getElementById('aiSave');save.checked=false;save.dispatchEvent(new Event('change'));});
+      // The switch is gone, but deletion must remove saved history as before.
+      if(width<=900)await click('Menu');
+      await page.click('#aiList .selected .aiDots');
+      page.once('dialog',dialog=>dialog.accept());
+      await click('Delete');
+      const remaining=await page.evaluate(()=>JSON.parse(localStorage.getItem('pianopath.chat.v1')));
+      assert.ok(!remaining.some(c=>c.turns.some(t=>t.q==='刷新测试')));
+      await page.reload({waitUntil:'domcontentloaded'});
+      await click('Open');
+      assert.equal(await feed.getByText('重新生成',{exact:true}).count(),0);
+      await page.locator('#aiMode').filter({hasText:'8192'}).waitFor();
+      await ask('清除全部数据测试');await emit(0,{delta:'不要重新保存'});
+      await feed.getByText('不要重新保存').waitFor();
+      await page.evaluate(()=>{
+        window.dispatchEvent(new Event('piano:clear-local-data'));
+        localStorage.clear();
+        window.dispatchEvent(new PageTransitionEvent('pagehide'));
+      });
+      assert.ok(await page.evaluate(()=>streams[0].signal.aborted));
       assert.equal(await page.evaluate(()=>localStorage.getItem('pianopath.chat.v1')),null);
-      await ask('不保存测试');await emit(1,{delta:'不得写入存储'});
-      await feed.getByText('不得写入存储').waitFor();
-      await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
-      assert.equal(await page.evaluate(()=>localStorage.getItem('pianopath.chat.v1')),null);
-      await click('Submit');
-      await feed.getByText(/已停止生成/).waitFor();
       assert.deepEqual(errors,[]);
       await page.close();
       console.log('Chat streaming passed',width);

@@ -64,7 +64,7 @@ const path=require('node:path');
     assert.equal(await page.locator('.aiSources a').count(),2);
     assert.deepEqual(await page.locator(".aiSources summary").allTextContents(),["回答引用 · 1","未引用的搜索结果 · 1"]);
     await page.click('#aiMenu');
-    await page.check('#aiSave');
+    assert.equal(await page.locator('#aiSave').count(),0);
     await page.reload({waitUntil:'domcontentloaded'});
     await page.setViewportSize({width:1200,height:800});
     await open();

@@ -141,7 +141,7 @@ const path=require('node:path');
     await page.getByText(/从 Qwen3.5-4B 回退/).waitFor();
     assert.equal(await page.locator('#aiModelName').innerText(),'Qwen3.5-4B','fallback is per request');
     await page.click('#aiMenu');
-    await page.check('#aiSave');
+    assert.equal(await page.locator('#aiSave').count(),0);
     const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('pianopath.chat.v1')));
     assert.equal(stored[0].turns[0].model,'gemma4');
     assert.equal(stored[0].turns[1].requestedModel,'qwen35');

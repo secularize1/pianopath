@@ -5959,9 +5959,10 @@
     document.querySelector('#clearAllData')?.addEventListener('click', () => {
       confirmAction({
         title: '清除全部本地数据？',
-        body: '计划、打卡、最佳成绩与账户同步队列都会从这台设备移除，且无法恢复。',
+        body: '计划、打卡、最佳成绩、在线知音对话与账户同步队列都会从这台设备移除，且无法恢复。',
         confirmLabel: '清除全部数据',
         onConfirm: async () => {
+          window.dispatchEvent(new Event('piano:clear-local-data'));
           localStorage.clear();
           await deleteRecordingDatabase();
           location.reload();

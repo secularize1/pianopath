@@ -390,10 +390,10 @@
 (()=>{
   const $=id=>document.getElementById(id);
   const dialog=$('aiChat'), feed=$('aiFeed'), field=$('aiInput'), mode=$('aiMode');
-  const send=$('aiSubmit'), save=$('aiSave'), key='pianopath.chat.v1';
+  const send=$('aiSubmit'), key='pianopath.chat.v1';
   const fresh=(preferredModel='piano')=>({name:'',turns:[],preferredModel});
-  let chats=[],chat,probe,info={},editing=null;
-  // Transient UI and requests stay out of the optional saved history.
+  let chats=[],chat,probe,info={},editing=null,clearing=false;
+  // Transient UI and requests stay out of the saved history.
   const sessions=new WeakMap();
   function session(c=chat){
     if(!sessions.has(c))sessions.set(c,{draft:c.interrupted?.q||'',editing:null,top:0,follow:true});
@@ -403,7 +403,6 @@
     const stored=JSON.parse(localStorage.getItem(key));
     if(Array.isArray(stored)){
       chats=stored.filter(c=>c&&Array.isArray(c.turns)&&typeof c.name==='string');
-      save.checked=true;
     }
   }catch{}
   // Preserve earlier paired replies as ordinary, separate conversations.
@@ -425,8 +424,8 @@
   if(!chats.length)chats.push(fresh());
   chat=chats.find(c=>c.lastActive===true)||chats[0];
   function persist(){
-    $('aiStorage').textContent=save.checked?'本机共享浏览器可见':'刷新后不保留';
-    if(!save.checked)return;
+    if(clearing)return;
+    $('aiStorage').textContent='同一浏览器的使用者可见';
     try{localStorage.setItem(key,JSON.stringify(chats.map(c=>{
       const checkpoint=session(c).task?.checkpoint;
       // A running response is recoverable, but never a committed model turn.
@@ -434,21 +433,24 @@
     })));}
     catch{$('aiStorage').textContent='保存失败，请检查浏览器存储空间';}
   }
-  // Mobile browsers sometimes suspend before firing unload. Save only when
-  // opted in and a response is active; normal streaming does not write storage.
+  // Mobile browsers sometimes suspend before firing unload. Checkpoint active
+  // responses; normal streaming does not write storage on every token.
   function checkpointActive(){
-    if(save.checked&&chats.some(c=>session(c).task?.checkpoint))persist();
+    if(chats.some(c=>session(c).task?.checkpoint))persist();
   }
+  // Clearing site data must not be undone by a background answer or pagehide.
+  window.addEventListener('piano:clear-local-data',()=>{
+    clearing=true;
+    for(const c of chats){
+      const state=session(c),task=state.task;
+      state.task=null;
+      task?.ctl.abort();
+    }
+  });
   window.addEventListener('pagehide',checkpointActive);
   document.addEventListener('visibilitychange',()=>{
     if(document.visibilityState==='hidden')checkpointActive();
   });
-  save.onchange=()=>{
-    if(!save.checked){
-      try{localStorage.removeItem(key);}catch{save.checked=true;return;}
-    }
-    persist();
-  };
   function el(tag,text='',cls=''){
     const node=document.createElement(tag);
     node.textContent=text;
@@ -1012,6 +1014,7 @@
   }
   $('aiForm').onsubmit=async e=>{
     e.preventDefault();
+    if(clearing)return;
     if(session().task){
       const task=session().task;
       task.stopped=true;task.ctl.abort();return;

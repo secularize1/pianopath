@@ -60,6 +60,38 @@ class H(BaseHTTPRequestHandler):
         if self.path=="/apply-template":return self.reply({"prompt":json.dumps(d["messages"],ensure_ascii=False)})
         if self.path=="/tokenize":return self.reply({"tokens":[0]*min(len(d["content"]),20000)})
         if self.path!="/v1/chat/completions":return self.reply({},404)
+        if d["messages"][0].get("content")=="Harness fixture":
+            # Native Chat Completions format (without website persona/clock).
+            assert d["messages"][0]["role"]=="system"
+            assert 1 <= d["max_tokens"] <= 4096
+            if family=="qwen3":
+                actual="piano" if d["lora"][0]["scale"]==1 else "base"
+            else:
+                actual=family
+            question=d["messages"][-1]["content"]
+            if question=="harness slow":time.sleep(.8)
+            choice={"role":"assistant","content":actual}
+            reason="stop"
+            if d.get("tools"):
+                assert d["tools"][0]["function"]["name"]=="lookup"
+                if d["messages"][-1]["role"]=="tool":
+                    assert d["messages"][-1]["tool_call_id"]=="call_harness"
+                else:
+                    choice={"role":"assistant","content":None,"tool_calls":[{"id":"call_harness","type":"function","function":{"name":"lookup","arguments":"{}"}}]}
+                    reason="tool_calls"
+            base={"id":"chatcmpl-fixture","model":"internal-model","created":123}
+            if not d.get("stream"):
+                return self.reply(dict(base,object="chat.completion",choices=[{"index":0,"message":choice,"finish_reason":reason}],usage={"prompt_tokens":32,"completion_tokens":2,"total_tokens":34}))
+            self.send_response(200);self.send_header("Content-Type","text/event-stream");self.end_headers()
+            def emit(event):
+                self.wfile.write(("data: "+json.dumps(dict(base,object="chat.completion.chunk",**event))+"\n\n").encode());self.wfile.flush()
+            emit({"choices":[{"index":0,"delta":choice,"finish_reason":None}]})
+            emit({"choices":[{"index":0,"delta":{},"finish_reason":reason}]})
+            if d.get("stream_options",{}).get("include_usage"):
+                emit({"choices":[],"usage":{"prompt_tokens":32,"completion_tokens":2,"total_tokens":34}})
+            if question!="harness incomplete":
+                self.wfile.write(b"data: [DONE]\n\n");self.wfile.flush()
+            return
         if d.get("tools"):
             assert d["tools"][0]["function"]["name"]=="web_search"
             assert d["tool_choice"]=="required" and d["parallel_tool_calls"] is False
@@ -147,6 +179,8 @@ ThreadingHTTPServer(("127.0.0.1",port),H).serve_forever()
 
 class FakeArtifacts:
     def __init__(self, root): self.root = root; self.calls = []
+    def valid(self, artifact, progress):
+        return (self.root/artifact.file).is_file()
     def ensure(self, artifact, progress):
         self.calls.append(artifact.file)
         path=self.root / artifact.file
@@ -319,6 +353,116 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(events[-1]["output"],3)
         self.assertTrue(any("tokens" in e for e in events))
 
+    def enable_harness(self):
+        from unittest.mock import patch
+        key = self.root/"harness.key"
+        key.write_text("test_"+"a"*40);key.chmod(0o600)
+        root=patch.object(api,"ROOT",self.root)
+        root.start();self.addCleanup(root.stop)
+        for config in api.MODELS.values():
+            (self.root/config.artifact.file).write_bytes(b"fake")
+        return key.read_text()
+
+    def harness(self,key,model="base",stream=False,**extra):
+        data=dict(model=model,stream=stream,messages=[dict(role="system",content="Harness fixture"),
+                  dict(role="user",content="hello")])
+        data.update(extra)
+        req=Request(self.url+"/v1/chat/completions",data=json.dumps(data).encode(),
+                    headers={"Content-Type":"application/json","Authorization":"Bearer "+key})
+        with urlopen(req,timeout=15) as res:
+            if stream:
+                self.assertIn("text/event-stream",res.headers["Content-Type"])
+                return [line[5:].strip().decode() for line in res if line.startswith(b"data:")]
+            return json.load(res)
+
+    def test_harness_auth_and_models(self):
+        key=self.enable_harness()
+        for supplied in ("", "wrong"):
+            with self.assertRaises(HTTPError) as cm:
+                self.harness(supplied)
+            self.assertEqual(cm.exception.code,401)
+            self.assertEqual(json.load(cm.exception)["error"]["code"],"invalid_api_key")
+        req=Request(self.url+"/v1/models",headers={"Authorization":"Bearer "+key})
+        with urlopen(req) as res:
+            self.assertEqual({m["id"] for m in json.load(res)["data"]},set(api.MODELS))
+        (self.root/"harness.key").chmod(0o644)
+        with self.assertRaises(HTTPError) as cm:
+            urlopen(req)
+        self.assertEqual(cm.exception.code,401)
+        self.assertEqual(self.artifacts.calls,[])
+        self.assertFalse(self.health()["stats"]["busy"])
+
+    def test_harness_chat_and_stream(self):
+        key=self.enable_harness()
+        for model in api.MODELS:
+            answer=self.harness(key,model,max_tokens=32)
+            self.assertEqual(answer["model"],model)
+            self.assertEqual(answer["choices"][0]["message"]["content"],model)
+        events=self.harness(key,"base",True,max_completion_tokens=64,
+                stream_options={"include_usage":True})
+        self.assertEqual(events[-1],"[DONE]")
+        self.assertTrue(all(json.loads(x)["model"]=="base" for x in events[:-1]))
+        self.assertEqual(json.loads(events[-2])["usage"]["completion_tokens"],2)
+        self.assertEqual(self.artifacts.calls,[])
+        self.assert_stream(self.stream("base"),"base")
+
+    def test_harness_tools_and_context(self):
+        key=self.enable_harness()
+        messages=[dict(role="system",content="Harness fixture"),dict(role="user",content="look up")]
+        tools=[dict(type="function",function=dict(name="lookup",parameters={"type":"object"}))]
+        reply=self.harness(key,"qwen35",tools=tools,messages=messages,max_tokens=64)
+        self.assertEqual(reply["choices"][0]["finish_reason"],"tool_calls")
+        messages += [reply["choices"][0]["message"],dict(role="tool",content="result",tool_call_id="call_harness")]
+        self.assertEqual(self.harness(key,"qwen35",tools=tools,messages=messages)["choices"][0]["message"]["content"],"qwen35")
+        result=self.harness(key,"qwen35",True,tools=tools,messages=messages[:2])
+        self.assertEqual(json.loads(result[-2])["choices"][0]["finish_reason"],"tool_calls")
+        messages[1]["content"]="x"*9000
+        with self.assertRaises(HTTPError) as cm:
+            self.harness(key,messages=messages)
+        self.assertEqual(cm.exception.code,400)
+        self.assertEqual(json.load(cm.exception)["error"]["code"],"context_length_exceeded")
+
+    def test_harness_rejects_unsupported_and_missing_model(self):
+        key=self.enable_harness()
+        for kwargs, code in [({"model":"unknown"},404),({"max_tokens":4097},400),
+                            ({"n":2},400),({"lora":[{"id":0,"scale":99}]},400)]:
+            with self.assertRaises(HTTPError) as cm:
+                self.harness(key,**kwargs)
+            self.assertEqual(cm.exception.code,code)
+        (self.root/api.MODELS["qwen35"].artifact.file).unlink()
+        with self.assertRaises(HTTPError) as cm:
+            self.harness(key,"qwen35")
+        self.assertEqual(cm.exception.code,503)
+        self.assertEqual(self.artifacts.calls,[])
+        self.assertFalse(self.health()["stats"]["busy"])
+
+    def test_harness_and_website_share_queue(self):
+        from unittest.mock import patch
+        from concurrent.futures import ThreadPoolExecutor
+        key=self.enable_harness()
+        messages=[dict(role="system",content="Harness fixture"),dict(role="user",content="harness slow")]
+        with patch.object(api,"SLOTS",1):
+            self.assert_stream(self.stream("base"),"base")
+            with ThreadPoolExecutor(2) as pool:
+                api_call=pool.submit(self.harness,key,"base",False,messages=messages)
+                deadline=time.monotonic()+2
+                while self.health()["stats"]["active"]!=1:
+                    self.assertLess(time.monotonic(),deadline);time.sleep(.01)
+                site_call=pool.submit(self.stream,"base")
+                self.assertEqual(api_call.result()["model"],"base")
+                site=site_call.result()
+                self.assert_stream(site,"base")
+                self.assertTrue(any(e.get("queue",0)>0 for e in site))
+        self.assertFalse(self.health()["stats"]["busy"])
+
+    def test_harness_incomplete_stream(self):
+        key=self.enable_harness()
+        messages=[dict(role="system",content="Harness fixture"),dict(role="user",content="harness incomplete")]
+        events=self.harness(key,stream=True,messages=messages)
+        self.assertNotIn("[DONE]",events)
+        self.assertEqual(json.loads(events[-1])["error"]["code"],"upstream")
+        self.assertFalse(self.health()["stats"]["busy"])
+
     def test_brave_request_and_source_filter(self):
         from unittest.mock import patch
         payload = {"web":{"results":[
@@ -413,7 +557,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],16)
+        self.assertEqual(initial["apiVersion"],17)
         self.assertEqual(initial["context"],8192)
         self.assertEqual(initial["reasoningLevels"],{"light":0,"medium":256,"high":1024,"max":2048})
         self.assertTrue(all(m["maxTokens"] == 4096 for m in initial["models"]))

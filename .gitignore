@@ -26,6 +26,7 @@ tests/recording-*.png
 *.gguf
 tunnel.token
 brave.key
+harness.key
 api.py.backup-*
 
 *.gguf.part

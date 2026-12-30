@@ -8,6 +8,8 @@ import json
 import math
 import os
 import secrets
+import select
+import socket
 import shutil
 import signal
 import subprocess
@@ -20,12 +22,13 @@ from pathlib import Path
 from html import unescape
 import re
 from urllib.parse import urlencode, urlsplit
+from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-API_VERSION = 16
+API_VERSION = 17
 origin = os.getenv("SITE_ORIGIN", "https://secularize1.github.io")
 context = 8192
 # A reasoning budget is part of the 4096-token output, not extra context.
@@ -392,7 +395,7 @@ class ModelManager:
                                bytes=config.artifact.size or None))
         return result
 
-    def activate(self, variant, progress=quiet):
+    def activate(self, variant, progress=quiet, allow_download=True):
         if self.closing.is_set():
             raise Cancelled()
         config = MODELS[variant]
@@ -403,7 +406,12 @@ class ModelManager:
             raise ModelUnavailable("model_cooldown")
         # Verify or download before releasing the previous working model.
         try:
-            weights = self.artifacts.ensure(config.artifact, progress)
+            if allow_download:
+                weights = self.artifacts.ensure(config.artifact, progress)
+            else:
+                if not self.artifacts.valid(config.artifact, progress):
+                    raise ModelUnavailable("model_not_cached")
+                weights = self.root / config.artifact.file
         except Cancelled:
             raise
         except Exception:
@@ -880,6 +888,163 @@ def payload_for(config, messages, thinking, seed=None, reasoning_level=None):
     return payload
 
 
+def harness_key():
+    """A private, optional key file (never a browser credential)."""
+    try:
+        path = ROOT / "harness.key"
+        if not path.is_file() or path.is_symlink() or path.stat().st_mode & 0o077:
+            return None
+        with path.open("r", encoding="ascii") as fh:
+            key = fh.read(257).strip()
+        return key if 32 <= len(key) <= 128 and re.fullmatch(r"[A-Za-z0-9_-]+", key) else None
+    except (OSError, UnicodeError):
+        return None
+
+
+class APIError(Exception):
+    def __init__(self, status, code, message):
+        self.status, self.code, self.message = status, code, message
+
+
+def invalid(message):
+    raise APIError(400, "invalid_request", message)
+
+
+def parse_openai(data):
+    """Translate supported Chat Completions fields, not arbitrary llama flags."""
+    if not isinstance(data, dict):
+        invalid("Expected a JSON object.")
+    allowed = {"model", "messages", "stream", "stream_options", "max_tokens",
+               "max_completion_tokens", "temperature", "top_p", "seed", "stop",
+               "frequency_penalty", "presence_penalty", "n", "tools", "tool_choice",
+               "parallel_tool_calls", "response_format", "reasoning_effort",
+               "user", "metadata", "store"}
+    if set(data) - allowed:
+        invalid("Unsupported request parameter.")
+    model = data.get("model")
+    if not isinstance(model, str) or model not in MODELS:
+        raise APIError(404, "model_not_found", "Use a model ID from /v1/models.")
+    stream = data.get("stream", False)
+    if type(stream) is not bool or type(data.get("n", 1)) is not int or data.get("n", 1) != 1:
+        invalid("Only n=1 and boolean stream are supported.")
+    if data.get("store", False) is not False:
+        invalid("Server-side storage is not supported.")
+    raw = data.get("messages")
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 256:
+        invalid("Messages must be a nonempty list (up to 256).")
+    messages = []
+    for original in raw:
+        if not isinstance(original, dict):
+            invalid("Invalid message.")
+        role = original.get("role")
+        if role not in ("system", "developer", "user", "assistant", "tool"):
+            invalid("Unsupported message role.")
+        if set(original) - {"role", "content", "name", "tool_calls", "tool_call_id", "reasoning_content"}:
+            invalid("Unsupported message field.")
+        message = dict(original, role="system" if role == "developer" else role)
+        content = message.get("content")
+        if isinstance(content, list):
+            if not all(isinstance(x, dict) and x.get("type") == "text"
+                       and isinstance(x.get("text"), str) for x in content):
+                invalid("Only text content is supported.")
+            content = "".join(x["text"] for x in content)
+        if content is None and role == "assistant" and message.get("tool_calls"):
+            content = ""
+        if not isinstance(content, str):
+            invalid("Message content must be text.")
+        message["content"] = content
+        if role == "tool" and not isinstance(message.get("tool_call_id"), str):
+            invalid("Tool results require tool_call_id.")
+        if "tool_calls" in message:
+            calls = message["tool_calls"]
+            if role != "assistant" or not isinstance(calls, list) or not all(
+                isinstance(c, dict) and isinstance(c.get("id"), str)
+                and c.get("type") == "function" and isinstance(c.get("function"), dict)
+                and isinstance(c["function"].get("name"), str)
+                and isinstance(c["function"].get("arguments"), str) for c in calls):
+                invalid("Invalid assistant tool_calls.")
+        if "reasoning_content" in message and not isinstance(message["reasoning_content"], str):
+            invalid("Invalid reasoning content.")
+        messages.append(message)
+    if "max_tokens" in data and "max_completion_tokens" in data and data["max_tokens"] != data["max_completion_tokens"]:
+        invalid("Conflicting output token limits.")
+    requested_max = data.get("max_completion_tokens", data.get("max_tokens"))
+    limit = MODELS[model].max_tokens
+    if requested_max is not None and (type(requested_max) is not int or not 1 <= requested_max <= limit):
+        invalid(f"Output token limit must be between 1 and {limit}.")
+    effort = data.get("reasoning_effort", "none")
+    levels = {"none":"light", "minimal":"light", "low":"light", "medium":"medium",
+              "high":"high", "max":"max", "xhigh":"max"}
+    if not isinstance(effort, str) or effort not in levels:
+        invalid("Unsupported reasoning_effort.")
+    level = levels[effort]
+    seed = data.get("seed")
+    if seed is not None and (type(seed) is not int or not 0 <= seed < 2**31):
+        invalid("Invalid seed.")
+    payload = payload_for(MODELS[model], messages, level != "light", seed, reasoning_level=level)
+    payload["max_tokens"] = requested_max if requested_max is not None else limit
+    payload["stream"] = stream
+    for name, low, high in (("temperature", 0, 2), ("top_p", 0, 1),
+                             ("frequency_penalty", -2, 2), ("presence_penalty", -2, 2)):
+        if name in data:
+            value = data[name]
+            if type(value) not in (int, float) or not low <= value <= high:
+                invalid(f"Invalid {name}.")
+            payload[name] = value
+    if "stop" in data and data["stop"] is not None:
+        stops = [data["stop"]] if isinstance(data["stop"], str) else data["stop"]
+        if not isinstance(stops, list) or not 1 <= len(stops) <= 4 or not all(isinstance(x, str) and 0 < len(x) <= 1024 for x in stops):
+            invalid("Invalid stop sequences.")
+        payload["stop"] = stops
+    if "tools" in data:
+        tools = data["tools"]
+        if not isinstance(tools, list) or len(tools) > 64 or not all(
+            isinstance(t, dict) and t.get("type") == "function" and isinstance(t.get("function"), dict)
+            and isinstance(t["function"].get("name"), str)
+            and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", t["function"]["name"])
+            for t in tools):
+            invalid("Only function tools are supported.")
+        if tools:
+            payload["tools"] = tools
+    if "tool_choice" in data:
+        choice = data["tool_choice"]
+        if not (choice in ("none", "auto", "required") if isinstance(choice, str) else
+                isinstance(choice, dict) and choice.get("type") == "function" and
+                isinstance(choice.get("function"), dict) and isinstance(choice["function"].get("name"), str)):
+            invalid("Invalid tool_choice.")
+        payload["tool_choice"] = choice
+    if "parallel_tool_calls" in data:
+        if type(data["parallel_tool_calls"]) is not bool:
+            invalid("Invalid parallel_tool_calls.")
+        payload["parallel_tool_calls"] = data["parallel_tool_calls"]
+    if "response_format" in data:
+        fmt = data["response_format"]
+        if not isinstance(fmt, dict) or fmt.get("type") not in ("text", "json_object", "json_schema"):
+            invalid("Unsupported response_format.")
+        payload["response_format"] = fmt
+    if "stream_options" in data:
+        options = data["stream_options"]
+        if not stream or not isinstance(options, dict) or set(options) - {"include_usage"} or type(options.get("include_usage", False)) is not bool:
+            invalid("Invalid stream_options.")
+        payload["stream_options"] = options
+    if stream:
+        payload["sse_ping_interval"] = 1
+    return model, payload, requested_max
+
+
+def openai_context(payload, model, explicit_max):
+    # Preserve the caller's roles/tool history, and count the actual rendered
+    # prompt. Never trim tool history or add PianoPath's persona/clock.
+    template = {k:payload[k] for k in ("messages", "chat_template_kwargs",
+                "tools", "tool_choice", "parallel_tool_calls") if k in payload}
+    prompt = manager.backend("apply-template", template)["prompt"]
+    count = len(manager.backend("tokenize", dict(content=prompt, parse_special=True, add_special=True))["tokens"])
+    remaining = MODELS[model].context - count - 8
+    if remaining < 1 or (explicit_max is not None and explicit_max > remaining):
+        raise APIError(400, "context_length_exceeded", "Prompt and output limit exceed the 8192-token context.")
+    payload["max_tokens"] = min(payload["max_tokens"], remaining)
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 10
     protocol_version = "HTTP/1.1"
@@ -913,6 +1078,12 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(204 if health or self.allowed() else 403)
 
     def do_GET(self):
+        if self.path == "/v1/models":
+            if self.openai_authorized():
+                self.reply(200, object="list", data=[
+                    dict(id=model, object="model", created=0, owned_by="pianopath")
+                    for model in MODELS])
+            return
         if self.path != "/health":
             return self.reply(404)
         data = snapshot()
@@ -920,6 +1091,7 @@ class Handler(BaseHTTPRequestHandler):
                    model=MODELS[data.get("activeModel") or "piano"].name,
                    stream="ndjson", context=context, variants=True, seeded=True,
                    reasoningLevels=REASONING_LEVELS, defaultReasoning="light",
+                   openaiCompatible=harness_key() is not None,
                    models=manager.catalog(), stats=data)
 
     def parse(self):
@@ -1021,7 +1193,181 @@ class Handler(BaseHTTPRequestHandler):
             except Cancelled:
                 return
 
+    def openai_error(self, status, code, message):
+        kind = ("authentication_error" if status == 401 else "rate_limit_error" if status == 429
+                else "server_error" if status >= 500 else "invalid_request_error")
+        error = dict(message=message, type=kind, code=code, param=None)
+        if getattr(self, "openai_stream_started", False):
+            self.openai_event(dict(error=error))
+        else:
+            self.reply(status, error=error)
+
+    def openai_authorized(self):
+        key = harness_key()
+        supplied = self.headers.get("Authorization", "")
+        if not key or not secrets.compare_digest(supplied.encode(), ("Bearer " + key).encode()):
+            self.openai_error(401, "invalid_api_key", "Missing or invalid API key.")
+            return False
+        return True
+
+    def openai_check_client(self):
+        # No response exists during queueing; detect a disconnected client
+        # without reading or consuming its HTTP request bytes.
+        if select.select([self.connection], [], [], 0)[0]:
+            try:
+                if not self.connection.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT):
+                    raise Cancelled()
+            except BlockingIOError:
+                pass
+
+    def openai_event(self, event):
+        try:
+            raw = b"data: [DONE]\n\n" if event is None else (
+                "data: " + json.dumps(event, ensure_ascii=False) + "\n\n").encode()
+            self.wfile.write(raw)
+            self.wfile.flush()
+        except OSError as exc:
+            raise Cancelled() from exc
+
+    def openai_post(self):
+        if not self.openai_authorized():
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 160000 or self.headers.get_content_type() != "application/json":
+                raise APIError(413, "invalid_request", "Expected JSON up to 160 KB.")
+            model, payload, explicit_max = parse_openai(json.loads(self.rfile.read(size)))
+        except APIError as exc:
+            return self.openai_error(exc.status, exc.code, exc.message)
+        except (ValueError, TypeError, KeyError, RecursionError, OSError):
+            return self.openai_error(400, "invalid_request", "Invalid JSON request.")
+        ticket, received = object(), time.monotonic()
+        with condition:
+            while recent and recent[0] < received - 60:
+                recent.popleft()
+            rejected = len(recent) >= 10 or len(waiting) >= 4
+            if not rejected:
+                recent.append(received)
+                waiting.append(ticket)
+                targets[ticket] = model
+        if rejected:
+            return self.openai_error(429, "rate_limit_exceeded", "Inference queue is full; retry later.")
+        try:
+            deadline = received + 180
+            while True:
+                self.openai_check_client()
+                with condition:
+                    if reserve(ticket):
+                        break
+                    if time.monotonic() >= deadline:
+                        raise APIError(503, "queue_timeout", "Inference queue timed out.")
+                    condition.wait(1)
+            with manager.operation:
+                self.openai_check_client()
+                with condition:
+                    shared = len(active) > 1
+                    compatible = all(batch_compatible(model, peer) for other, peer in active.items() if other != ticket)
+                if shared:
+                    if not compatible or not manager.alive() or manager.family != MODELS[model].family:
+                        raise ModelUnavailable("worker_lost")
+                else:
+                    if model == "qwen35" and pressure():
+                        raise ModelUnavailable("resource_pressure")
+                    # API users must get the requested model, not a silent fallback;
+                    # do not download weights on behalf of an external client.
+                    manager.activate(model, lambda **_: self.openai_check_client(), allow_download=False)
+                with condition:
+                    active[ticket] = model
+                    condition.notify_all()
+            openai_context(payload, model, explicit_max)
+            self.openai_check_client()
+            started = time.monotonic()
+            timings = {}
+            if payload["stream"]:
+                with manager.request("v1/chat/completions", payload) as response:
+                    self.close_connection = True
+                    self.send_response(200)
+                    self.headers_common()
+                    self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                    self.send_header("X-Accel-Buffering", "no")
+                    self.end_headers()
+                    self.openai_stream_started = True
+                    finished = False
+                    for line in response:
+                        if line.startswith(b":"):
+                            # Forward native heartbeat so a disconnected client
+                            # releases the shared worker before its first token.
+                            try:
+                                self.wfile.write(line + b"\n")
+                                self.wfile.flush()
+                            except OSError as exc:
+                                raise Cancelled() from exc
+                            continue
+                        if not line.startswith(b"data:"):
+                            continue
+                        raw = line[5:].strip()
+                        if raw == b"[DONE]":
+                            if not finished:
+                                raise APIError(502, "upstream", "Incomplete model response.")
+                            self.openai_event(None)
+                            break
+                        event = json.loads(raw)
+                        if event.get("error"):
+                            raise APIError(502, "upstream", "Model returned an error.")
+                        event["model"] = model
+                        timings.update(event.pop("timings", {}) or {})
+                        self.openai_event(event)
+                        finished |= any(c.get("finish_reason") for c in event.get("choices", []))
+                    else:
+                        raise APIError(502, "upstream", "Model stream ended early.")
+            else:
+                result = manager.backend("v1/chat/completions", payload, timeout=3600)
+                if result.get("error") or not result.get("choices"):
+                    raise APIError(502, "upstream", "Incomplete model response.")
+                result["model"] = model
+                timings.update(result.pop("timings", {}) or {})
+                self.reply(200, **result)
+            with condition:
+                stats["served"] += 1
+                stats["models"][model] = dict(lastSeconds=round(time.monotonic()-started, 2),
+                    tokensPerSecond=native_speed(timings),
+                    served=stats["models"].get(model, {}).get("served", 0)+1)
+        except Cancelled:
+            return
+        except APIError as exc:
+            try:
+                self.openai_error(exc.status, exc.code, exc.message)
+            except (Cancelled, OSError):
+                pass
+        except HTTPError as exc:
+            # Do not forward upstream error bodies, which may echo user data.
+            try:
+                self.openai_error(400 if exc.code == 400 else 502, "upstream",
+                                  "Model rejected the request." if exc.code == 400 else "Model request failed.")
+            except (Cancelled, OSError):
+                pass
+        except Exception as exc:
+            with condition:
+                stats["errors"] += 1
+            try:
+                self.openai_error(503 if isinstance(exc, ModelUnavailable) else 502,
+                                  "model_unavailable" if isinstance(exc, ModelUnavailable) else "upstream",
+                                  "Requested model unavailable." if isinstance(exc, ModelUnavailable) else "Model request failed.")
+            except (Cancelled, OSError):
+                pass
+        finally:
+            with condition:
+                if ticket in active:
+                    manager.last_used = time.monotonic()
+                    del active[ticket]
+                targets.pop(ticket, None)
+                bypassed.discard(ticket)
+                waiting.remove(ticket)
+                condition.notify_all()
+
     def do_POST(self):
+        if self.path == "/v1/chat/completions":
+            return self.openai_post()
         if not self.allowed():
             return self.reply(403)
         try:
@@ -1458,7 +1804,14 @@ def upgrade():
                         info = json.load(res)
                     if info.get("apiVersion") == API_VERSION and info.get("context") == context:
                         print("API ready; checking existing PianoLM...", flush=True)
-                        success = upgrade_smoke(port)
+                        smoke_ok = upgrade_smoke(port)
+                        key = harness_key()
+                        if smoke_ok and key:
+                            req = Request(f"http://127.0.0.1:{port}/v1/models",
+                                          headers={"Authorization": "Bearer " + key})
+                            with urlopen(req, timeout=5) as res:
+                                smoke_ok = {m["id"] for m in json.load(res)["data"]} == set(MODELS)
+                        success = smoke_ok
                         break
                 except (OSError, ValueError):
                     pass

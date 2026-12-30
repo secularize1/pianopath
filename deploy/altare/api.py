@@ -567,7 +567,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def headers_common(self):
         self.send_header("Access-Control-Allow-Origin", origin)
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, ngrok-skip-browser-warning")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Cache-Control", "no-store, no-transform")
         self.send_header("Connection", "close")
@@ -587,7 +587,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.path == "/api/tutor/qwen" and self.headers.get("Origin") == origin
 
     def do_OPTIONS(self):
-        self.reply(204 if self.allowed() else 403)
+        health = self.path == "/health" and self.headers.get("Origin") == origin
+        self.reply(204 if health or self.allowed() else 403)
 
     def do_GET(self):
         if self.path != "/health":
@@ -963,7 +964,12 @@ def api_listener(port, target):
             except OSError:
                 continue
         return False
-    if not any(matches(script) for script in scripts):
+    # Altare's sandbox can expose the outer supervisor cwd in /proc.
+    sandbox_worker = (os.getenv("PIANO_ALTARE_UPGRADE") == "1" and
+                      target == Path("/root/zhiyin/api.py") and
+                      os.readlink(proc / "cwd") == "/home/container" and
+                      args[1:] == [b"-u", b"api.py"])
+    if not sandbox_worker and not any(matches(script) for script in scripts):
         raise SystemExit(f"Cannot verify PID {pid} runs {target}. Check ps -p {pid} -o args.")
     with urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as response:
         info = json.load(response)

@@ -904,7 +904,9 @@
     field.focus({preventScroll:true});
     const timer=setTimeout(()=>ctl.abort(),5000);
     try{
-      const res=await fetch(new URL('/health',new URL(window.PIANO_QWEN_URL,location.href)),{
+      const health=new URL('/health',new URL(window.PIANO_QWEN_URL,location.href));
+      const res=await fetch(health,{
+        headers:health.hostname.endsWith('.ngrok-free.dev')?{'ngrok-skip-browser-warning':'1'}:{},
         signal:ctl.signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
       if(!res.ok)throw Error('health');
       const data=await res.json();

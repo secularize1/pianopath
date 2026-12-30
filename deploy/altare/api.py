@@ -16,7 +16,7 @@ import subprocess
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from html import unescape
@@ -28,7 +28,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-API_VERSION = 17
+API_VERSION = 18
 origin = os.getenv("SITE_ORIGIN", "https://secularize1.github.io")
 context = 8192
 # A reasoning budget is part of the 4096-token output, not extra context.
@@ -147,6 +147,30 @@ MODELS = {
     "gemma4": Model("Gemma 4 E2B", "gemma4", GEMMA, .8, .95, 64),
     "qwen35": Model("Qwen3.5-4B", "qwen35", QWEN35, .7, .8, 20),
 }
+
+
+def configured_models(root, models):
+    """Optional per-model limit, kept in the instance directory across upgrades."""
+    path = root / "harness-context.json"
+    if not path.exists():
+        return models
+    with path.open(encoding="utf-8") as fh:
+        values = json.load(fh)
+    if not isinstance(values, dict) or set(values) - set(models):
+        raise ValueError("harness-context.json must map model IDs to context lengths")
+    if any(type(v) is not int or v not in (8192, 16384, 32768) for v in values.values()):
+        raise ValueError("Context lengths must be 8192, 16384 or 32768")
+    # PianoLM and Qwen3 share the same native worker and KV allocation.
+    if "piano" in values or "base" in values:
+        shared = values.get("piano", values.get("base"))
+        if values.get("base", shared) != shared:
+            raise ValueError("piano and base must use the same context")
+        values.update(piano=shared, base=shared)
+    return {name:replace(model, context=values.get(name, model.context))
+            for name, model in models.items()}
+
+
+MODELS = configured_models(ROOT, MODELS)
 
 
 def quiet(**_):
@@ -268,14 +292,29 @@ def read_memory(root=Path("/sys/fs/cgroup")):
     return MemoryState(limit, used, reclaimable)
 
 
+def context_reserve(config, slots, adapter_bytes=0, *, load_guard=False):
+    # FP16 K/V estimate, per token: Qwen3: 28*8*128*4; Qwen3.5:
+    # 8 full-attention layers*4*256*4; Gemma: conservative upper bound
+    # 28*1*256*4 + 7*1*512*4 (before sliding windows/KV sharing).
+    kv_bytes = {"qwen3":114688, "qwen35":32768, "gemma4":43008}[config.family]
+    additional = max(0, config.context-context) * kv_bytes * slots
+    # The saved-prompt cache budget retains the old 2 GiB single-slot
+    # reserve. For long-context admission use a 1.25 GiB slot reserve plus
+    # 512 MiB fixed headroom, and never allocate the saved-prompt cache
+    # unless the more conservative budget independently permits it.
+    overhead = (1280*slots + 512) if load_guard else (1024*slots + 1024)
+    return config.artifact.size + adapter_bytes + overhead*MIB + additional
+
+
 def cache_ram_budget(config, memory, slots, adapter_bytes=0, maximum=None):
-    """Bound extra saved prompts, distinct from the active 8K slot's KV."""
+    """Bound saved prompts separately from the active KV; budget longer contexts."""
+
     maximum = CACHE_RAM_MAX if maximum is None else maximum
     if memory is None:
         return min(maximum, 256)
     # Conservative estimate, not an allocation promise. Weight bytes plus
     # per-slot KV/scratch reserve, adapter and 512 MiB fixed safety headroom.
-    reserve = config.artifact.size + adapter_bytes + (1024*slots + 1024)*MIB
+    reserve = context_reserve(config, slots, adapter_bytes)
     spare = max(0, memory.available - reserve)
     # Allocate at most half the estimated spare RAM to reusable prompt states.
     return min(maximum, int(spare // (2*MIB)))
@@ -425,7 +464,13 @@ class ModelManager:
         self.stop()
         self.state = "loading"
         adapter_bytes = (self.root / "piano.gguf").stat().st_size if config.family == "qwen3" else 0
-        self.cache_ram_mib = cache_ram_budget(config, self.memory_reader(), SLOTS, adapter_bytes)
+        memory = self.memory_reader()
+        # Extra context must fit after the previous worker has been released.
+        # Refuse a risky long-context load instead of risking container OOM.
+        if config.context > context and (memory is None or memory.available < context_reserve(config, SLOTS, adapter_bytes, load_guard=True)):
+            self.state = "cold"
+            raise ModelUnavailable("context_memory_pressure")
+        self.cache_ram_mib = cache_ram_budget(config, memory, SLOTS, adapter_bytes)
         cmd = [str(self.root / self.binary), "-m", str(weights),
                "-t", threads, "-tb", batch_threads, "-c", str(config.context * SLOTS), "-np", str(SLOTS), "--cont-batching",
                "--cache-ram", str(self.cache_ram_mib),
@@ -1041,7 +1086,7 @@ def openai_context(payload, model, explicit_max):
     count = len(manager.backend("tokenize", dict(content=prompt, parse_special=True, add_special=True))["tokens"])
     remaining = MODELS[model].context - count - 8
     if remaining < 1 or (explicit_max is not None and explicit_max > remaining):
-        raise APIError(400, "context_length_exceeded", "Prompt and output limit exceed the 8192-token context.")
+        raise APIError(400, "context_length_exceeded", f"Prompt and output limit exceed the {MODELS[model].context}-token context.")
     payload["max_tokens"] = min(payload["max_tokens"], remaining)
 
 
@@ -1081,8 +1126,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/v1/models":
             if self.openai_authorized():
                 self.reply(200, object="list", data=[
-                    dict(id=model, object="model", created=0, owned_by="pianopath")
-                    for model in MODELS])
+                    dict(id=model, object="model", created=0, owned_by="pianopath",
+                         context_length=config.context, max_output_tokens=config.max_tokens)
+                    for model, config in MODELS.items()])
             return
         if self.path != "/health":
             return self.reply(404)
@@ -1092,6 +1138,7 @@ class Handler(BaseHTTPRequestHandler):
                    stream="ndjson", context=context, variants=True, seeded=True,
                    reasoningLevels=REASONING_LEVELS, defaultReasoning="light",
                    openaiCompatible=harness_key() is not None,
+                   maxContext=max(m.context for m in MODELS.values()),
                    models=manager.catalog(), stats=data)
 
     def parse(self):
@@ -1350,6 +1397,9 @@ class Handler(BaseHTTPRequestHandler):
             with condition:
                 stats["errors"] += 1
             try:
+                if isinstance(exc, ModelUnavailable) and str(exc) == "context_memory_pressure":
+                    return self.openai_error(503, "context_memory_pressure",
+                                      "Configured context does not fit current available RAM. Reduce harness-context.json.")
                 self.openai_error(503 if isinstance(exc, ModelUnavailable) else 502,
                                   "model_unavailable" if isinstance(exc, ModelUnavailable) else "upstream",
                                   "Requested model unavailable." if isinstance(exc, ModelUnavailable) else "Model request failed.")
@@ -1618,7 +1668,7 @@ def serve():
     thread.start()
     try:
         with ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT", "8787"))), Handler) as http:
-            print(f"PianoPath multi-model API ready on {http.server_port} | lazy load | 8192 tokens", flush=True)
+            print(f"PianoPath multi-model API ready on {http.server_port} | lazy load | max context {max(m.context for m in MODELS.values())} tokens", flush=True)
             http.serve_forever()
     finally:
         manager.closing.set()
@@ -1687,7 +1737,7 @@ def resume():
                 running = False
             if not running:
                 launch("named-tunnel", args)
-        print("PianoPath multi-model API ready | 8192 tokens | streaming")
+        print(f"PianoPath multi-model API ready | max context {max(m.context for m in MODELS.values())} tokens | streaming")
 
 
 def upgrade_smoke(port):
@@ -1802,7 +1852,9 @@ def upgrade():
                 try:
                     with urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as res:
                         info = json.load(res)
-                    if info.get("apiVersion") == API_VERSION and info.get("context") == context:
+                    if (info.get("apiVersion") == API_VERSION and info.get("context") == context
+                            and {m["id"]:m["context"] for m in info.get("models", [])}
+                                == {name:m.context for name,m in MODELS.items()}):
                         print("API ready; checking existing PianoLM...", flush=True)
                         smoke_ok = upgrade_smoke(port)
                         key = harness_key()
@@ -1833,7 +1885,7 @@ def upgrade():
                     start()
         if not success:
             sys.exit("Upgrade failed. Restored previous api.py. Check server.log.")
-        print(f"PianoPath multi-model API ready | 8192 tokens | backup: {backup.name}")
+        print(f"PianoPath multi-model API ready | max context {max(m.context for m in MODELS.values())} tokens | backup: {backup.name}")
 
 
 if __name__ == "__main__":

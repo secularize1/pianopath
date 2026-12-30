@@ -34,7 +34,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 argv=sys.argv
 slots=int(argv[argv.index("-np")+1])
-assert slots in (1,2) and int(argv[argv.index("-c")+1])==8192*slots and "--cont-batching" in argv
+assert slots in (1,2) and int(argv[argv.index("-c")+1]) in (8192*slots,16384*slots,32768*slots) and "--cont-batching" in argv
 assert 0 <= int(argv[argv.index("--cache-ram")+1]) <= 8192
 weight=Path(argv[argv.index("-m")+1]).name
 family="gemma4" if "gemma" in weight else "qwen35" if "3.5" in weight else "qwen3"
@@ -255,6 +255,31 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(api.cache_ram_budget(api.MODELS["base"],None,1,maximum=1000),256)
         self.assertEqual(api.cache_ram_budget(api.MODELS["base"],abundant,1,maximum=0),0)
 
+    def test_configured_context_and_memory_budget(self):
+        from dataclasses import replace
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            self.assertEqual(api.configured_models(root,api.MODELS),api.MODELS)
+            (root/"harness-context.json").write_text('{"qwen35":32768,"base":16384}')
+            models=api.configured_models(root,api.MODELS)
+            self.assertEqual(models["qwen35"].context,32768)
+            self.assertEqual(models["piano"].context,16384)
+            self.assertEqual(models["gemma4"].context,8192)
+            (root/"harness-context.json").write_text('{"base":16384,"piano":32768}')
+            with self.assertRaises(ValueError):api.configured_models(root,api.MODELS)
+        baseline=api.MODELS["qwen35"]
+        long=replace(baseline,context=32768)
+        self.assertEqual(api.context_reserve(long,1)-api.context_reserve(baseline,1),768*api.MIB)
+        m=api.MemoryState(7*1024**3,512*api.MIB,0)
+        self.assertLess(api.cache_ram_budget(long,m,1),api.cache_ram_budget(baseline,m,1))
+        sample=api.MemoryState(5*1024**3,128*api.MIB,0)
+        for name in ("gemma4","qwen35"):
+            cfg=api.MODELS[name]
+            medium=replace(cfg,context=16384)
+            largest=replace(cfg,context=32768)
+            self.assertLess(api.context_reserve(medium,1,load_guard=True),sample.available)
+            self.assertGreater(api.context_reserve(largest,1,load_guard=True),sample.limit)
+
     def test_idle_timeout(self):
         m=api.MemoryState
         self.assertEqual(api.idle_timeout(m(4096*api.MIB,4000*api.MIB,0),override=None),30)
@@ -455,6 +480,30 @@ class GatewayTests(unittest.TestCase):
                 self.assertTrue(any(e.get("queue",0)>0 for e in site))
         self.assertFalse(self.health()["stats"]["busy"])
 
+    def test_harness_long_context_and_safety_guard(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+        key=self.enable_harness()
+        models=dict(api.MODELS,qwen35=replace(api.MODELS["qwen35"],context=32768))
+        messages=[dict(role="system",content="Harness fixture"),dict(role="user",content="x"*18000)]
+        with patch.object(api,"MODELS",models),patch.object(api,"SLOTS",1):
+            self.assertEqual(self.health()["maxContext"],32768)
+            self.assertEqual(self.health()["context"],8192)
+            self.manager_memory=api.manager.memory_reader
+            api.manager.memory_reader=lambda:api.MemoryState(4*1024**3,512*api.MIB,0)
+            with self.assertRaises(HTTPError) as cm:
+                self.harness(key,"qwen35",messages=messages,max_tokens=4096)
+            self.assertEqual(json.load(cm.exception)["error"]["code"],"context_memory_pressure")
+            self.assertFalse(self.health()["stats"]["busy"])
+            api.manager.memory_reader=lambda:api.MemoryState(8*1024**3,512*api.MIB,0)
+            answer=self.harness(key,"qwen35",messages=messages,max_tokens=4096)
+            self.assertEqual(answer["model"],"qwen35")
+            cmd=api.manager.proc.args
+            self.assertEqual(cmd[cmd.index("-c")+1],"32768")
+            with self.assertRaises(HTTPError) as cm:
+                self.harness(key,"base",messages=messages,max_tokens=4096)
+            self.assertEqual(json.load(cm.exception)["error"]["code"],"context_length_exceeded")
+
     def test_harness_incomplete_stream(self):
         key=self.enable_harness()
         messages=[dict(role="system",content="Harness fixture"),dict(role="user",content="harness incomplete")]
@@ -557,7 +606,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],17)
+        self.assertEqual(initial["apiVersion"],18)
         self.assertEqual(initial["context"],8192)
         self.assertEqual(initial["reasoningLevels"],{"light":0,"medium":256,"high":1024,"max":2048})
         self.assertTrue(all(m["maxTokens"] == 4096 for m in initial["models"]))

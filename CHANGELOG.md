@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.3 — 2026-12-30
+
+- Recover interrupted chat answers and retry drafts in opted-in local history, without submitting incomplete replies as conversation context.
+- Append streaming text incrementally and accept fragmented UTF-8 and terminal NDJSON without a trailing newline.
+- Serialize incompatible LoRA configurations without reloading a shared model family; stop abandoned search planning before external lookup when possible.
+
 ## 2.4.2 — 2026-12-30
 
 - Stabilized the chat system prompt for prefix KV reuse; retained precise clocks for time questions.

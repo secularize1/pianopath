@@ -26,7 +26,8 @@ const path=require('node:path');
           if(options?.method!=='POST'||String(url)!==window.PIANO_QWEN_URL)return original(url,options);
           return new Response(new ReadableStream({start(controller){
             streams.push({signal:options.signal,body:JSON.parse(options.body),
-              emit:event=>controller.enqueue(new TextEncoder().encode(JSON.stringify(event)+'\n'))});
+              emit:event=>controller.enqueue(new TextEncoder().encode(JSON.stringify(event)+'\n')),
+              raw:bytes=>controller.enqueue(bytes),end:()=>controller.close()});
             options.signal.addEventListener('abort',()=>controller.error(options.signal.reason));
           }}));
         };
@@ -114,6 +115,41 @@ const path=require('node:path');
       assert.equal(await page.evaluate(()=>streams[3].signal.aborted),true);
       assert.equal(await input.inputValue(),'new draft');
       assert.equal(await page.locator('#aiList>div').count(),1);
+      // Opt-in saved history restores an interrupted reply and retry draft,
+      // while failed assistant text never becomes a model context turn.
+      await page.evaluate(()=>{const save=document.getElementById('aiSave');save.checked=true;save.dispatchEvent(new Event('change'));});
+      await click(width<=900?'Quick':'New');
+      await ask('断线测试');
+      await emit(4,{delta:'部分回答仍可找回'});
+      await emit(4,{error:'incomplete'});
+      await feed.getByText('回答未完整生成，请重试。').waitFor();
+      assert.equal(await feed.getByText('部分回答仍可找回').count(),1);
+      assert.equal(await feed.getByRole('button',{name:'复制部分回答'}).count(),1);
+      const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('pianopath.chat.v1')).find(c=>c.lastActive));
+      assert.equal(saved.turns.length,0);
+      assert.equal(saved.interrupted.answer,'部分回答仍可找回');
+      await page.reload({waitUntil:'domcontentloaded'});
+      await click('Open');
+      await page.locator('#aiMode').filter({hasText:'8192'}).waitFor();
+      await feed.getByText('部分回答仍可找回').waitFor();
+      assert.equal(await input.inputValue(),'断线测试');
+      await feed.getByRole('button',{name:'重试此问题'}).click();
+      await page.waitForFunction(()=>window.streams.length===1);
+      assert.deepEqual(await page.evaluate(()=>streams[0].body.messages),[{role:'user',content:'断线测试'}]);
+      // Split multi-byte characters and omit the final newline deliberately.
+      await page.evaluate(()=>{
+        const bytes=new TextEncoder().encode(JSON.stringify({delta:'恢复完成'})+'\n'+JSON.stringify({done:true}));
+        for(let i=0;i<bytes.length;i+=2)streams[0].raw(bytes.slice(i,i+2));
+        streams[0].end();
+      });
+      await feed.getByText('恢复完成').waitFor();
+      await page.waitForFunction(()=>!document.querySelector('#aiFeed .typing'));
+      const recovered=await page.evaluate(()=>JSON.parse(localStorage.getItem('pianopath.chat.v1')).find(c=>c.lastActive));
+      assert.equal(recovered.turns.length,1);
+      assert.equal(recovered.turns[0].answer,'恢复完成');
+      assert.equal(recovered.interrupted,undefined);
+      await page.evaluate(()=>{const save=document.getElementById('aiSave');save.checked=false;save.dispatchEvent(new Event('change'));});
+      assert.equal(await page.evaluate(()=>localStorage.getItem('pianopath.chat.v1')),null);
       assert.deepEqual(errors,[]);
       await page.close();
       console.log('Chat streaming passed',width);

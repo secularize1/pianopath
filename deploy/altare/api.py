@@ -25,7 +25,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-API_VERSION = 11
+API_VERSION = 12
 origin = os.getenv("SITE_ORIGIN", "https://secularize1.github.io")
 context = 8192
 
@@ -529,19 +529,27 @@ def pressure(root=Path("/sys/fs/cgroup")):
     return None
 
 
+def batch_compatible(left, right):
+    a, b = MODELS[left], MODELS[right]
+    # llama.cpp cannot batch different LoRA configurations together even when
+    # the weights are shared. Serialize these requests without reloading the
+    # family, so a second slot does not compete pointlessly for CPU time.
+    return a.family == b.family and a.lora == b.lora
+
+
 def reserve(ticket):
-    # Called under condition. Give a compatible request one pass over a
-    # different family, then drain both slots to prevent starvation.
+    # Called under condition. Give a compatible request one pass over an
+    # incompatible configuration, then drain both slots to prevent starvation.
     pending = [t for t in waiting if t not in active]
     head = pending[0]
     if len(active) >= SLOTS or None in active.values():
         return False
     if active:
-        family = MODELS[next(iter(active.values()))].family
-        if MODELS[targets[head]].family != family:
+        running = next(iter(active.values()))
+        if not batch_compatible(targets[head], running):
             if head in bypassed:
                 return False
-            head_match = next((t for t in pending if MODELS[targets[t]].family == family), None)
+            head_match = next((t for t in pending if batch_compatible(targets[t], running)), None)
             if head_match != ticket:
                 return False
             bypassed.add(head)
@@ -753,19 +761,22 @@ def skip_lookup(question):
                 or re.match(r"(?:(?:请|帮我|请帮我)\s*)?(?:翻译[：:]|润色[：:]|改写[：:]|总结以下|translate:|rewrite:)", q))
 
 
-def call_search(config, messages, emit, performance=None):
+def call_search(config, messages, emit, performance=None, check=quiet):
     performance = {} if performance is None else performance
+    check()
     if skip_lookup(messages[-1]["content"]):
         emit(searchSkipped=True)
         return None
     started = time.monotonic()
     tools = [SEARCH_TOOL, DIRECT_TOOL]
-    fitted = fit(messages[-5:], config, {"enable_thinking":False}, LOOKUP, tools=tools)
+    fitted = fit(messages[-5:], config, {"enable_thinking":False}, LOOKUP, tools=tools, check=check)
     if not fitted:
         raise ToolError("context")
     payload = payload_for(config, fitted[0], False)
     payload.update(tools=tools, tool_choice="required", max_tokens=64, temperature=0)
+    check()
     result = manager.backend("v1/chat/completions", payload)
+    check()
     performance["searchPlanSeconds"] = round(time.monotonic()-started, 2)
     message = result["choices"][0]["message"]
     calls = message.get("tool_calls")
@@ -777,10 +788,12 @@ def call_search(config, messages, emit, performance=None):
     call = parse_call(message)
     emit(phase="searching")
     started = time.monotonic()
+    check()
     try:
         sources = search_web(call["query"])
     except Exception:
         raise ToolError("search_failed")
+    check()
     performance["searchLookupSeconds"] = round(time.monotonic()-started, 2)
     if not sources:
         raise ToolError("no_sources")
@@ -998,8 +1011,9 @@ class Handler(BaseHTTPRequestHandler):
                 # Never restart or switch an upstream still serving a peer.
                 with condition:
                     shared = len(active) > 1
+                    compatible = all(batch_compatible(target, peer) for other, peer in active.items() if other != ticket)
                 if shared:
-                    if not manager.alive() or manager.family != MODELS[target].family:
+                    if not compatible or not manager.alive() or manager.family != MODELS[target].family:
                         raise ModelUnavailable("worker_lost")
                     actual, fallback = target, None
                     manager.variant = target
@@ -1032,7 +1046,7 @@ class Handler(BaseHTTPRequestHandler):
                 instruction = dict(role="system", content="按时钟简答。")
                 clock = clock_context(zone)
             else:
-                exchange = call_search(config, messages, self.emit, performance) if search else history
+                exchange = call_search(config, messages, self.emit, performance, self.check_cancel) if search else history
                 instruction = GROUNDED if exchange else system
                 clock = clock_context(zone, precise=needs_precise_clock(question))
             preparation_start = time.monotonic()

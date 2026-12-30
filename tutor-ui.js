@@ -396,7 +396,7 @@
   // Transient UI and requests stay out of the optional saved history.
   const sessions=new WeakMap();
   function session(c=chat){
-    if(!sessions.has(c))sessions.set(c,{draft:'',editing:null,top:0,follow:true});
+    if(!sessions.has(c))sessions.set(c,{draft:c.interrupted?.q||'',editing:null,top:0,follow:true});
     return sessions.get(c);
   }
   try{
@@ -415,6 +415,11 @@
       }
     }
     c.turns=c.turns.filter(t=>!t.pair);
+    // An interrupted response is recoverable UI state, never a model turn.
+    const interrupted=c.interrupted;
+    if(interrupted&&typeof interrupted.q==='string'&&typeof interrupted.answer==='string'&&typeof interrupted.message==='string'){
+      c.interrupted={q:interrupted.q.slice(0,32768),answer:interrupted.answer.slice(0,65536),message:interrupted.message.slice(0,250)};
+    }else delete c.interrupted;
   }
   chats.push(...archived);
   if(!chats.length)chats.push(fresh());
@@ -641,7 +646,8 @@
     let count=0;
     for(const c of chats){
       const match=!term||(c.name||'新对话').toLowerCase().includes(term)||
-        c.turns.some(t=>t.q.toLowerCase().includes(term)||t.answer.toLowerCase().includes(term));
+        c.turns.some(t=>t.q.toLowerCase().includes(term)||t.answer.toLowerCase().includes(term))||
+        !!c.interrupted&&(c.interrupted.q.toLowerCase().includes(term)||c.interrupted.answer.toLowerCase().includes(term));
       rows.get(c).hidden=!match;
       if(match)count++;
     }
@@ -799,10 +805,11 @@
     feed.replaceChildren();
     if(state.think!==undefined)$('aiThink').checked=state.think;
     restoreModel();
-    if(!c.turns.length&&!state.task&&!state.failure)welcome();
+    if(!c.turns.length&&!state.task&&!state.failure&&!c.interrupted)welcome();
     c.turns.forEach(render);
     if(state.task)feed.append(...state.task.rows);
     if(state.failure)feed.append(...state.failure);
+    else if(c.interrupted)renderInterrupted(c);
     resize();sidebar();controls();
     if(!narrow.matches)rows.get(c).scrollIntoView({block:'nearest',behavior:'instant'});
     if(state.follow)bottom();
@@ -852,6 +859,31 @@
     const body=el('div','','bubble'),content=el('div',text,'aiText');
     body.append(content);row.append(body);feed.append(row);
     return content;
+  }
+  function renderInterrupted(owner,prompt=null,p=null){
+    const record=owner.interrupted;
+    if(!record)return;
+    prompt=prompt||bubble(true,record.q);
+    p=p||bubble(false,'');
+    p.classList.remove('typing','aiWaiting');
+    p.removeAttribute('aria-busy');
+    p.textContent=record.answer;
+    const actions=el('div','','aiActions');
+    const notice=el('small',record.message,'aiFailureNote');
+    notice.setAttribute('role','status');
+    actions.append(notice);
+    if(record.answer.trim()){
+      actions.append(button('复制',async()=>{
+        try{await navigator.clipboard.writeText(record.answer);notice.textContent='已复制部分回答';}
+        catch{notice.textContent='复制失败，可以选中文本复制';}
+      },'复制部分回答'));
+    }
+    actions.append(button('重新生成',()=>{
+      if(chat!==owner||session(owner).task)return;
+      editing=null;field.value=record.q;resize();$('aiForm').requestSubmit();
+    },'重试此问题'));
+    p.after(actions);
+    session(owner).failure=[prompt.closest('.turn'),p.closest('.turn')];
   }
   function edit(i,submit){
     if(session().task)return;
@@ -941,20 +973,27 @@
     }
   };
   async function stream(res,update){
-    const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();
+    if(!res.body)throw Error('服务器没有返回回答。');
+    const reader=res.body.getReader(),decoder=new TextDecoder();
     let buffer='';
+    function consume(line){
+      if(!line.trim())return false;
+      const event=JSON.parse(line);
+      if(event.error)throw Error(({tool_call:'模型没有生成可用的搜索调用，请重试或切换模型。',no_sources:'未找到相关资料，本轮未获得可核实的来源。',search_failed:'搜索失败，请重试或关闭联网搜索。',context:'问题超出上下文，请缩短。',queue_timeout:'排队超时，请稍后重试。',model_unavailable:'模型无法加载，回退也未成功。请稍后重试或选择其他模型。',incomplete:'回答未完整生成，请重试。'})[event.error]||'回答中断，请重试。');
+      return update(event)===true||event.done;
+    }
     try{
       while(true){
         const part=await reader.read();
-        if(part.done)throw Error('回答中断，请重试。');
-        const lines=(buffer+part.value).split('\n');
+        buffer+=decoder.decode(part.value,{stream:!part.done});
+        const lines=buffer.split('\n');
         buffer=lines.pop();
-        for(const line of lines){
-          if(!line.trim())continue;
-          const event=JSON.parse(line);
-          if(event.error)throw Error(({tool_call:'模型没有生成可用的搜索调用，请重试或切换模型。',no_sources:'未找到相关资料，本轮未获得可核实的来源。',search_failed:'搜索失败，请重试或关闭联网搜索。',context:'问题超出上下文，请缩短。',queue_timeout:'排队超时，请稍后重试。',model_unavailable:'模型无法加载，回退也未成功。请稍后重试或选择其他模型。',incomplete:'回答未完整生成，请重试。'})[event.error]||'回答中断，请重试。');
-          if(update(event)===true||event.done)return;
+        for(const line of lines)if(consume(line))return;
+        if(part.done){
+          if(buffer.trim()&&consume(buffer))return;
+          throw Error('回答中断，请重试。');
         }
+        if(buffer.length>1000000)throw Error('服务器返回的消息格式异常，请重试。');
       }
     }finally{reader.cancel().catch(()=>{});}
   }
@@ -979,7 +1018,9 @@
     if(!owner.name)owner.name=q.slice(0,32);
     state.failure?.forEach(row=>row.remove());
     state.failure=null;
+    delete owner.interrupted;
     function progress(text){
+      if(task.status===text)return;
       task.status=text;
       if(chat===owner)status();
     }
@@ -1020,7 +1061,7 @@
     }
     const requested=request.variant||'piano';
     let actual=requested,answer='',first='',inputTokens=0,stats=models[requested].name,switched=false,queueSeconds=null,loadSeconds=null;
-    let fallbackNotice='';
+    let fallbackNotice='',outputNode=null;
     // The server can verify, load or switch a model before its first token.
     // Those are internal implementation details, not chat messages.
     const ordinaryPending=request.thinking?'思考中':'正在回复';
@@ -1080,7 +1121,10 @@
       if(event.delta){
         if(searching&&!searchSkipped&&(!searchCall||!sources.length))throw Error('服务器未提供搜索来源，请重试。');
         if(!first)first=((performance.now()-start)/1000).toFixed(2);
-        clearPending();answer+=event.delta;p.textContent=answer;
+        if(!outputNode){
+          clearPending();outputNode=document.createTextNode('');p.replaceChildren(outputNode);
+        }
+        answer+=event.delta;outputNode.appendData(event.delta);
         progress((fallbackNotice?fallbackNotice+' · ':'')+'首字 '+first+' 秒'+(event.speed?' · '+(info.apiVersion>=9?'解码 ':'约 ')+event.speed+' tokens/s':''));
       }
       if(event.done){
@@ -1129,8 +1173,8 @@
       clearPending();p.classList.remove('typing');
       const message=task.stopped?'已停止生成':ctl.signal.aborted?'请求超时，请重试。':
         err.name==='Error'?err.message:'连接失败，请稍后重试。';
-      p.textContent=(answer?answer+'\n':'')+message;
-      state.failure=task.rows;
+      owner.interrupted={q,answer,message};
+      renderInterrupted(owner,prompt,p);
       state.draft=q;
       if(chat===owner){field.value=q;resize();}
     }finally{

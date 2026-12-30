@@ -2758,6 +2758,7 @@ body:has(#aiChat[open]){overflow:hidden}
 #aiChat .formatted annotation{display:none}
 .aiByline{color:var(--mint);gap:8px;font-size:14px}
 .aiActions{gap:2px;flex-wrap:wrap}
+.aiFailureNote{flex-basis:100%;color:#a8c2cd;font-size:12px;margin:.35em 0 .15em}
 #aiChat .bubble button,.aiActions summary{color:#96b2bc;font-size:12px;cursor:pointer}
 #aiChat .bubble button[aria-pressed=true]{color:var(--gold);background:#efc87d15}
 #aiChat .bubble button[data-action="踩"] svg{transform:rotate(180deg)}

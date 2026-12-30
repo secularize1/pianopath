@@ -375,7 +375,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],11)
+        self.assertEqual(initial["apiVersion"],12)
         self.assertEqual(initial["context"],8192)
         self.assertTrue(all(m["maxTokens"] == 2048 for m in initial["models"]))
         self.assertEqual(initial["stats"]["state"],"cold")
@@ -603,6 +603,42 @@ class GatewayTests(unittest.TestCase):
         self.assert_stream(self.stream("qwen35"),"base")
         self.check_pressure.return_value=None
         self.assert_stream(self.stream("qwen35"),"qwen35")
+
+    def test_mixed_lora_waits_without_reloading_shared_family(self):
+        from concurrent.futures import ThreadPoolExecutor
+        self.assertFalse(api.batch_compatible("piano","base"))
+        self.assertTrue(api.batch_compatible("piano","piano"))
+        self.assert_stream(self.stream("piano"),"piano")
+        worker=api.manager.proc
+        with ThreadPoolExecutor(2) as pool:
+            piano=pool.submit(self.stream,"piano","slow")
+            deadline=time.monotonic()+3
+            while self.health()["stats"]["active"]!=1:
+                self.assertLess(time.monotonic(),deadline);time.sleep(.01)
+            base=pool.submit(self.stream,"base")
+            while self.health()["stats"]["waiting"]!=1:
+                self.assertLess(time.monotonic(),deadline);time.sleep(.01)
+            self.assertEqual(self.health()["stats"]["active"],1)
+            self.assert_stream(piano.result(),"piano")
+            events=base.result()
+            self.assert_stream(events,"base")
+            self.assertTrue(any(e.get("queue",0)>0 for e in events))
+            self.assertIs(api.manager.proc,worker)
+
+    def test_cancelled_search_plan_does_not_lookup(self):
+        from unittest.mock import patch
+        config=api.MODELS["base"]
+        self.stream("base")
+        emitted=[]
+        def check():
+            # The fake planner already returned; cancellation should prevent
+            # any external search, not merely hide its result.
+            if backend.call_args and backend.call_args.args[0]=="v1/chat/completions":
+                raise api.Cancelled()
+        with patch.object(api.manager,"backend",wraps=api.manager.backend) as backend, patch.object(api,"search_web") as lookup:
+            with self.assertRaises(api.Cancelled):
+                api.call_search(config,[dict(role="user",content="private question")],lambda **e:emitted.append(e),check=check)
+            lookup.assert_not_called()
 
     def test_requests_wait_fifo_and_switch_after_active_finishes(self):
         self.assert_stream(self.stream("piano"),"piano")

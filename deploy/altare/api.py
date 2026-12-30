@@ -936,6 +936,45 @@ def upgrade_smoke(port):
     return False
 
 
+def api_listener(port, target):
+    """Identify only the Python worker serving this installation's port."""
+    listing = subprocess.check_output(
+        ["ss", "-H", "-lntp", "sport", "=", f":{port}"], text=True).strip()
+    if not listing:
+        return None
+    pids = set(re.findall(r"pid=(\d+)", listing))
+    if len(pids) != 1 or len(listing.splitlines()) != 1:
+        raise SystemExit(f"Cannot identify a single listener on {port}. Check ss -lntp.")
+    pid = int(pids.pop())
+    proc = Path("/proc") / str(pid)
+    args = (proc / "cmdline").read_bytes().rstrip(b"\0").split(b"\0")
+    if not Path(os.fsdecode(args[0])).name.startswith("python"):
+        raise SystemExit(f"Port {port} belongs to another service (PID {pid}).")
+    # Sandboxes can expose host-side paths in /proc. Compare file identities.
+    scripts = [Path(os.fsdecode(arg)) for arg in args[1:] if arg.endswith(b"api.py")]
+    def matches(script):
+        if script.name != target.name:
+            return False
+        paths = [script, proc / "root" / str(script).lstrip("/")] if script.is_absolute() else [proc / "cwd" / script]
+        for path in paths:
+            try:
+                if path.samefile(target):
+                    return True
+            except OSError:
+                continue
+        return False
+    if not any(matches(script) for script in scripts):
+        raise SystemExit(f"Cannot verify PID {pid} runs {target}. Check ps -p {pid} -o args.")
+    with urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as response:
+        info = json.load(response)
+    if info.get("stream") != "ndjson" or info.get("variants") is not True or not info.get("apiVersion"):
+        raise SystemExit(f"Unexpected API on {port}.")
+    stats = info.get("stats", {})
+    if stats.get("busy") or stats.get("waiting"):
+        raise SystemExit("API is busy. Retry after generation finishes.")
+    return pid
+
+
 def upgrade():
     """Run the downloaded update.py in the existing zhiyin directory."""
     import sys
@@ -949,22 +988,14 @@ def upgrade():
         sys.exit("Run the downloaded update.py from the existing zhiyin directory.")
     with (root / ".startup.lock").open("a") as guard:
         fcntl.flock(guard, fcntl.LOCK_EX)
-        workers = []
-        for proc in Path("/proc").glob("[0-9]*"):
-            try:
-                if (proc / "cwd").resolve(strict=True) != root:
-                    continue
-                args = (proc / "cmdline").read_bytes().split(b"\0")
-                if (args[0].split(b"/")[-1].startswith(b"python") and
-                    args[1:3] in ([b"-u", b"api.py"], [b"api.py", b""])):
-                    workers.append(int(proc.name))
-            except (OSError, RuntimeError):
-                pass
-        if len(workers) > 1:
-            sys.exit("Multiple API processes found. No changes made.")
+        port = int(os.getenv("PORT", "8787"))
+        pid = api_listener(port, target)
         backup = root / ("api.py.backup-" + str(time.time_ns()))
         shutil.copy2(target, backup)
-        for pid in workers:
+        if pid is not None:
+            if api_listener(port, target) != pid:
+                sys.exit("Listener changed before upgrade. Retry.")
+            print(f"Stopping previous API on {port} (PID {pid})...", flush=True)
             os.kill(pid, signal.SIGTERM)
             for _ in range(125):
                 if not Path(f"/proc/{pid}/cwd").exists():
@@ -988,7 +1019,6 @@ def upgrade():
             shutil.copy2(source, staged)
             os.replace(staged, target)
             worker = start()
-            port = int(os.getenv("PORT", "8787"))
             for _ in range(60):
                 if worker.poll() is not None:
                     break
@@ -1015,7 +1045,7 @@ def upgrade():
                         worker.wait()
                 shutil.copy2(backup, staged)
                 os.replace(staged, target)
-                if workers:
+                if pid is not None and api_listener(port, target) is None:
                     start()
         if not success:
             sys.exit("Upgrade failed. Restored previous api.py. Check server.log.")

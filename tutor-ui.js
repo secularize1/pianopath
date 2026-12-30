@@ -1081,7 +1081,7 @@
         if(searching&&!searchSkipped&&(!searchCall||!sources.length))throw Error('服务器未提供搜索来源，请重试。');
         if(!first)first=((performance.now()-start)/1000).toFixed(2);
         clearPending();answer+=event.delta;p.textContent=answer;
-        progress((fallbackNotice?fallbackNotice+' · ':'')+'首字 '+first+' 秒'+(event.speed?' · 约 '+event.speed+' tokens/s':''));
+        progress((fallbackNotice?fallbackNotice+' · ':'')+'首字 '+first+' 秒'+(event.speed?' · '+(info.apiVersion>=9?'解码 ':'约 ')+event.speed+' tokens/s':''));
       }
       if(event.done){
         if(request.thinking)stats+=' · 思考';
@@ -1089,6 +1089,22 @@
         if(event.output)stats+=' · 输入 '+inputTokens+' / 输出 '+event.output+' tokens'+(event.speed?' · '+event.speed+' tokens/s':'');
         if(queueSeconds!==null&&queueSeconds>0)stats+=' · 排队 '+queueSeconds+' 秒';
         if(loadSeconds!==null&&loadSeconds>0)stats+=' · 加载 '+loadSeconds+' 秒';
+        // v9 reports native llama.cpp timings; older backends remain compatible.
+        const perf=event.performance;
+        if(perf&&typeof perf==='object'){
+          const timing=(key,label,zero=false)=>{
+            const value=perf[key];
+            if(Number.isFinite(value)&&(zero?value>=0:value>0))stats+=' · '+label+' '+value+' 秒';
+          };
+          timing('prepareSeconds','准备');
+          timing('promptSeconds','预填充',true);
+          if(Number.isInteger(perf.cachedPromptTokens)&&perf.cachedPromptTokens>=0)
+            stats+=' · 缓存 '+perf.cachedPromptTokens+' tokens';
+          timing('decodeSeconds','解码',true);
+          timing('reasoningWaitSeconds','思考等待');
+          timing('searchPlanSeconds','搜索规划');
+          timing('searchLookupSeconds','联网');
+        }
         if(event.reason==='length')stats+=' · 达到输出上限';
       }
       if(chat===owner)scheduleFollow();

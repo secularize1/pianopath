@@ -27,7 +27,7 @@ tail -f server.log
 
 网络面板单独创建 HTTP 服务，目标为容器的 8787 端口，外部需提供 HTTPS。如平台要求使用分配的端口，将上述所有 8787 换成分配值。不要公开 18081。现有 SSH 域名保留。若平台只提供 TCP 或 A 记录，需要另外配置 HTTPS 反向代理。先验证 https://你的新域名/health。
 
-默认只允许 https://secularize1.github.io 网页发起问答，前端域名不同时在启动命令中同时指定 SITE_ORIGIN。来源检查不等于身份认证。同一基座最多两路生成，含等待合计最多四条请求，全局每分钟最多 10 次。仅作试用，模型可能答错。
+默认只允许 https://secularize1.github.io 网页发起问答，前端域名不同时在启动命令中同时指定 SITE_ORIGIN。来源检查不等于身份认证。同一基座按资源允许一路或两路生成，含等待合计最多四条请求，全局每分钟最多 10 次。仅作试用，模型可能答错。
 
 在仓库根目录运行 `QWEN_API_ORIGIN=https://api.example.com python3 tools/configure-qwen.py`，将示例地址换成实际 HTTPS 地址，不带路径。提交 index.html 并发布到 main。临时隧道地址变化时同步更新。运行 `QWEN_API_ORIGIN='' python3 tools/configure-qwen.py` 并重新发布可以关闭静态站在线问答。此配置公开，勿填密钥。
 
@@ -37,8 +37,8 @@ tail -f server.log
 
 ## 运行维护
 
-- 当可用逻辑 CPU 至少两个且 cgroup v2 配额超过一核或无限制时，生成与提示处理默认均用两个线程，其他情况用单线程。可用环境变量 `PIANO_THREADS` 覆盖。服务端只接受 1 或 2。8K 窗口包含历史、模板、问题和回复。思考默认关闭，打开后思考预算 256 tokens。每次请求独立选择 LoRA 权重 1 或 0，不修改其他人的默认模型。
-- `curl http://127.0.0.1:8787/health` 的 stats 提供当前模型驻留内存、队列、累计流式完成数和最近一次流式耗时、首字时间及生成速度。服务重启后计数清零。输出阶段的即时速度按文本片段估算，最终速度使用 llama.cpp 的 token 计数。同一基座最多两路生成，含等待合计最多四条请求，最多等 180 秒。
+- API v9 按 CPU affinity 与 cgroup v2 配额选择线程（分数配额向上取整，默认最多 4 线程），不明配额时保守使用 1 线程。可以用 `PIANO_THREADS`（解码）和 `PIANO_BATCH_THREADS`（提示处理）分别指定 1–8；应在实际配额下测速，而非盲目增加线程。8K 窗口包含历史、模板、问题和回复。思考默认关闭，打开后思考预算 256 tokens。每次请求独立选择 LoRA 权重 1 或 0，不修改其他人的默认模型。
+- `curl http://127.0.0.1:8787/health` 的 stats 提供当前模型驻留内存、队列、累计流式完成数和最近一次流式耗时、首字时间及生成速度。服务重启后计数清零。输出阶段的即时速度按文本片段估算，最终速度使用 llama.cpp 的 token 计数。同一基座按资源允许一路或两路生成，含等待合计最多四条请求，最多等 180 秒。
 - 模型进程意外退出时，接口进程会重新拉起模型。五分钟内最多启动四次。容器整体重启后，需要在沙盒内部执行 `python3 /root/zhiyin/api.py --resume`，可放进支持沙盒内命令的启动任务。重复执行不会重启健康的实例。请保留面板原有的 ./.sandbox/start.sh。
 - 如果沙盒启动时会运行交互式 Bash，可选择在沙盒的 ~/.bashrc 末尾加一行 `[ ! -f /root/zhiyin/api.py ] || python3 /root/zhiyin/api.py --resume`，取消时删除此行。它只在交互式 Bash 初始化时生效。升级命令不会代改 shell 配置。
 - 固定地址需要自己的 Cloudflare 域名。创建远程管理的命名隧道，发布主机名，目标为 http://127.0.0.1:8787。将该隧道令牌单独保存在服务器 /root/zhiyin/tunnel.token，运行 `chmod 600 /root/zhiyin/tunnel.token`。安装支持 --token-file 的 cloudflared 到 /root/cloudflared，再运行 --resume。用新域名的 /health 核验，按上面的配置方法发布前端。没有令牌文件时 --resume 不会操作隧道。临时隧道无法保证重启后继续使用原域名。切勿提交令牌、模型或服务日志。
@@ -67,7 +67,7 @@ python3 update.py --prepare-models gemma4 qwen35
 PORT=8787 python3 update.py --upgrade
 ```
 
-升级只替换 Python 接口脚本，保留原权重、Cloudflare 隧道和私有 LoRA。先生成带时间戳的 api.py.backup-*，再停止本目录里的旧接口进程。新版 /health 返回 apiVersion: 4，并完成一次既有 PianoLM 的短生成才确认升级。若启动或短生成失败则还原并尝试重启旧接口。脚本不会升级 llama.cpp 二进制、重置数据或重建隧道。
+升级只替换 Python 接口脚本，保留原权重、Cloudflare 隧道和私有 LoRA。先生成带时间戳的 api.py.backup-*，再停止本目录里的旧接口进程。新版 /health 返回 apiVersion: 9，并完成一次既有 PianoLM 的短生成才确认升级。若启动或短生成失败则还原并尝试重启旧接口。脚本不会升级 llama.cpp 二进制、重置数据或重建隧道。
 
 ```bash
 curl http://127.0.0.1:8787/health
@@ -81,8 +81,8 @@ curl -N http://127.0.0.1:8787/api/tutor/qwen   -H 'Origin: https://secularize1.g
 - 同时只驻留一个 llama-server。PianoLM 和 Qwen3 原版共享基座（每次请求单独设置适配器权重）；切换到其他模型前终止并等待旧进程释放资源。默认闲置 300 秒释放；设置 PIANO_IDLE_SECONDS=0 禁用闲置释放。
 - 下载使用固定 URL、文件长度和 SHA-256，校验通过后才原子地替换目标文件。校验失败/下载中断不会覆盖现用权重；清理临时 .part 文件。Gemma 启动失败时，优先尝试原先驻留的模型，再回退 PianoLM；响应明确标注 requested/model/fallback，不能把回退回复标记成所选模型。旧版 piano/base 请求不跨模型回退。
 - 8K 窗口（8192 token）包含系统提示、对话模板、历史及最多 2048 token 回复。逐模型计算真实 tokenizer 长度；只裁剪完整旧轮次，当前问题过长则返回 context 错误。
-- 同一基座两路连续批处理，每路 8192 token。含等待合计最多四条请求、最多等待 180 秒、全局每分钟 10 次。流式输出仍是 NDJSON；新增下载/校验/加载、排队、实际模型和心跳事件。未流式请求仍只允许空闲时执行。
-- 跨基座切换等待现有生成完成。队首等待切换时允许同基座请求优先补位一次。/health.stats 中 slots、active、waiting 分别表示容量、占用（含加载）和等待数。
+- 同一基座按资源分配 1 或 2 路连续批处理，每路仍为 8192 token。含等待合计最多四条请求、最多等待 180 秒、全局每分钟 10 次。流式输出仍是 NDJSON；新增下载/校验/加载、排队、实际模型和心跳事件。未流式请求仍只允许空闲时执行。
+- 跨基座切换等待现有生成完成。队首等待切换时允许同基座请求优先补位一次。/health.stats 中 slots、active、waiting 分别表示容量、占用（含加载）和等待数。只有 CPU 配额至少 4 核且明确内存上限至少 8 GiB 时自动开启 2 槽；其他情况使用单槽。可用 `PIANO_SLOTS=1` 或 `2` 覆盖，修改后需重新启动网关。单槽启动 llama-server 的总上下文为 8192 而非 16384。
 - Qwen3.5 加载失败或资源紧张时，该次请求改用原版 Qwen3-0.6B。接收请求时检查 cgroup v2，估计可用内存低于冷启动 4000 MiB 或已加载 320 MiB、CPU 配额不足一核，或 CPU some avg10 达 35% 时回退。无法读取的指标跳过。Qwen3.5 完成至少 32 token 且实测解码低于 2 token/s 时，接下来 30 秒的新请求也回退。已开始输出的请求不换模型。
 - /health.models 报告模型 ID、上下文、缓存与驻留状态（cached 仅表示文件存在且长度相符，不代表已校验）。/health.stats 报告当前驻留模型及其 RSS（MiB，不是 GPU 显存）、排队、已服务数、切换/回退次数和分模型耗时、首字、tokens/s。进程重启清零。
 - PIANO_LOAD_SECONDS 默认 180，PIANO_DOWNLOAD_SECONDS 默认 1800。若整个容器因 OOM 被平台终止，进程级回退无法运行；应检查沙盒内存配额和日志。来源限制不是认证，仍仅用于受控试用。首次下载时间也可能超过旧网页的超时，推荐提前 prepare-models。
@@ -112,3 +112,10 @@ cd /root/zhiyin &&
 ```
 
 健康检查显示 `"search":"brave"` 后，重新打开聊天面板确认联网搜索开启后显示 Brave Search。移走 brave.key 并再次升级即可恢复百科检索。
+
+## API v9：性能优化及验证
+
+- 普通对话只在系统提示中加入按时区计算的稳定日期，不再每秒变化；明确询问当前时间时仍提供精确时钟。默认允许 llama.cpp 前缀 KV 复用；带 seed 的比较请求仍禁用缓存以保持比较条件。历史未超预算时只做一次模板渲染和分词，否则仍按整轮裁剪。模型切换、适配器变化、历史裁剪及跨日期等仍可能减少缓存命中。
+- `/health.stats.models.<id>` 以及流式完成事件的 `performance` 分别记录 `prepareSeconds`、`promptSeconds`、`promptTokensEvaluated`、`cachedPromptTokens`、`promptTokensPerSecond`、`decodeSeconds`、`decodedTokens`、`decodeTokensPerSecond`、`firstModelSeconds`、`reasoningWaitSeconds`、`searchPlanSeconds`、`searchLookupSeconds` 和 `totalSeconds`。其中思考等待仅表示观察到隐藏推理与可见正文之间的时间差，不回传隐藏内容；原生计时缺项返回 null，不把端到端均速冒充解码速度。
+- 保留四款模型、权重、8K 上下文、单次 2048 token 输出和既有隧道。KV 量化、LoRA 合并和更低精度权重尚未经真实模型验证，不自动改变模型权重或量化格式。
+- 升级后执行 `curl -fsS http://127.0.0.1:8787/health`，检查 API v9、slots、threads、batchThreads。使用同一模型、同一短问题，在关闭思考和联网时分别测冷启动、热启动和带历史的后续请求；对比缓存命中、预填充与解码速率。并发能力应单独测量，不把两路请求的总吞吐量视为单路生成速率。

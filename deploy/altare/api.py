@@ -5,6 +5,7 @@ payload for existing /root/zhiyin installations.
 """
 import hashlib
 import json
+import math
 import os
 import secrets
 import shutil
@@ -24,30 +25,51 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-API_VERSION = 8
-SLOTS = 2
+API_VERSION = 9
 origin = os.getenv("SITE_ORIGIN", "https://secularize1.github.io")
 context = 8192
 
 
-def default_threads(cpu_max=Path("/sys/fs/cgroup/cpu.max"), allowed=None):
+def cpu_capacity(cpu_max=Path("/sys/fs/cgroup/cpu.max"), allowed=None):
     if allowed is None:
         allowed = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
-    if not allowed or allowed < 2:
-        return "1"
+    allowed = max(1, allowed or 1)
     try:
         quota, period = cpu_max.read_text().split()
-        # One runnable thread cannot consume the fractional part of a >1 CPU budget.
-        if quota == "max" or int(quota) > int(period) > 0:
-            return "2"
+        if quota == "max":
+            return float(allowed)
+        if int(quota) > 0 and int(period) > 0:
+            return min(float(allowed), int(quota) / int(period))
     except (OSError, ValueError):
         pass
-    return "1"
+    return 1.0  # Unknown limits: do not assume all host CPUs are available.
+
+
+def default_threads(cpu_max=Path("/sys/fs/cgroup/cpu.max"), allowed=None):
+    # A fractional extra core is usable, but more threads are not always faster.
+    return str(max(1, min(4, math.ceil(cpu_capacity(cpu_max, allowed)))))
+
+
+def default_slots(cpu_max=Path("/sys/fs/cgroup/cpu.max"),
+                  memory_max=Path("/sys/fs/cgroup/memory.max"), allowed=None):
+    # Two 8K slots can be expensive even with only one active request. Only
+    # enable concurrency automatically when both CPU and RAM headroom are known.
+    try:
+        memory = int(memory_max.read_text().strip())
+        if cpu_capacity(cpu_max, allowed) >= 4 and memory >= 8 * 1024**3:
+            return 2
+    except (OSError, ValueError):
+        pass
+    return 1
 
 
 threads = os.getenv("PIANO_THREADS") or default_threads()
-if threads not in ("1", "2"):
-    raise ValueError("PIANO_THREADS must be 1 or 2")
+batch_threads = os.getenv("PIANO_BATCH_THREADS") or threads
+if threads not in tuple(map(str, range(1, 9))) or batch_threads not in tuple(map(str, range(1, 9))):
+    raise ValueError("PIANO_THREADS and PIANO_BATCH_THREADS must be 1..8")
+SLOTS = int(os.getenv("PIANO_SLOTS") or default_slots())
+if SLOTS not in (1, 2):
+    raise ValueError("PIANO_SLOTS must be 1 or 2")
 IDLE_SECONDS = int(os.getenv("PIANO_IDLE_SECONDS", "300"))
 if not 0 <= IDLE_SECONDS <= 86400:
     raise ValueError("PIANO_IDLE_SECONDS must be 0..86400")
@@ -325,7 +347,7 @@ class ModelManager:
         self.stop()
         self.state = "loading"
         cmd = [str(self.root / self.binary), "-m", str(weights),
-               "-t", threads, "-tb", threads, "-c", str(config.context * SLOTS), "-np", str(SLOTS), "--cont-batching",
+               "-t", threads, "-tb", batch_threads, "-c", str(config.context * SLOTS), "-np", str(SLOTS), "--cont-batching",
                "--jinja", "--reasoning", "auto", "--reasoning-budget", "256",
                "--log-disable", "--host", "127.0.0.1", "--port", str(self.port)]
         if config.family == "qwen3":
@@ -586,10 +608,9 @@ def read_history(data, messages):
 
 
 def fit(messages, config, template, instruction=system, exchange=None, tools=None):
-    # Trim whole conversational turns only, including their tool exchange.
-    low, high, best = 0, len(messages) // 2, None
-    while low <= high:
-        cut = (low + high) // 2
+    # Most turns fit without trimming. Avoid repeatedly rendering/tokenizing
+    # long suffixes in this common case; search only when the full prompt fails.
+    def candidate(cut):
         turns = [instruction, *messages[2 * cut:]]
         if exchange and exchange[0] >= 2 * cut:
             at = 2 + exchange[0] - 2 * cut
@@ -599,15 +620,25 @@ def fit(messages, config, template, instruction=system, exchange=None, tools=Non
             params.update(tools=tools, tool_choice="required")
         prompt = manager.backend("apply-template", params)["prompt"]
         count = len(manager.backend("tokenize", dict(content=prompt, parse_special=True, add_special=True))["tokens"])
-        if count <= config.context - config.max_tokens - 8:
-            best = (turns, cut, count)
+        return turns, cut, count
+
+    limit = config.context - config.max_tokens - 8
+    full = candidate(0)
+    if full[2] <= limit:
+        return full
+    low, high, best = 1, len(messages) // 2, None
+    while low <= high:
+        cut = (low + high) // 2
+        trial = candidate(cut)
+        if trial[2] <= limit:
+            best = trial
             high = cut - 1
         else:
             low = cut + 1
     return best
 
 
-def clock_context(zone, instant=None):
+def clock_context(zone, instant=None, precise=True):
     now = instant or datetime.now(timezone.utc)
     try:
         if not isinstance(zone, str) or not re.fullmatch(r"[A-Za-z0-9_+/-]{1,64}", zone):
@@ -615,7 +646,17 @@ def clock_context(zone, instant=None):
         local = now.astimezone(ZoneInfo(zone))
     except (ValueError, KeyError, OSError):
         local, zone = now.astimezone(timezone.utc), "UTC"
-    return f"\n当前时间（{zone}）为{local:%Y年%m月%d日}星期{'一二三四五六日'[local.weekday()]} {local:%H:%M:%S}。"
+    date = f"{local:%Y年%m月%d日}星期{'一二三四五六日'[local.weekday()]}"
+    if precise:
+        return f"\n当前时间（{zone}）为{date} {local:%H:%M:%S}。"
+    # Stable for the entire local day. A moving system-prefix timestamp defeats
+    # llama.cpp's common-prefix KV reuse on every ordinary follow-up.
+    return f"\n当前日期（{zone}）为{date}。"
+
+
+def needs_precise_clock(question):
+    return bool(re.search(r"几点|当前时间|现在(?:的)?时间|此刻(?:的)?时间|当地时间|"
+                          r"what(?: is|'s) the time|what time is it|current time", question, re.I))
 
 
 def clock_only(question):
@@ -638,10 +679,12 @@ def skip_lookup(question):
                 or re.match(r"(?:(?:请|帮我|请帮我)\s*)?(?:翻译[：:]|润色[：:]|改写[：:]|总结以下|translate:|rewrite:)", q))
 
 
-def call_search(config, messages, emit):
+def call_search(config, messages, emit, performance=None):
+    performance = {} if performance is None else performance
     if skip_lookup(messages[-1]["content"]):
         emit(searchSkipped=True)
         return None
+    started = time.monotonic()
     tools = [SEARCH_TOOL, DIRECT_TOOL]
     fitted = fit(messages[-5:], config, {"enable_thinking":False}, LOOKUP, tools=tools)
     if not fitted:
@@ -649,6 +692,7 @@ def call_search(config, messages, emit):
     payload = payload_for(config, fitted[0], False)
     payload.update(tools=tools, tool_choice="required", max_tokens=64, temperature=0)
     result = manager.backend("v1/chat/completions", payload)
+    performance["searchPlanSeconds"] = round(time.monotonic()-started, 2)
     message = result["choices"][0]["message"]
     calls = message.get("tool_calls")
     if (isinstance(calls, list) and len(calls) == 1 and isinstance(calls[0], dict)
@@ -658,10 +702,12 @@ def call_search(config, messages, emit):
         return None
     call = parse_call(message)
     emit(phase="searching")
+    started = time.monotonic()
     try:
         sources = search_web(call["query"])
     except Exception:
         raise ToolError("search_failed")
+    performance["searchLookupSeconds"] = round(time.monotonic()-started, 2)
     if not sources:
         raise ToolError("no_sources")
     emit(searchCall=call, sources=sources)
@@ -671,14 +717,14 @@ def call_search(config, messages, emit):
 def snapshot():
     with condition:
         data = dict(stats, models={k:dict(v) for k,v in stats["models"].items()},
-                    waiting=len(waiting) - len(active), active=len(active), slots=SLOTS, busy=bool(waiting), threads=int(threads))
+                    waiting=len(waiting) - len(active), active=len(active), slots=SLOTS, busy=bool(waiting), threads=int(threads), batchThreads=int(batch_threads))
     data.update(manager.snapshot())
     return data
 
 
 def payload_for(config, messages, thinking, seed=None):
     payload = dict(messages=messages, **config.sampling(),
-                   chat_template_kwargs={"enable_thinking":thinking})
+                   chat_template_kwargs={"enable_thinking":thinking}, cache_prompt=True)
     if not thinking:
         payload["reasoning_effort"] = "none"
     if config.lora is not None:
@@ -876,7 +922,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.emit(requested=requested, model=actual, modelName=config.name,
                           fallback=fallback, queueSeconds=round(queue_seconds,2),
                           loadSeconds=round(load_seconds,2))
-            clock = clock_context(zone)
+            performance = dict(searchPlanSeconds=0.0, searchLookupSeconds=0.0)
             omitted = 0
             question = messages[-1]["content"]
             # A bare follow-up such as 几号 may refer to an earlier event.
@@ -889,17 +935,21 @@ class Handler(BaseHTTPRequestHandler):
                 messages = messages[-1:]
                 thinking, exchange = False, None
                 instruction = dict(role="system", content="按时钟简答。")
+                clock = clock_context(zone)
             else:
-                exchange = call_search(config, messages, self.emit) if search else history
+                exchange = call_search(config, messages, self.emit, performance) if search else history
                 instruction = GROUNDED if exchange else system
+                clock = clock_context(zone, precise=needs_precise_clock(question))
+            preparation_start = time.monotonic()
             fitted = fit(messages, config, {"enable_thinking":thinking},
                          dict(instruction, content=instruction["content"] + clock), exchange)
             if not fitted:
                 return self.emit(error="context") if stream else self.reply(413, error="context")
+            performance["prepareSeconds"] = round(time.monotonic()-preparation_start, 2)
             turns, cut, count = fitted
             payload = payload_for(config, turns, thinking, seed)
             if stream:
-                return self.stream_chat(actual, payload, cut + omitted, count, queue_seconds, load_seconds)
+                return self.stream_chat(actual, payload, cut + omitted, count, queue_seconds, load_seconds, received, performance)
             started = time.monotonic()
             result = manager.backend("v1/chat/completions", payload)
             answer = result["choices"][0]["message"]["content"].strip()
@@ -942,11 +992,13 @@ class Handler(BaseHTTPRequestHandler):
                 waiting.remove(ticket)
                 condition.notify_all()
 
-    def stream_chat(self, actual, payload, cut, count, queue_seconds, load_seconds):
-        started, first, chunks = time.monotonic(), None, 0
+    def stream_chat(self, actual, payload, cut, count, queue_seconds, load_seconds,
+                    received, performance):
+        started, first, first_model, first_reasoning = time.monotonic(), None, None, None
         reason, usage, timings = None, {}, {}
         self.emit(tokens=count, removed=cut, model=actual)
-        payload = dict(payload, stream=True, stream_options={"include_usage": True})
+        payload = dict(payload, stream=True, stream_options={"include_usage": True},
+                       timings_per_token=True)
         with manager.request("v1/chat/completions", payload) as response:
             for line in response:
                 if self.cancelled.is_set():
@@ -960,37 +1012,64 @@ class Handler(BaseHTTPRequestHandler):
                 if event.get("usage"):
                     usage = event["usage"]
                 if event.get("timings"):
-                    timings = event["timings"]
+                    timings.update(event["timings"])
                 if not event.get("choices"):
                     continue
                 choice = event["choices"][0]
-                delta = choice.get("delta", {}).get("content")
-                if delta:
-                    now = time.monotonic()
+                delta = choice.get("delta", {})
+                now = time.monotonic()
+                if delta.get("reasoning_content"):
+                    first_model = first_model or now
+                    first_reasoning = first_reasoning or now
+                if delta.get("content"):
+                    first_model = first_model or now
                     first = first or now
-                    chunks += 1
-                    speed = round((chunks-1)/(now-first),1) if now-first > .5 else None
-                    self.emit(delta=delta, speed=speed)
+                    # Do not equate decoded text chunks with model tokens.
+                    # Native llama.cpp decode timing includes reasoning tokens.
+                    self.emit(delta=delta["content"], speed=native_speed(event.get("timings") or {}))
                 if choice.get("finish_reason"):
                     reason = choice["finish_reason"]
         if not reason or first is None:
             return self.emit(error="incomplete")
-        elapsed = time.monotonic() - started
-        speed = round(timings.get("predicted_per_second", 0),1)
-        if not speed and usage.get("completion_tokens") and elapsed > 0:
-            speed = round(usage["completion_tokens"]/elapsed,1)
+        finished = time.monotonic()
+        elapsed = finished - started
+        speed = native_speed(timings)
+        details = usage.get("prompt_tokens_details") or {}
+        performance.update(
+            promptSeconds=seconds(timings.get("prompt_ms")),
+            promptTokensEvaluated=timings.get("prompt_n"),
+            promptTokensPerSecond=native_speed(timings, "prompt_per_second"),
+            cachedPromptTokens=details.get("cached_tokens"),
+            decodeSeconds=seconds(timings.get("predicted_ms")),
+            decodedTokens=timings.get("predicted_n", usage.get("completion_tokens")),
+            firstModelSeconds=round(first_model-started, 2),
+            # Observed gap between first hidden reasoning and first visible text,
+            # not an exact count or disclosure of private reasoning tokens.
+            reasoningWaitSeconds=round(first-first_reasoning, 2) if first_reasoning is not None and first_reasoning <= first else None,
+            totalSeconds=round(finished-received, 2),
+            decodeTokensPerSecond=speed)
         metrics = dict(lastSeconds=round(elapsed,2), firstSeconds=round(first-started,2),
                        tokensPerSecond=speed, queueSeconds=round(queue_seconds,2),
-                       loadSeconds=round(load_seconds,2))
+                       loadSeconds=round(load_seconds,2), **performance)
         with condition:
             stats["served"] += 1
             if (actual == "qwen35" and (usage.get("completion_tokens") or 0) >= 32
-                    and 0 < timings.get("predicted_per_second", 0) < 2):
+                    and speed is not None and 0 < timings["predicted_per_second"] < 2):
                 manager.slow_until = time.monotonic() + 30
             metrics["served"] = stats["models"].get(actual,{}).get("served",0)+1
             stats["models"][actual] = metrics
             stats.update({k:v for k,v in metrics.items() if k!="served"})
-        return self.emit(done=True, model=actual, reason=reason, output=usage.get("completion_tokens"), speed=speed)
+        return self.emit(done=True, model=actual, reason=reason, output=usage.get("completion_tokens"),
+                         speed=speed, performance=performance)
+
+
+def native_speed(timings, key="predicted_per_second"):
+    value = timings.get(key)
+    return round(value, 1) if isinstance(value, (int, float)) and math.isfinite(value) and value > 0 else None
+
+
+def seconds(milliseconds):
+    return round(milliseconds / 1000, 3) if isinstance(milliseconds, (int, float)) and math.isfinite(milliseconds) and milliseconds >= 0 else None
 
 
 def prepare_models(args):

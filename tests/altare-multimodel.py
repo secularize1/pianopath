@@ -32,8 +32,8 @@ import json, os, sys, time
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 argv=sys.argv
-assert argv[argv.index("-np")+1]=="2"
-assert argv[argv.index("-c")+1]=="16384" and "--cont-batching" in argv
+slots=int(argv[argv.index("-np")+1])
+assert slots in (1,2) and int(argv[argv.index("-c")+1])==8192*slots and "--cont-batching" in argv
 weight=Path(argv[argv.index("-m")+1]).name
 family="gemma4" if "gemma" in weight else "qwen35" if "3.5" in weight else "qwen3"
 if Path("fail-"+family).exists():
@@ -80,6 +80,7 @@ class H(BaseHTTPRequestHandler):
             assert len(d["messages"])==2 and d["reasoning_effort"]=="none"
             assert "Asia/Shanghai" in d["messages"][0]["content"]
         assert d["max_tokens"]==2048
+        assert d["cache_prompt"] is (not ("seed" in d))
         if family=="qwen3":
             assert "lora" in d
             actual="piano" if d["lora"][0]["scale"]==1.0 else "base"
@@ -90,11 +91,15 @@ class H(BaseHTTPRequestHandler):
         if actual=="qwen35":assert d["top_k"]==20
         if d["messages"][-1]["content"]=="slow":time.sleep(.6)
         if not d.get("stream"):return self.reply({"choices":[{"message":{"content":actual}}]})
+        assert d["timings_per_token"] is True
         self.send_response(200);self.send_header("Content-Type","text/event-stream");self.end_headers()
+        if d["chat_template_kwargs"]["enable_thinking"]:
+            self.wfile.write(b'data: {"choices":[{"delta":{"reasoning_content":"private mock"},"finish_reason":null}]}\n\n');self.wfile.flush()
+        missing=d["messages"][-1]["content"]=="no timings"
         for item in [
-            {"choices":[{"delta":{"content":actual},"finish_reason":None}]},
+            {"choices":[{"delta":{"content":actual},"finish_reason":None}],**({} if missing else {"timings":{"predicted_per_second":11.5}})},
             {"choices":[{"delta":{},"finish_reason":"stop"}]},
-            {"choices":[],"usage":{"completion_tokens":3},"timings":{"predicted_per_second":12.0}}]:
+            {"choices":[],"usage":{"completion_tokens":3,"prompt_tokens_details":{"cached_tokens":33}},**({} if missing else {"timings":{"predicted_per_second":12.0,"predicted_ms":250,"predicted_n":3,"prompt_ms":120,"prompt_n":12,"prompt_per_second":100}})}]:
             self.wfile.write(("data: "+json.dumps(item)+"\n\n").encode());self.wfile.flush()
         self.wfile.write(b"data: [DONE]\n\n")
 ThreadingHTTPServer(("127.0.0.1",port),H).serve_forever()
@@ -114,10 +119,37 @@ class ThreadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/"cpu.max"
             self.assertEqual(api.default_threads(path, 2), "1")
-            for quota, expected in [("149000", "2"), ("100000", "1"), ("50000", "1"), ("max", "2")]:
+            for quota, expected in [("149000", "2"), ("100000", "1"), ("50000", "1"), ("400000", "4"), ("max", "4")]:
                 path.write_text(quota+" 100000")
                 self.assertEqual(api.default_threads(path, 64), expected)
                 self.assertEqual(api.default_threads(path, 1), "1")
+
+    def test_slots_cpu_and_memory_headroom(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cpu, mem = Path(tmp)/"cpu.max", Path(tmp)/"memory.max"
+            self.assertEqual(api.default_slots(cpu, mem, 8), 1)
+            mem.write_text(str(12*1024**3))
+            cpu.write_text("149000 100000")
+            self.assertEqual(api.default_slots(cpu, mem, 8), 1)
+            cpu.write_text("400000 100000")
+            self.assertEqual(api.default_slots(cpu, mem, 8), 2)
+            self.assertEqual(api.default_slots(cpu, mem, 2), 1)
+            mem.write_text(str(5*1024**3))
+            self.assertEqual(api.default_slots(cpu, mem, 8), 1)
+            mem.write_text("max")
+            self.assertEqual(api.default_slots(cpu, mem, 8), 1)
+
+    def test_clock_stable_prefix(self):
+        a=api.datetime(2026,12,31,17,0,0,tzinfo=api.timezone.utc)
+        b=api.datetime(2026,12,31,17,1,3,tzinfo=api.timezone.utc)
+        self.assertEqual(api.clock_context("Asia/Shanghai",a,precise=False),
+                         api.clock_context("Asia/Shanghai",b,precise=False))
+        self.assertNotEqual(api.clock_context("Asia/Shanghai",a),
+                            api.clock_context("Asia/Shanghai",b))
+        self.assertTrue(api.needs_precise_clock("现在几点？顺便说今天星期几"))
+        self.assertFalse(api.needs_precise_clock("怎么练钢琴？"))
+        self.assertTrue(api.payload_for(api.MODELS["base"],[],False)["cache_prompt"])
+        self.assertFalse(api.payload_for(api.MODELS["base"],[],False,seed=42)["cache_prompt"])
 
 
 class ArtifactTests(unittest.TestCase):
@@ -167,6 +199,8 @@ class GatewayTests(unittest.TestCase):
         exe.chmod(0o700)
         (self.root/"piano.gguf").write_bytes(b"private fixture")
         from unittest.mock import patch
+        slots=patch.object(api,"SLOTS",2)
+        slots.start();self.addCleanup(slots.stop)
         stub=patch.object(api,"pressure",return_value=None)
         self.pressure=api.pressure
         self.check_pressure=stub.start()
@@ -291,7 +325,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],8)
+        self.assertEqual(initial["apiVersion"],9)
         self.assertEqual(initial["context"],8192)
         self.assertTrue(all(m["maxTokens"] == 2048 for m in initial["models"]))
         self.assertEqual(initial["stats"]["state"],"cold")
@@ -309,6 +343,60 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(h["stats"]["served"],4)
         self.assertEqual(h["stats"]["models"]["qwen35"]["tokensPerSecond"],12.0)
         self.assertIn("rssMiB",h["stats"])
+
+    def test_native_timing_and_missing_data(self):
+        events=self.stream("base",thinking=True)
+        self.assert_stream(events,"base")
+        self.assertFalse(any("private mock" in str(e) for e in events))
+        delta=next(e for e in events if e.get("delta"))
+        self.assertEqual(delta["speed"],11.5)
+        done=events[-1]
+        self.assertEqual(done["speed"],12.0)
+        perf=done["performance"]
+        self.assertEqual(perf["promptSeconds"],.12)
+        self.assertEqual(perf["promptTokensEvaluated"],12)
+        self.assertEqual(perf["cachedPromptTokens"],33)
+        self.assertEqual(perf["decodeSeconds"],.25)
+        self.assertEqual(perf["decodedTokens"],3)
+        self.assertIsNotNone(perf["reasoningWaitSeconds"])
+        self.assertEqual(self.health()["stats"]["models"]["base"]["decodeTokensPerSecond"],12)
+        events=self.stream("base","no timings")
+        self.assert_stream(events,"base")
+        self.assertIsNone(events[-1]["speed"])
+        self.assertIsNone(events[-1]["performance"]["promptSeconds"])
+        self.assertIsNone(next(e for e in events if e.get("delta"))["speed"])
+        self.assertIsNone(self.health()["stats"]["tokensPerSecond"])
+
+    def test_fit_uses_one_tokenization_when_history_fits(self):
+        from unittest.mock import patch
+        self.stream("base")
+        messages=[dict(role="user",content="one"),dict(role="assistant",content="two"),
+                  dict(role="user",content="three"),dict(role="assistant",content="four"),
+                  dict(role="user",content="five")]
+        with patch.object(api.manager,"backend",wraps=api.manager.backend) as backend:
+            fitted=api.fit(messages,api.MODELS["base"],{"enable_thinking":False})
+        self.assertEqual(fitted[1],0)
+        self.assertEqual([c.args[0] for c in backend.call_args_list],["apply-template","tokenize"])
+
+    def test_single_slot_keeps_8k_context_and_queues(self):
+        from unittest.mock import patch
+        from concurrent.futures import ThreadPoolExecutor
+        with patch.object(api,"SLOTS",1):
+            self.assert_stream(self.stream("base"),"base")
+            cmd=api.manager.proc.args
+            self.assertEqual(cmd[cmd.index("-c")+1],"8192")
+            self.assertEqual(cmd[cmd.index("-np")+1],"1")
+            self.assertEqual(self.health()["stats"]["slots"],1)
+            with ThreadPoolExecutor(2) as pool:
+                one=pool.submit(self.stream,"base","slow")
+                deadline=time.monotonic()+2
+                while self.health()["stats"]["active"]!=1:
+                    self.assertLess(time.monotonic(),deadline);time.sleep(.01)
+                two=pool.submit(self.stream,"base")
+                self.assert_stream(one.result(),"base")
+                second=two.result()
+                self.assert_stream(second,"base")
+                self.assertTrue(any(e.get("queue",0)>0 for e in second))
 
     def test_failed_qwen35_load_uses_base_and_reports_identity(self):
         self.assert_stream(self.stream("gemma4"),"gemma4")

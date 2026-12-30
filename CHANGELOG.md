@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.2 — 2026-12-30
+
+- Stabilized the chat system prompt for prefix KV reuse; retained precise clocks for time questions.
+- Select one or two 8K inference slots and CPU threads from the sandbox resource limits, with explicit overrides.
+- Report native llama.cpp prompt/decode timing and cached token counts in the optional generation details; preserve 2048 output tokens.
+
 ## 1.44.0 — 2026-12-19
 
 - Added desktop keyboard remapping for all 26 piano notes. Choose a note, press the desired physical key, and occupied keys swap automatically. Mappings persist in this browser and can be restored to defaults.

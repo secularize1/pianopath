@@ -30,7 +30,7 @@ const path=require('node:path');
           events=[{queue:1},{heartbeat:true},{phase:'verifying'},{phase:'loading',model:'gemma4'},
             {requested:'gemma4',model:'gemma4',modelName:'Gemma 4 E2B',fallback:null,queueSeconds:1.5,loadSeconds:8},
             {tokens:83,removed:0,model:'gemma4'},{delta:'来自 Gemma 的回答。',speed:10},
-            {done:true,model:'gemma4',reason:'stop',output:12,speed:10}];
+            {done:true,model:'gemma4',reason:'stop',output:12,speed:10,performance:{prepareSeconds:0.05,promptSeconds:0.7,cachedPromptTokens:60,decodeSeconds:1.2,searchPlanSeconds:0,reasoningWaitSeconds:null}}];
         }else if(data.variant==='qwen35'){
           events=[{phase:'loading',model:'qwen35'},{phase:'fallback',requested:'qwen35',model:'piano'},
             {requested:'qwen35',model:'piano',modelName:'PianoLM',fallback:'model_exited',queueSeconds:0,loadSeconds:3},
@@ -116,6 +116,13 @@ const path=require('node:path');
     assert.equal(requests[0].stream,true);
     await page.getByText('来自 Gemma 的回答。').waitFor();
     assert.equal(await page.locator('.aiByline').last().innerText(),'Gemma 4 E2B');
+    const details=page.locator('.aiActions details').last();
+    await details.locator('summary').click();
+    assert.match(await details.locator('small').textContent(),/预填充 0.7 秒/);
+    assert.match(await details.locator('small').textContent(),/缓存 60 tokens/);
+    assert.match(await details.locator('small').textContent(),/解码 1.2 秒/);
+    assert.doesNotMatch(await details.locator('small').textContent(),/思考等待|搜索规划/);
+    await details.locator('summary').click();
     const progress=await page.evaluate(()=>window.statusHistory.join('\n'));
     assert.match(progress,/排队中/);
     assert.doesNotMatch(progress,/加载模型|校验模型文件|下载量化模型/);

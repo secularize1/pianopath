@@ -24,7 +24,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-API_VERSION = 6
+API_VERSION = 7
+SLOTS = 2
 origin = os.getenv("SITE_ORIGIN", "https://secularize1.github.io")
 context = 8192
 threads = os.getenv("PIANO_THREADS", "1")
@@ -49,6 +50,9 @@ UPSTREAM_PORT = 18081
 system = dict(role="system", content="你是知音，擅长钢琴与音乐教学，也回答其他领域的问题。根据问题自然作答，准确简洁，不确定时说明限制。")
 condition = threading.Condition()
 waiting, recent = deque(), deque()
+active = {}  # ticket -> actual variant, None while loading
+targets = {}
+bypassed = set()
 stats = dict(served=0, restarts=0, switches=0, fallbacks=0, errors=0, models={})
 
 
@@ -193,6 +197,7 @@ class ModelManager:
         self.artifacts = artifacts or Artifacts(self.root)
         self.popen, self.opener = popen, opener
         self.key = secrets.token_hex(32)
+        self.slow_until = 0
         self.operation = threading.Lock()
         self.spawn_lock = threading.RLock()
         self.proc = None
@@ -240,6 +245,9 @@ class ModelManager:
         if not IDLE_SECONDS or not self.operation.acquire(blocking=False):
             return
         try:
+            with condition:
+                if waiting:
+                    return
             if self.proc is not None and (not self.alive() or time.monotonic() - self.last_used >= IDLE_SECONDS):
                 self.stop()
         finally:
@@ -300,7 +308,7 @@ class ModelManager:
         self.stop()
         self.state = "loading"
         cmd = [str(self.root / self.binary), "-m", str(weights),
-               "-t", threads, "-tb", threads, "-c", str(config.context), "-np", "1",
+               "-t", threads, "-tb", threads, "-c", str(config.context * SLOTS), "-np", str(SLOTS), "--cont-batching",
                "--jinja", "--reasoning", "auto", "--reasoning-budget", "256",
                "--log-disable", "--host", "127.0.0.1", "--port", str(self.port)]
         if config.family == "qwen3":
@@ -358,7 +366,7 @@ class ModelManager:
             if requested in ("piano", "base"):
                 raise ModelUnavailable("model_unavailable") from exc
             reason = str(exc) if isinstance(exc, ModelUnavailable) else type(exc).__name__
-            for fallback in dict.fromkeys([previous, "piano"]):
+            for fallback in (["base"] if requested == "qwen35" else dict.fromkeys([previous, "piano"])):
                 if not fallback or fallback == requested:
                     continue
                 try:
@@ -375,6 +383,64 @@ class ModelManager:
 
 
 manager = ModelManager()
+
+
+def pressure(root=Path("/sys/fs/cgroup")):
+    if manager.slow_until > time.monotonic():
+        return "slow_decode"
+    # Exclude reclaimable file cache. A cold start needs weights plus KV and scratch.
+    try:
+        limit = int((root / "memory.max").read_text())
+        used = int((root / "memory.current").read_text())
+        fields = dict(row.split() for row in (root / "memory.stat").read_text().splitlines())
+        warm = manager.family == "qwen35" and manager.alive()
+        # During a switch the previous model's mappings are released first.
+        cache = int(fields.get("inactive_file", 0))
+        if not warm:
+            cache = max(cache, int(fields.get("file", 0)) - int(fields.get("shmem", 0)))
+        available = limit - used + cache
+        if available < (320 if warm else 4000) * 1024**2:
+            return "memory_pressure"
+    except (OSError, ValueError):
+        pass
+    try:
+        quota, period = (root / "cpu.max").read_text().split()
+        if quota != "max" and int(quota) < int(period):
+            return "cpu_quota"
+    except (OSError, ValueError):
+        pass
+    try:
+        # Sustained runnable time lost to CPU contention, not normal CPU usage.
+        line = (root / "cpu.pressure").read_text().splitlines()[0]
+        if float(dict(pair.split("=") for pair in line.split()[1:])["avg10"]) >= 35:
+            return "cpu_pressure"
+    except (OSError, ValueError, KeyError, IndexError):
+        pass
+    return None
+
+
+def reserve(ticket):
+    # Called under condition. Give a compatible request one pass over a
+    # different family, then drain both slots to prevent starvation.
+    pending = [t for t in waiting if t not in active]
+    head = pending[0]
+    if len(active) >= SLOTS or None in active.values():
+        return False
+    if active:
+        family = MODELS[next(iter(active.values()))].family
+        if MODELS[targets[head]].family != family:
+            if head in bypassed:
+                return False
+            head_match = next((t for t in pending if MODELS[targets[t]].family == family), None)
+            if head_match != ticket:
+                return False
+            bypassed.add(head)
+        elif head != ticket:
+            return False
+    elif head != ticket:
+        return False
+    active[ticket] = None
+    return True
 
 
 # Only query fixed search APIs. Never fetch links supplied by users or results.
@@ -588,7 +654,7 @@ def call_search(config, messages, emit):
 def snapshot():
     with condition:
         data = dict(stats, models={k:dict(v) for k,v in stats["models"].items()},
-                    waiting=max(0, len(waiting) - 1), busy=bool(waiting), threads=int(threads))
+                    waiting=len(waiting) - len(active), active=len(active), slots=SLOTS, busy=bool(waiting), threads=int(threads))
     data.update(manager.snapshot())
     return data
 
@@ -732,6 +798,8 @@ class Handler(BaseHTTPRequestHandler):
         if status != 200:
             return self.reply(status)
         stream, requested, messages, thinking, seed, search, history, zone = params
+        reason = pressure() if requested == "qwen35" else None
+        target = "base" if reason else requested
         ticket = object()
         received = time.monotonic()
         with condition:
@@ -741,6 +809,7 @@ class Handler(BaseHTTPRequestHandler):
             if not rejected:
                 recent.append(received)
                 waiting.append(ticket)
+                targets[ticket] = target
         if rejected:
             return self.reply(429)
         stop_heartbeat, heartbeat_thread = threading.Event(), None
@@ -749,68 +818,82 @@ class Handler(BaseHTTPRequestHandler):
             if stream:
                 self.begin_stream()
                 stream_started = True
-                deadline = received + 180
-                while True:
-                    with condition:
-                        ahead = waiting.index(ticket)
-                    if not ahead:
+            deadline = received + 180
+            while True:
+                with condition:
+                    if reserve(ticket):
                         break
-                    if time.monotonic() >= deadline:
-                        return self.emit(error="queue_timeout")
-                    self.emit(queue=ahead)
-                    with condition:
-                        if waiting[0] is not ticket:
-                            condition.wait(4)
+                    ahead = max(1, waiting.index(ticket))
+                if time.monotonic() >= deadline:
+                    return self.emit(error="queue_timeout")
+                self.emit(queue=ahead)
+                with condition:
+                    if reserve(ticket):
+                        break
+                    condition.wait(4)
+            if stream:
                 heartbeat_thread = threading.Thread(target=self.heartbeat, args=(stop_heartbeat,), daemon=True)
                 heartbeat_thread.start()
             queue_seconds = time.monotonic() - received
             with manager.operation:
-                try:
-                    load_start = time.monotonic()
-                    actual, fallback = manager.choose(requested, self.progress if stream else quiet)
-                    load_seconds = time.monotonic() - load_start
-                    config = MODELS[actual]
-                    if stream:
-                        self.emit(requested=requested, model=actual, modelName=config.name,
-                                  fallback=fallback, queueSeconds=round(queue_seconds,2),
-                                  loadSeconds=round(load_seconds,2))
-                    clock = clock_context(zone)
-                    omitted = 0
-                    question = messages[-1]["content"]
-                    # A bare follow-up such as 几号 may refer to an earlier event.
-                    standalone = len(messages) == 1 or re.search(
-                        r"今天|现在|当前|此刻|today|now|what(?: is|'s) the (?:date|time)", question, re.I)
-                    if standalone and clock_only(question):
-                        if search:
-                            self.emit(searchSkipped=True)
-                        omitted = len(messages) // 2
-                        messages = messages[-1:]
-                        thinking, exchange = False, None
-                        instruction = dict(role="system", content="按时钟简答。")
-                    else:
-                        exchange = call_search(config, messages, self.emit) if search else history
-                        instruction = GROUNDED if exchange else system
-                    fitted = fit(messages, config, {"enable_thinking":thinking},
-                                 dict(instruction, content=instruction["content"] + clock), exchange)
-                    if not fitted:
-                        return self.emit(error="context") if stream else self.reply(413, error="context")
-                    turns, cut, count = fitted
-                    payload = payload_for(config, turns, thinking, seed)
-                    if stream:
-                        return self.stream_chat(actual, payload, cut + omitted, count, queue_seconds, load_seconds)
-                    started = time.monotonic()
-                    result = manager.backend("v1/chat/completions", payload)
-                    answer = result["choices"][0]["message"]["content"].strip()
-                    if not answer:
-                        return self.reply(502, error="empty")
-                    with condition:
-                        stats["served"] += 1
-                        stats["models"][actual] = dict(lastSeconds=round(time.monotonic()-started,2),
-                            queueSeconds=round(queue_seconds,2), loadSeconds=round(load_seconds,2),
-                            served=stats["models"].get(actual,{}).get("served",0)+1)
-                    return self.reply(200, answer=answer, model=actual, requested=requested, fallback=fallback)
-                finally:
-                    manager.last_used = time.monotonic()
+                load_start = time.monotonic()
+                # Never restart or switch an upstream still serving a peer.
+                with condition:
+                    shared = len(active) > 1
+                if shared:
+                    if not manager.alive() or manager.family != MODELS[target].family:
+                        raise ModelUnavailable("worker_lost")
+                    actual, fallback = target, None
+                    manager.variant = target
+                else:
+                    actual, fallback = manager.choose(target, self.progress if stream else quiet)
+                with condition:
+                    if reason:
+                        stats["fallbacks"] += 1
+                        fallback = reason
+                    active[ticket] = actual
+                    condition.notify_all()
+                load_seconds = time.monotonic() - load_start
+            config = MODELS[actual]
+            if stream:
+                self.emit(requested=requested, model=actual, modelName=config.name,
+                          fallback=fallback, queueSeconds=round(queue_seconds,2),
+                          loadSeconds=round(load_seconds,2))
+            clock = clock_context(zone)
+            omitted = 0
+            question = messages[-1]["content"]
+            # A bare follow-up such as 几号 may refer to an earlier event.
+            standalone = len(messages) == 1 or re.search(
+                r"今天|现在|当前|此刻|today|now|what(?: is|'s) the (?:date|time)", question, re.I)
+            if standalone and clock_only(question):
+                if search:
+                    self.emit(searchSkipped=True)
+                omitted = len(messages) // 2
+                messages = messages[-1:]
+                thinking, exchange = False, None
+                instruction = dict(role="system", content="按时钟简答。")
+            else:
+                exchange = call_search(config, messages, self.emit) if search else history
+                instruction = GROUNDED if exchange else system
+            fitted = fit(messages, config, {"enable_thinking":thinking},
+                         dict(instruction, content=instruction["content"] + clock), exchange)
+            if not fitted:
+                return self.emit(error="context") if stream else self.reply(413, error="context")
+            turns, cut, count = fitted
+            payload = payload_for(config, turns, thinking, seed)
+            if stream:
+                return self.stream_chat(actual, payload, cut + omitted, count, queue_seconds, load_seconds)
+            started = time.monotonic()
+            result = manager.backend("v1/chat/completions", payload)
+            answer = result["choices"][0]["message"]["content"].strip()
+            if not answer:
+                return self.reply(502, error="empty")
+            with condition:
+                stats["served"] += 1
+                stats["models"][actual] = dict(lastSeconds=round(time.monotonic()-started,2),
+                    queueSeconds=round(queue_seconds,2), loadSeconds=round(load_seconds,2),
+                    served=stats["models"].get(actual,{}).get("served",0)+1)
+            return self.reply(200, answer=answer, model=actual, requested=requested, fallback=fallback)
         except ToolError as exc:
             try:
                 return self.emit(error=str(exc))
@@ -834,6 +917,11 @@ class Handler(BaseHTTPRequestHandler):
             if heartbeat_thread:
                 heartbeat_thread.join(timeout=1)
             with condition:
+                if ticket in active:
+                    manager.last_used = time.monotonic()
+                    del active[ticket]
+                targets.pop(ticket, None)
+                bypassed.discard(ticket)
                 waiting.remove(ticket)
                 condition.notify_all()
 
@@ -879,6 +967,9 @@ class Handler(BaseHTTPRequestHandler):
                        loadSeconds=round(load_seconds,2))
         with condition:
             stats["served"] += 1
+            if (actual == "qwen35" and (usage.get("completion_tokens") or 0) >= 32
+                    and 0 < timings.get("predicted_per_second", 0) < 2):
+                manager.slow_until = time.monotonic() + 30
             metrics["served"] = stats["models"].get(actual,{}).get("served",0)+1
             stats["models"][actual] = metrics
             stats.update({k:v for k,v in metrics.items() if k!="served"})

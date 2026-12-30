@@ -32,6 +32,8 @@ import json, os, sys, time
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 argv=sys.argv
+assert argv[argv.index("-np")+1]=="2"
+assert argv[argv.index("-c")+1]=="16384" and "--cont-batching" in argv
 weight=Path(argv[argv.index("-m")+1]).name
 family="gemma4" if "gemma" in weight else "qwen35" if "3.5" in weight else "qwen3"
 if Path("fail-"+family).exists():
@@ -153,6 +155,11 @@ class GatewayTests(unittest.TestCase):
         exe.write_text(FAKE)
         exe.chmod(0o700)
         (self.root/"piano.gguf").write_bytes(b"private fixture")
+        from unittest.mock import patch
+        stub=patch.object(api,"pressure",return_value=None)
+        self.pressure=api.pressure
+        self.check_pressure=stub.start()
+        self.addCleanup(stub.stop)
         self.original_manager=api.manager
         self.artifacts=FakeArtifacts(self.root)
         api.manager=api.ModelManager(self.root,artifacts=self.artifacts,port=free_port(),binary=exe.name)
@@ -273,7 +280,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],6)
+        self.assertEqual(initial["apiVersion"],7)
         self.assertEqual(initial["context"],8192)
         self.assertTrue(all(m["maxTokens"] == 2048 for m in initial["models"]))
         self.assertEqual(initial["stats"]["state"],"cold")
@@ -292,14 +299,14 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(h["stats"]["models"]["qwen35"]["tokensPerSecond"],12.0)
         self.assertIn("rssMiB",h["stats"])
 
-    def test_failed_model_switch_falls_back_to_previous_and_reports_identity(self):
+    def test_failed_qwen35_load_uses_base_and_reports_identity(self):
         self.assert_stream(self.stream("gemma4"),"gemma4")
         previous=api.manager.proc
         (self.root/"fail-qwen35").touch()
         events=self.stream("qwen35")
-        self.assert_stream(events,"gemma4")
+        self.assert_stream(events,"base")
         selection=next(e for e in events if e.get("requested")=="qwen35" and "fallback" in e)
-        self.assertEqual(selection["model"],"gemma4")
+        self.assertEqual(selection["model"],"base")
         self.assertTrue(selection["fallback"])
         self.assertIsNotNone(previous.poll())
         self.assertEqual(self.health()["stats"]["fallbacks"],1)
@@ -352,6 +359,45 @@ class GatewayTests(unittest.TestCase):
             ({"q":"hi","model":"base","variant":"piano"},400,api.origin)]:
             with self.assertRaises(HTTPError) as error:self.post(data,site)
             self.assertEqual(error.exception.code,code)
+
+    def test_pressure_signals(self):
+        (self.root/"memory.max").write_text(str(5*1024**3))
+        (self.root/"memory.current").write_text(str(2*1024**3))
+        (self.root/"memory.stat").write_text("inactive_file 0")
+        self.assertEqual(self.pressure(self.root),"memory_pressure")
+        (self.root/"memory.current").write_text("0")
+        (self.root/"cpu.max").write_text("149000 100000")
+        self.assertIsNone(self.pressure(self.root))
+        (self.root/"cpu.pressure").write_text("some avg10=42.5 avg60=22")
+        self.assertEqual(self.pressure(self.root),"cpu_pressure")
+        api.manager.slow_until=time.monotonic()+30
+        self.assertEqual(self.pressure(self.root),"slow_decode")
+
+    def test_parallel_priority_and_pressure(self):
+        from concurrent.futures import ThreadPoolExecutor
+        def until(predicate):
+            deadline=time.monotonic()+3
+            while not predicate(self.health()["stats"]):
+                self.assertLess(time.monotonic(),deadline)
+                time.sleep(.01)
+        self.stream("base")
+        with ThreadPoolExecutor(3) as pool:
+            one=pool.submit(self.stream,"base","slow")
+            until(lambda s:s["active"]==1)
+            switch=pool.submit(self.stream,"gemma4")
+            until(lambda s:s["waiting"]==1)
+            self.check_pressure.return_value="memory_pressure"
+            two=pool.submit(self.stream,"qwen35","slow")
+            until(lambda s:s["active"]==2 and s["waiting"]==1)
+            self.assert_stream(one.result(),"base")
+            events=two.result()
+            self.assert_stream(events,"base")
+            self.assertTrue(any(e.get("fallback")=="memory_pressure" and e["model"]=="base" for e in events))
+            self.assert_stream(switch.result(),"gemma4")
+        self.check_pressure.return_value="cpu_pressure"
+        self.assert_stream(self.stream("qwen35"),"base")
+        self.check_pressure.return_value=None
+        self.assert_stream(self.stream("qwen35"),"qwen35")
 
     def test_requests_wait_fifo_and_switch_after_active_finishes(self):
         self.assert_stream(self.stream("piano"),"piano")

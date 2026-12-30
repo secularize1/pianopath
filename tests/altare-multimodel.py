@@ -58,8 +58,12 @@ class H(BaseHTTPRequestHandler):
         if self.path!="/v1/chat/completions":return self.reply({},404)
         if d.get("tools"):
             assert d["tools"][0]["function"]["name"]=="web_search"
-            assert d["tool_choice"]=="auto"
+            assert d["tool_choice"]=="required"
             assert d["messages"][-1]["role"]=="user"
+            assert d["tools"][1]["function"]["name"]=="answer_directly"
+            if d["messages"][-1]["content"]=="写首诗":
+                direct=dict(type="function",function=dict(name="answer_directly",arguments="{}"))
+                return self.reply(dict(choices=[dict(message=dict(tool_calls=[direct]))]))
             call=dict(id="call1",type="function",function=dict(name="web_search",arguments=json.dumps({"query":"Chopin"})))
             return self.reply(dict(choices=[dict(message=dict(role="assistant",content="",tool_calls=[call]))]))
         if any(m["role"]=="tool" for m in d["messages"]):
@@ -70,6 +74,9 @@ class H(BaseHTTPRequestHandler):
             assert "pianist" in turns[3]["content"] and "<|" not in turns[3]["content"]
             assert all("pianist" not in m["content"] for m in turns if m["role"]=="user")
             if len(turns)>4:assert turns[5]==dict(role="user",content="follow up")
+        if d["messages"][-1]["content"]=="请问今天的日期是几月几号？":
+            assert len(d["messages"])==2 and d["reasoning_effort"]=="none"
+            assert "Asia/Shanghai" in d["messages"][0]["content"]
         assert d["max_tokens"]==2048
         if family=="qwen3":
             assert "lora" in d
@@ -218,6 +225,16 @@ class GatewayTests(unittest.TestCase):
             events=self.stream("base","今天是几月几号",search=True,provider=self.health()["search"],timeZone="Asia/Shanghai")
             self.assert_stream(events,"base")
             self.assertTrue(any(e.get("searchSkipped") for e in events))
+            events=self.post(dict(stream=True,variant="base",thinking=True,timeZone="Asia/Shanghai",
+                search=True,provider=self.health()["search"],messages=[
+                dict(role="user",content="old"),dict(role="assistant",content="old"),
+                dict(role="user",content="请问今天的日期是几月几号？")]))
+            self.assert_stream(events,"base")
+            self.assertTrue(any(e.get("removed")==1 for e in events))
+            for q in ("你好","写首诗"):
+                events=self.stream("base",q,search=True,provider=self.health()["search"])
+                self.assert_stream(events,"base")
+                self.assertFalse(any(e.get("phase") in ("planning","searching") for e in events))
             lookup.assert_not_called()
 
     def test_search(self):
@@ -238,9 +255,9 @@ class GatewayTests(unittest.TestCase):
             self.assert_stream(follow, "base")
             self.assertEqual(lookup.call_count,1)
             lookup.return_value = []
-            self.assertEqual(self.stream("base", search=True, provider=provider)[-1]["error"], "no_sources")
+            self.assertEqual(self.stream("base", "搜索肖邦", search=True, provider=provider)[-1]["error"], "no_sources")
             lookup.side_effect = TimeoutError()
-            self.assertEqual(self.stream("base", search=True, provider=provider)[-1]["error"], "search_failed")
+            self.assertEqual(self.stream("base", "搜索肖邦", search=True, provider=provider)[-1]["error"], "search_failed")
             for params in [dict(search="query",provider=provider),dict(search=True,provider="bad"),
                            dict(searchHistory=history),dict(searchHistory=dict(position=-2))]:
                 with self.assertRaises(HTTPError):
@@ -256,7 +273,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],5)
+        self.assertEqual(initial["apiVersion"],6)
         self.assertEqual(initial["context"],8192)
         self.assertTrue(all(m["maxTokens"] == 2048 for m in initial["models"]))
         self.assertEqual(initial["stats"]["state"],"cold")

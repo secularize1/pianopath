@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.4 — 2026-12-30
+
+- Defer webpage refresh after service worker updates so ongoing practice and chats are not forcibly interrupted.
+- Reuse unchanged piano recordings when skipping multiple recent releases, preserve prior caches until migration completes, and report cache progress to all tabs.
+
 ## 2.4.3 — 2026-12-30
 
 - Recover interrupted chat answers and retry drafts in opted-in local history, without submitting incomplete replies as conversation context.

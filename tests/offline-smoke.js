@@ -10,7 +10,8 @@ const ORIGIN = process.env.PIANOPATH_ORIGIN || 'https://secularize1.github.io/pi
 const LOCAL_SERVER = process.env.PIANOPATH_OFFLINE_REMOTE !== '1';
 const executablePath = process.env.CHROME_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const cacheVersion = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/const CACHE = '([^']+)'/)?.[1];
-const sampleSource = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/const SAMPLE_SOURCE = CACHE === '[^']+' \? '([^']+)' : null;/)?.[1] || null;
+const sampleSources = JSON.parse(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/const SAMPLE_SOURCES = CACHE === '[^']+' \? (\[[^\]]*\]) : \[\];/)?.[1] || '[]');
+const sampleSource = sampleSources.at(-1) || null; // Simulate skipping all intermediate releases.
 if (!cacheVersion) throw new Error('Service worker cache version missing');
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -58,7 +59,7 @@ async function waitForOfflineState(page, expectedCache, { coreReady = false, ful
       };
     }, { expectedCache });
     if (coreReady && last.active === 'activated' && last.hasCore) return last;
-    const migrated = !sampleSource || !last.keys.includes(sampleSource);
+    const migrated = sampleSources.every(source => !last.keys.includes(source));
     if (fullReady && last.active === 'activated' && last.hasCore && last.samples === 150 && migrated) return last;
     await page.waitForTimeout(500);
   }
@@ -131,6 +132,26 @@ async function waitForOfflineState(page, expectedCache, { coreReady = false, ful
       assert.equal(marker, 'previous', 'unchanged sample downloaded again');
     }
     assert.ok(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)), 'home not controlled by service worker');
+    // A second tab/port joining the same cache task gets completion too.
+    const reports = await page.evaluate(async cacheName => {
+      const cache=await caches.open(cacheName);
+      await cache.delete('assets/audio/piano/C8v11.mp3');
+      const worker=navigator.serviceWorker.controller;
+      function subscribe(){
+        return new Promise((resolve,reject)=>{
+          const channel=new MessageChannel();
+          const timer=setTimeout(()=>{channel.port1.close();reject(Error('cache completion not delivered'));},20000);
+          channel.port1.onmessage=event=>{
+            if(event.data.type==='PIANO_CACHE_DONE'){clearTimeout(timer);channel.port1.close();resolve(event.data.cached);}
+            if(event.data.type==='PIANO_CACHE_ERROR'){clearTimeout(timer);channel.port1.close();reject(Error(event.data.message));}
+          };
+          worker.postMessage({type:'PRECACHE_PIANO'},[channel.port2]);
+        });
+      }
+      return Promise.all([subscribe(),subscribe()]);
+    },cacheVersion);
+    assert.deepEqual(reports,[150,150],'each cache subscriber must receive completion');
+
     const legal = await context.newPage();
     const pages = [['privacy.html', '隐私政策'], ['terms.html', '服务条款']];
     for (const [route, title] of pages) {
@@ -158,6 +179,19 @@ async function waitForOfflineState(page, expectedCache, { coreReady = false, ful
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.waitForTimeout(1000);
     assert.equal(await page.locator('#todayPage').isVisible(), true, 'offline home unavailable');
+    // Simulate a controller change while the current controlled document is
+    // still in use. It must offer update, not reload and discard practice.
+    await page.evaluate(()=>{
+      window.activePracticeSentinel='keep current page';
+      navigator.serviceWorker.dispatchEvent(new Event('controllerchange'));
+    });
+    await page.locator('#pianoUpdateNotice').waitFor({state:'visible'});
+    await page.waitForTimeout(600);
+    assert.equal(await page.evaluate(()=>window.activePracticeSentinel),'keep current page');
+    await page.click('#pianoUpdateLater');
+    assert.equal(await page.locator('#pianoUpdateNotice').isVisible(),false);
+    assert.equal(await page.evaluate(()=>window.activePracticeSentinel),'keep current page');
+
     await page.click('#tutorOpen');
     await page.fill('#tutorInput','D 大调 vi 级第二转位');
     await page.press('#tutorInput','Enter');

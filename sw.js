@@ -1,9 +1,9 @@
 /* PianoPath service worker - offline-first app shell with per-conversation streaming */
-const CACHE = 'pianopath-v2.4.3';
+const CACHE = 'pianopath-v2.4.4';
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=recovery12',
+  './styles.css?v=offline24',
   './data.js',
   './app.js',
   './knowledge.js',
@@ -188,13 +188,17 @@ const APP_SHELL = [
 const CORE_SHELL = APP_SHELL.filter((url) => !url.includes('/assets/audio/piano/'));
 const PIANO_SHELL = APP_SHELL.filter((url) => url.includes('/assets/audio/piano/'));
 // These releases have identical recordings. Never assume that for future updates.
-const SAMPLE_SOURCE = CACHE === 'pianopath-v2.4.3' ? 'pianopath-v2.4.2' : null;
+const SAMPLE_SOURCES = CACHE === 'pianopath-v2.4.4' ? ["pianopath-v2.4.3","pianopath-v2.4.2","pianopath-v2.4.1","pianopath-v2.4.0"] : [];
 const PIANO_URLS = new Set(PIANO_SHELL.map((path) => new URL(path, self.registration.scope).href));
 
 async function previousSample(url) {
-  if (!SAMPLE_SOURCE || !PIANO_URLS.has(url)) return;
-  const sample = await caches.match(url, { cacheName: SAMPLE_SOURCE });
-  if (sample?.status === 200) return sample;
+  if (!PIANO_URLS.has(url)) return;
+  // A user may skip several app releases. The listed releases have the
+  // identical piano recordings; do not discard their usable samples.
+  for (const cacheName of SAMPLE_SOURCES) {
+    const sample = await caches.match(url, { cacheName });
+    if (sample?.status === 200) return sample;
+  }
 }
 
 async function cacheWithRetry(cache, url, attempts = 3) {
@@ -237,18 +241,43 @@ async function precacheInBatches(cache, urls, batchSize, required = true, onProg
 }
 
 let pianoCacheTask = null;
+let pianoProgress = null;
+const pianoCachePorts = new Set();
+function reportPiano(message) {
+  pianoProgress = message;
+  for (const port of pianoCachePorts) {
+    try { port.postMessage(message); }
+    catch { pianoCachePorts.delete(port); }
+  }
+}
 async function cachePianoSamples(port = null) {
+  if (port) {
+    pianoCachePorts.add(port);
+    if (pianoProgress) {
+      try { port.postMessage(pianoProgress); }
+      catch { pianoCachePorts.delete(port); }
+    }
+  }
+  // All tabs share one cache operation, including progress and completion.
   if (pianoCacheTask) return pianoCacheTask;
   pianoCacheTask = (async () => {
     const cache = await caches.open(CACHE);
     const failures = await precacheInBatches(cache, PIANO_SHELL, 12, false, (progress) => {
-      port?.postMessage({ type: 'PIANO_CACHE_PROGRESS', ...progress });
+      reportPiano({ type: 'PIANO_CACHE_PROGRESS', ...progress });
     });
     const cached = (await cache.keys()).filter((request) => PIANO_URLS.has(request.url)).length;
-    if (SAMPLE_SOURCE && cached === PIANO_SHELL.length) await caches.delete(SAMPLE_SOURCE);
-    port?.postMessage({ type: 'PIANO_CACHE_DONE', total: PIANO_SHELL.length, cached, failed: failures.length });
+    // Do not delete the only known-good copy until every recording migrated.
+    if (cached === PIANO_SHELL.length) await Promise.all(SAMPLE_SOURCES.map(name => caches.delete(name)));
+    reportPiano({ type: 'PIANO_CACHE_DONE', total: PIANO_SHELL.length, cached, failed: failures.length });
     return { cached, failed: failures.length };
-  })().finally(() => { pianoCacheTask = null; });
+  })().catch(error => {
+    reportPiano({ type: 'PIANO_CACHE_ERROR', message: error.message });
+    throw error;
+  }).finally(() => {
+    pianoCacheTask = null;
+    pianoProgress = null;
+    pianoCachePorts.clear();
+  });
   return pianoCacheTask;
 }
 
@@ -264,16 +293,14 @@ self.addEventListener('install', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data?.type !== 'PRECACHE_PIANO') return;
   const port = event.ports?.[0] || null;
-  event.waitUntil(cachePianoSamples(port).catch((error) => {
-    port?.postMessage({ type: 'PIANO_CACHE_ERROR', message: error.message });
-  }));
+  event.waitUntil(cachePianoSamples(port).catch(() => {}));
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     // Cache Storage is shared by all projects on a GitHub Pages origin.
-    const old = keys.filter((key) => /^pianopath-v\d+\.\d+\.\d+$/.test(key) && key !== CACHE && key !== SAMPLE_SOURCE);
+    const old = keys.filter((key) => /^pianopath-v\d+\.\d+\.\d+$/.test(key) && key !== CACHE && !SAMPLE_SOURCES.includes(key));
     await Promise.all(old.map((key) => caches.delete(key)));
     await self.clients.claim();
   })());

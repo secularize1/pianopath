@@ -967,6 +967,14 @@ body {
 .app-version span { color:#7fa88a; }
 .app-version span[data-state="ready"] { color:#4f8e60; }
 .app-version span[data-state="error"] { color:#b26b5f; }
+.piano-update-notice {position:fixed;z-index:1000;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:15px;box-shadow:var(--shadow-hover)}
+.piano-update-notice[hidden]{display:none}
+.piano-update-notice strong,.piano-update-notice small{display:block}
+.piano-update-notice small{font-size:12px;color:var(--muted);margin-top:3px}
+.piano-update-notice>span{display:flex;gap:8px;margin-left:auto}
+.piano-update-notice button{border:1px solid var(--line);background:var(--surface-soft);color:var(--ink);border-radius:9px;padding:8px 12px;font-size:13px}
+#pianoUpdateApply{background:var(--green-soft);color:#153e2a;border-color:#76b88c;font-weight:600}
+
 /* Make modal scroll lock visually stable */
 body.modal-open { overflow:hidden; }
 [aria-current="page"] { font-weight: 850; }

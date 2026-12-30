@@ -15,7 +15,7 @@
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=recovery12">
+  <link rel="stylesheet" href="styles.css?v=offline24">
 </head>
 <body>
   <a class="skip-link" href="#todayPage">跳到今日练习</a>
@@ -793,7 +793,7 @@
         <div class="form-actions"><button type="submit" class="btn btn-primary">保存计划</button></div>
       </form>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 2.4.3 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
+      <div class="app-version">琴阶 2.4.4 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -983,6 +983,10 @@
       <div class="tutor-network"><button id="tutorSearch" aria-pressed="false" type="button">联网补充</button><small id="tutorPrivacy">关闭时不联网 · 对话仅在本页保留</small></div>
     </footer>
   </dialog>
+  <aside id="pianoUpdateNotice" class="piano-update-notice" hidden aria-label="琴阶版本更新">
+    <div role="status" aria-live="polite"><strong>新版已就绪</strong><small>可以继续当前练习，结束后再刷新。</small></div>
+    <span><button type="button" id="pianoUpdateLater">稍后</button><button type="button" id="pianoUpdateApply">刷新新版</button></span>
+  </aside>
   <script src="knowledge.js"></script>
   <script src="tutor.js"></script>
   <script src="tutor-guide.js"></script>
@@ -993,8 +997,11 @@
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const status = document.querySelector('#storageStatus');
-      const expectedCache = 'pianopath-v2.4.3';
-      let refreshing = false;
+      const expectedCache = 'pianopath-v2.4.4';
+      let refreshing = false, updateReady = false;
+      const notice = document.querySelector('#pianoUpdateNotice');
+      const applyUpdate = document.querySelector('#pianoUpdateApply');
+      const laterUpdate = document.querySelector('#pianoUpdateLater');
       const hadController = Boolean(navigator.serviceWorker.controller);
       const setStatus = (text, state = '') => {
         if (!status) return;
@@ -1003,6 +1010,7 @@
       };
       const cacheCount = async () => {
         try {
+          if (!(await caches.keys()).includes(expectedCache)) return { core: 0, piano: 0 };
           const cache = await caches.open(expectedCache);
           const urls = (await cache.keys()).map((request) => request.url);
           return {
@@ -1014,7 +1022,9 @@
         }
       };
       const syncStatus = async () => {
+        if (updateReady) return;
         const { core, piano } = await cacheCount();
+        if (updateReady) return;
         if (core >= 24) {
           setStatus(piano >= 150 ? '离线可用' : `离线可用 · 音色 ${piano} / 150`, 'ready');
         } else {
@@ -1023,24 +1033,36 @@
       };
       const requestPianoCache = (registration) => {
         const worker = registration.active;
-        if (!worker) return;
+        if (!worker || updateReady) return;
         const channel = new MessageChannel();
         channel.port1.onmessage = (event) => {
+          if (updateReady) { channel.port1.close(); return; }
           if (event.data?.type === 'PIANO_CACHE_PROGRESS') {
             setStatus(`离线可用 · 音色 ${Math.min(150, event.data.completed - event.data.failed)} / 150`, 'ready');
           } else if (event.data?.type === 'PIANO_CACHE_DONE') {
             setStatus(event.data.cached >= 150 ? '离线可用' : `离线可用 · 音色 ${event.data.cached} / 150`, event.data.cached >= 150 ? 'ready' : '');
+            channel.port1.close();
           } else if (event.data?.type === 'PIANO_CACHE_ERROR') {
             setStatus('页面可离线 · 音色未缓存完', 'error');
+            channel.port1.close();
           }
         };
         worker.postMessage({ type: 'PRECACHE_PIANO' }, [channel.port2]);
       };
+      // A frequent release must never destroy an in-progress recording,
+      // practice session or unfinished chat by reloading the current tab.
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!hadController || refreshing) return;
+        updateReady = true;
+        setStatus('新版已就绪，刷新后更新', 'ready');
+        notice.hidden = false;
+      });
+      laterUpdate.onclick = () => { notice.hidden = true; };
+      applyUpdate.onclick = () => {
+        if (refreshing) return;
         refreshing = true;
         location.reload();
-      });
+      };
       navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(async (registration) => {
         await navigator.serviceWorker.ready;
         await syncStatus();

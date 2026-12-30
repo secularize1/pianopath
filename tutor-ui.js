@@ -427,9 +427,22 @@
   function persist(){
     $('aiStorage').textContent=save.checked?'本机共享浏览器可见':'刷新后不保留';
     if(!save.checked)return;
-    try{localStorage.setItem(key,JSON.stringify(chats.map(c=>({...c,lastActive:c===chat}))));}
+    try{localStorage.setItem(key,JSON.stringify(chats.map(c=>{
+      const checkpoint=session(c).task?.checkpoint;
+      // A running response is recoverable, but never a committed model turn.
+      return {...c,...(checkpoint?{interrupted:checkpoint}:{}),lastActive:c===chat};
+    })));}
     catch{$('aiStorage').textContent='保存失败，请检查浏览器存储空间';}
   }
+  // Mobile browsers sometimes suspend before firing unload. Save only when
+  // opted in and a response is active; normal streaming does not write storage.
+  function checkpointActive(){
+    if(save.checked&&chats.some(c=>session(c).task?.checkpoint))persist();
+  }
+  window.addEventListener('pagehide',checkpointActive);
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='hidden')checkpointActive();
+  });
   save.onchange=()=>{
     if(!save.checked){
       try{localStorage.removeItem(key);}catch{save.checked=true;return;}
@@ -1014,7 +1027,7 @@
     }
     const owner=chat,state=session(owner);
     const ctl=new AbortController();
-    const task=state.task={ctl};
+    const task=state.task={ctl,checkpoint:{q,answer:'',message:'上次页面关闭或刷新时，回答尚未完成。'}};
     if(!owner.name)owner.name=q.slice(0,32);
     state.failure?.forEach(row=>row.remove());
     state.failure=null;
@@ -1125,6 +1138,7 @@
           clearPending();outputNode=document.createTextNode('');p.replaceChildren(outputNode);
         }
         answer+=event.delta;outputNode.appendData(event.delta);
+        task.checkpoint.answer=answer.slice(0,65536);
         progress((fallbackNotice?fallbackNotice+' · ':'')+'首字 '+first+' 秒'+(event.speed?' · '+(info.apiVersion>=9?'解码 ':'约 ')+event.speed+' tokens/s':''));
       }
       if(event.done){
@@ -1163,6 +1177,7 @@
       const turn={q,answer,stats,model:actual,requestedModel:requested};
       if(sources.length){turn.searchCall=searchCall;turn.sources=sources;turn.stats+=' · 联网搜索';}
       if(request.searchHistory&&request.searchHistory.position>=2*eventCut)turn.referenceTurn=reference.index;
+      task.checkpoint=null;
       owner.turns.push(turn);
       if(chat===owner){
         task.rows.forEach(row=>row.remove());
@@ -1173,6 +1188,7 @@
       clearPending();p.classList.remove('typing');
       const message=task.stopped?'已停止生成':ctl.signal.aborted?'请求超时，请重试。':
         err.name==='Error'?err.message:'连接失败，请稍后重试。';
+      task.checkpoint=null;
       owner.interrupted={q,answer,message};
       renderInterrupted(owner,prompt,p);
       state.draft=q;

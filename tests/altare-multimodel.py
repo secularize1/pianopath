@@ -113,6 +113,7 @@ class H(BaseHTTPRequestHandler):
             {"choices":[{"delta":{},"finish_reason":"stop"}]},
             {"choices":[],"usage":{"completion_tokens":3,"prompt_tokens_details":{"cached_tokens":33}},**({} if missing else {"timings":{"predicted_per_second":12.0,"predicted_ms":250,"predicted_n":3,"prompt_ms":120,"prompt_n":12,"prompt_per_second":100}})}]:
             self.wfile.write(("data: "+json.dumps(item)+"\n\n").encode());self.wfile.flush()
+        if d["messages"][-1]["content"]=="eof after finish":return
         self.wfile.write(b"data: [DONE]\n\n")
 ThreadingHTTPServer(("127.0.0.1",port),H).serve_forever()
 '''
@@ -375,7 +376,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],12)
+        self.assertEqual(initial["apiVersion"],13)
         self.assertEqual(initial["context"],8192)
         self.assertTrue(all(m["maxTokens"] == 2048 for m in initial["models"]))
         self.assertEqual(initial["stats"]["state"],"cold")
@@ -624,6 +625,14 @@ class GatewayTests(unittest.TestCase):
             self.assert_stream(events,"base")
             self.assertTrue(any(e.get("queue",0)>0 for e in events))
             self.assertIs(api.manager.proc,worker)
+
+    def test_missing_sse_done_preserves_partial_and_releases_slot(self):
+        events=self.stream("base","eof after finish")
+        self.assertEqual("".join(e.get("delta", "") for e in events),"base")
+        self.assertEqual(events[-1]["error"],"incomplete")
+        self.assertFalse(any(e.get("done") for e in events))
+        self.assertEqual(self.health()["stats"]["served"],0)
+        self.assert_stream(self.stream("base"),"base")
 
     def test_cancelled_search_plan_does_not_lookup(self):
         from unittest.mock import patch

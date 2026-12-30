@@ -25,7 +25,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-API_VERSION = 12
+API_VERSION = 13
 origin = os.getenv("SITE_ORIGIN", "https://secularize1.github.io")
 context = 8192
 
@@ -1105,7 +1105,7 @@ class Handler(BaseHTTPRequestHandler):
     def stream_chat(self, actual, payload, cut, count, queue_seconds, load_seconds,
                     received, performance):
         started, first, first_model, first_reasoning = time.monotonic(), None, None, None
-        reason, usage, timings = None, {}, {}
+        reason, usage, timings, completed = None, {}, {}, False
         self.emit(tokens=count, removed=cut, model=actual)
         payload = dict(payload, stream=True, stream_options={"include_usage": True},
                        timings_per_token=True, sse_ping_interval=1)
@@ -1117,6 +1117,7 @@ class Handler(BaseHTTPRequestHandler):
                     continue
                 raw = line[5:].strip()
                 if raw == b"[DONE]":
+                    completed = True
                     break
                 event = json.loads(raw)
                 if event.get("usage"):
@@ -1139,7 +1140,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.emit(delta=delta["content"], speed=native_speed(event.get("timings") or {}))
                 if choice.get("finish_reason"):
                     reason = choice["finish_reason"]
-        if not reason or first is None:
+        if not completed or not reason or first is None:
             return self.emit(error="incomplete")
         finished = time.monotonic()
         elapsed = finished - started

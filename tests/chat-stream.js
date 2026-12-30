@@ -148,8 +148,36 @@ const path=require('node:path');
       assert.equal(recovered.turns.length,1);
       assert.equal(recovered.turns[0].answer,'恢复完成');
       assert.equal(recovered.interrupted,undefined);
+      // A browser reload can happen before fetch rejects. Checkpoint the active
+      // streamed text and retry draft on pagehide, without adding a new turn.
+      await ask('刷新测试');
+      await emit(1,{delta:'刷新之前的部分回答'});
+      await feed.getByText('刷新之前的部分回答').waitFor();
+      await page.reload({waitUntil:'domcontentloaded'});
+      await click('Open');
+      await page.locator('#aiMode').filter({hasText:'8192'}).waitFor();
+      await feed.getByText('刷新之前的部分回答').waitFor();
+      assert.equal(await input.inputValue(),'刷新测试');
+      const checkpoint=await page.evaluate(()=>JSON.parse(localStorage.getItem('pianopath.chat.v1')).find(c=>c.lastActive));
+      assert.equal(checkpoint.turns.length,1);
+      assert.equal(checkpoint.interrupted.answer,'刷新之前的部分回答');
+      await feed.getByRole('button',{name:'重试此问题'}).click();
+      await page.waitForFunction(()=>window.streams.length===1);
+      assert.deepEqual(await page.evaluate(()=>streams[0].body.messages),[
+        {role:'user',content:'断线测试'}, {role:'assistant',content:'恢复完成'}, {role:'user',content:'刷新测试'}]);
+      await emit(0,{delta:'重新生成'});await emit(0,{done:true});
+      await page.waitForFunction(()=>!document.querySelector('#aiFeed .typing'));
+      const finished=await page.evaluate(()=>JSON.parse(localStorage.getItem('pianopath.chat.v1')).find(c=>c.lastActive));
+      assert.equal(finished.turns.length,2);
+      assert.equal(finished.interrupted,undefined);
       await page.evaluate(()=>{const save=document.getElementById('aiSave');save.checked=false;save.dispatchEvent(new Event('change'));});
       assert.equal(await page.evaluate(()=>localStorage.getItem('pianopath.chat.v1')),null);
+      await ask('不保存测试');await emit(1,{delta:'不得写入存储'});
+      await feed.getByText('不得写入存储').waitFor();
+      await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
+      assert.equal(await page.evaluate(()=>localStorage.getItem('pianopath.chat.v1')),null);
+      await click('Submit');
+      await feed.getByText(/已停止生成/).waitFor();
       assert.deepEqual(errors,[]);
       await page.close();
       console.log('Chat streaming passed',width);

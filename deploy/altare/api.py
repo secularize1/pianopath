@@ -24,11 +24,28 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-API_VERSION = 7
+API_VERSION = 8
 SLOTS = 2
 origin = os.getenv("SITE_ORIGIN", "https://secularize1.github.io")
 context = 8192
-threads = os.getenv("PIANO_THREADS", "1")
+
+
+def default_threads(cpu_max=Path("/sys/fs/cgroup/cpu.max"), allowed=None):
+    if allowed is None:
+        allowed = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
+    if not allowed or allowed < 2:
+        return "1"
+    try:
+        quota, period = cpu_max.read_text().split()
+        # One runnable thread cannot consume the fractional part of a >1 CPU budget.
+        if quota == "max" or int(quota) > int(period) > 0:
+            return "2"
+    except (OSError, ValueError):
+        pass
+    return "1"
+
+
+threads = os.getenv("PIANO_THREADS") or default_threads()
 if threads not in ("1", "2"):
     raise ValueError("PIANO_THREADS must be 1 or 2")
 IDLE_SECONDS = int(os.getenv("PIANO_IDLE_SECONDS", "300"))

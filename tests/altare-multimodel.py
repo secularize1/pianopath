@@ -109,6 +109,17 @@ class FakeArtifacts:
         progress(phase="downloading", file=artifact.file, bytes=4, total=4)
         return path
 
+class ThreadTests(unittest.TestCase):
+    def test_cpu_quota(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"cpu.max"
+            self.assertEqual(api.default_threads(path, 2), "1")
+            for quota, expected in [("149000", "2"), ("100000", "1"), ("50000", "1"), ("max", "2")]:
+                path.write_text(quota+" 100000")
+                self.assertEqual(api.default_threads(path, 64), expected)
+                self.assertEqual(api.default_threads(path, 1), "1")
+
+
 class ArtifactTests(unittest.TestCase):
     def test_download_verified_then_reused_and_corruption_not_promoted(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -280,7 +291,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],7)
+        self.assertEqual(initial["apiVersion"],8)
         self.assertEqual(initial["context"],8192)
         self.assertTrue(all(m["maxTokens"] == 2048 for m in initial["models"]))
         self.assertEqual(initial["stats"]["state"],"cold")

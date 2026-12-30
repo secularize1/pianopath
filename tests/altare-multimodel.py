@@ -7,6 +7,7 @@ import io
 import json
 import os
 import socket
+import struct
 import sys
 import tempfile
 import threading
@@ -92,8 +93,18 @@ class H(BaseHTTPRequestHandler):
         if actual=="qwen35":assert d["top_k"]==20
         if d["messages"][-1]["content"]=="slow":time.sleep(.6)
         if not d.get("stream"):return self.reply({"choices":[{"message":{"content":actual}}]})
-        assert d["timings_per_token"] is True
+        assert d["timings_per_token"] is True and d["sse_ping_interval"]==1
         self.send_response(200);self.send_header("Content-Type","text/event-stream");self.end_headers()
+        if d["messages"][-1]["content"]=="cancel before first token":
+            Path("prefill-started").touch()
+            try:
+                for i in range(60):
+                    self.wfile.write(b": ping\n\n");self.wfile.flush();time.sleep(.2)
+            except OSError:
+                Path("prefill-cancelled").touch()
+                return
+            Path("prefill-finished").touch()
+
         if d["chat_template_kwargs"]["enable_thinking"]:
             self.wfile.write(b'data: {"choices":[{"delta":{"reasoning_content":"private mock"},"finish_reason":null}]}\n\n');self.wfile.flush()
         missing=d["messages"][-1]["content"]=="no timings"
@@ -364,7 +375,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_cold_health_legacy_lora_and_on_demand_switch(self):
         initial=self.health()
-        self.assertEqual(initial["apiVersion"],10)
+        self.assertEqual(initial["apiVersion"],11)
         self.assertEqual(initial["context"],8192)
         self.assertTrue(all(m["maxTokens"] == 2048 for m in initial["models"]))
         self.assertEqual(initial["stats"]["state"],"cold")
@@ -480,6 +491,33 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(self.health()["stats"]["state"],"cold")
         self.assert_stream(self.stream("gemma4"),"gemma4")
         self.assertIsNot(old,api.manager.proc)
+
+    def test_disconnect_before_first_token_releases_slot(self):
+        # A real TCP reset on the downstream, while the fake llama-server is
+        # doing silent prefill with only SSE comment pings. The gateway must
+        # close upstream and release the slot, not run for all 12 seconds.
+        self.assert_stream(self.stream("base"),"base")
+        data=json.dumps(dict(stream=True,variant="base",thinking=False,
+                    messages=[dict(role="user",content="cancel before first token")])).encode()
+        conn=socket.create_connection(("127.0.0.1",self.http.server_port),timeout=5)
+        try:
+            request=(f"POST /api/tutor/qwen HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                     f"Content-Type: application/json\r\nOrigin: {api.origin}\r\n"
+                     f"Content-Length: {len(data)}\r\n\r\n").encode()+data
+            conn.sendall(request)
+            deadline=time.monotonic()+3
+            while not (self.root/"prefill-started").exists():
+                self.assertLess(time.monotonic(),deadline);time.sleep(.02)
+            conn.setsockopt(socket.SOL_SOCKET,socket.SO_LINGER,struct.pack("ii",1,0))
+        finally:
+            conn.close()
+        deadline=time.monotonic()+6
+        while self.health()["stats"]["active"] or not (self.root/"prefill-cancelled").exists():
+            self.assertLess(time.monotonic(),deadline,"cancelled request held its inference slot")
+            time.sleep(.05)
+        self.assertFalse((self.root/"prefill-finished").exists())
+        self.assert_stream(self.stream("base"),"base")
+        self.assertEqual(self.health()["stats"]["errors"],0)
 
     def test_warm_retention_and_pressure_never_interrupt_active(self):
         from concurrent.futures import ThreadPoolExecutor

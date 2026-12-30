@@ -25,7 +25,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-API_VERSION = 10
+API_VERSION = 11
 origin = os.getenv("SITE_ORIGIN", "https://secularize1.github.io")
 context = 8192
 
@@ -678,10 +678,11 @@ def read_history(data, messages):
     return pos, tool_messages(call, sources)
 
 
-def fit(messages, config, template, instruction=system, exchange=None, tools=None):
+def fit(messages, config, template, instruction=system, exchange=None, tools=None, check=quiet):
     # Most turns fit without trimming. Avoid repeatedly rendering/tokenizing
     # long suffixes in this common case; search only when the full prompt fails.
     def candidate(cut):
+        check()
         turns = [instruction, *messages[2 * cut:]]
         if exchange and exchange[0] >= 2 * cut:
             at = 2 + exchange[0] - 2 * cut
@@ -690,7 +691,9 @@ def fit(messages, config, template, instruction=system, exchange=None, tools=Non
         if tools:
             params.update(tools=tools, tool_choice="required")
         prompt = manager.backend("apply-template", params)["prompt"]
+        check()
         count = len(manager.backend("tokenize", dict(content=prompt, parse_special=True, add_special=True))["tokens"])
+        check()
         return turns, cut, count
 
     limit = config.context - config.max_tokens - 8
@@ -890,33 +893,51 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         self.emit_lock = threading.Lock()
         self.cancelled = threading.Event()
+        self.last_emit = time.monotonic()
         self.send_response(200)
         self.headers_common()
         self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
         self.send_header("X-Accel-Buffering", "no")
-        self.end_headers()
+        try:
+            self.end_headers()
+        except OSError as exc:
+            self.cancelled.set()
+            raise Cancelled() from exc
 
     def emit(self, **event):
         if self.cancelled.is_set():
             raise Cancelled()
         with self.emit_lock:
+            if self.cancelled.is_set():
+                raise Cancelled()
             try:
                 self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode())
                 self.wfile.flush()
+                self.last_emit = time.monotonic()
             except OSError as exc:
                 self.cancelled.set()
                 raise Cancelled() from exc
 
-    def progress(self, **event):
+    def check_cancel(self):
         if self.cancelled.is_set():
             raise Cancelled()
+
+    def progress(self, **event):
+        self.check_cancel()
         now = time.monotonic()
         if event.get("phase") != getattr(self, "last_phase", None) or now - getattr(self, "last_progress", 0) >= 4:
             self.last_phase, self.last_progress = event.get("phase"), now
             self.emit(**event)
 
     def heartbeat(self, stop):
-        while not stop.wait(8):
+        # Poll a silent downstream promptly, but don't send extra heartbeats
+        # alongside normal token output. Closing a client should not leave a
+        # scarce inference slot stuck in prefill until its first visible token.
+        while not stop.wait(1):
+            if self.cancelled.is_set():
+                return
+            if time.monotonic() - self.last_emit < 2:
+                continue
             try:
                 self.emit(heartbeat=True)
             except Cancelled:
@@ -952,8 +973,12 @@ class Handler(BaseHTTPRequestHandler):
             if stream:
                 self.begin_stream()
                 stream_started = True
+                heartbeat_thread = threading.Thread(target=self.heartbeat, args=(stop_heartbeat,), daemon=True)
+                heartbeat_thread.start()
             deadline = received + 180
             while True:
+                if stream and self.cancelled.is_set():
+                    raise Cancelled()
                 with condition:
                     if reserve(ticket):
                         break
@@ -964,12 +989,11 @@ class Handler(BaseHTTPRequestHandler):
                 with condition:
                     if reserve(ticket):
                         break
-                    condition.wait(4)
-            if stream:
-                heartbeat_thread = threading.Thread(target=self.heartbeat, args=(stop_heartbeat,), daemon=True)
-                heartbeat_thread.start()
+                    condition.wait(2)
             queue_seconds = time.monotonic() - received
             with manager.operation:
+                if stream and self.cancelled.is_set():
+                    raise Cancelled()
                 load_start = time.monotonic()
                 # Never restart or switch an upstream still serving a peer.
                 with condition:
@@ -1013,7 +1037,8 @@ class Handler(BaseHTTPRequestHandler):
                 clock = clock_context(zone, precise=needs_precise_clock(question))
             preparation_start = time.monotonic()
             fitted = fit(messages, config, {"enable_thinking":thinking},
-                         dict(instruction, content=instruction["content"] + clock), exchange)
+                         dict(instruction, content=instruction["content"] + clock), exchange,
+                         check=self.check_cancel if stream else quiet)
             if not fitted:
                 return self.emit(error="context") if stream else self.reply(413, error="context")
             performance["prepareSeconds"] = round(time.monotonic()-preparation_start, 2)
@@ -1069,7 +1094,7 @@ class Handler(BaseHTTPRequestHandler):
         reason, usage, timings = None, {}, {}
         self.emit(tokens=count, removed=cut, model=actual)
         payload = dict(payload, stream=True, stream_options={"include_usage": True},
-                       timings_per_token=True)
+                       timings_per_token=True, sse_ping_interval=1)
         with manager.request("v1/chat/completions", payload) as response:
             for line in response:
                 if self.cancelled.is_set():

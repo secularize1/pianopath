@@ -67,7 +67,7 @@ python3 update.py --prepare-models gemma4 qwen35
 PORT=8787 python3 update.py --upgrade
 ```
 
-升级只替换 Python 接口脚本，保留原权重、Cloudflare 隧道和私有 LoRA。先生成带时间戳的 api.py.backup-*，再停止本目录里的旧接口进程。新版 /health 返回 apiVersion: 10，并完成一次既有 PianoLM 的短生成才确认升级。若启动或短生成失败则还原并尝试重启旧接口。脚本不会升级 llama.cpp 二进制、重置数据或重建隧道。
+升级只替换 Python 接口脚本，保留原权重、Cloudflare 隧道和私有 LoRA。先生成带时间戳的 api.py.backup-*，再停止本目录里的旧接口进程。新版 /health 返回 apiVersion: 11，并完成一次既有 PianoLM 的短生成才确认升级。若启动或短生成失败则还原并尝试重启旧接口。脚本不会升级 llama.cpp 二进制、重置数据或重建隧道。
 
 ```bash
 curl http://127.0.0.1:8787/health
@@ -126,3 +126,9 @@ cd /root/zhiyin &&
 - `PIANO_CACHE_RAM_MIB=0..8192` 可设缓存上限，自动预算仍不会突破估计可用空间。该估计不是保证；应通过实际 RAM 和长会话时的缓存命中进行校准，不将 cgroup 文件缓存与模型 RSS 重复相加。
 - 空闲且有足够 RAM 时让已加载模型保留 15 分钟，减少重载；内存紧张时尽快释放；有排队或生成中的请求时不会执行闲置卸载。显式 `PIANO_IDLE_SECONDS` 仍优先。所有模型保持单驻留基座，不增加并发 CPU 争用。
 - `/health.stats.cacheRamMiB` 是当前 worker 的额外缓存配置上限，不是已占用量；`idleSeconds` 是当前空闲释放阈值。无需公开内存配额或宿主机细节，仍用 RSS 和已有 native timing 判断效果。
+
+## API v11：及时回收中断请求的算力
+
+- 下游 NDJSON 在连续两秒无有效事件时发送心跳；正常流式输出期间不额外刷心跳。请求一进入队列即开始监控断开。取消后不再开启新模型加载或继续重复分词。
+- llama.cpp b13758 流式请求启用每秒 SSE 注释心跳，即使上游仍在预填充、没有可见 token，也能检查下游取消并关闭该上游连接，释放对应推理槽。正常生成仍按原生事件流式转发，既不截短输出，也不暴露隐藏思考内容。
+- 本地 TCP reset 回归测试模拟用户在首个 token 前停止、上游持续静默预填充 12 秒。验证网关在限定时间内取消上游、释放槽，且后续正常请求成功；真实 ngrok 连接的断开传播时间取决于代理，尚需在线验证。非流式联网规划及外部搜索请求仍受其自身超时限制。

@@ -18,11 +18,11 @@ const path=require('node:path');
       if(url.startsWith('https://api.example.com/')){
         if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
         if(url.endsWith('/health'))return route.fulfill({headers,json:modern?{
-          apiVersion:16,reasoningLevels:{light:0,medium:256,high:1024,max:2048},ok:true,stream:'ndjson',context:8192,variants:true,models:[
+          apiVersion:18,reasoningLevels:{light:0,medium:256,high:1024,max:2048},ok:true,stream:'ndjson',context:8192,variants:true,models:[
             {id:'piano',context:8192,maxTokens:4096,cached:true,resident:true,thinking:true},
             {id:'base',context:8192,maxTokens:4096,cached:true,resident:true,thinking:true},
-            {id:'gemma4',context:8192,maxTokens:4096,cached:modern!=='missing',resident:false,thinking:true},
-            {id:'qwen35',context:8192,maxTokens:4096,cached:true,resident:false,thinking:true}]
+            {id:'gemma4',context:16384,maxTokens:4096,cached:modern!=='missing',resident:false,thinking:true},
+            {id:'qwen35',context:32768,maxTokens:4096,cached:true,resident:false,thinking:true}]
         }:{ok:true,stream:'ndjson',context:8192,variants:true}});
         const data=req.postDataJSON();requests.push(data);
         let events;
@@ -50,6 +50,7 @@ const path=require('node:path');
     await page.goto(site,{waitUntil:'domcontentloaded'});
     await page.click('#aiOpen');
     await page.getByText(/8192/).first().waitFor();
+    assert.match(await page.locator('#aiMode').innerText(),/8192 tokens/);
     await page.click('#aiPicker');
     assert.equal(await page.locator('[data-model=gemma4]').isDisabled(),true);
     assert.equal(await page.locator('[data-model=qwen35]').isDisabled(),true);
@@ -97,6 +98,7 @@ const path=require('node:path');
     if(process.env.PIANO_PREVIEW_SCREENSHOT)await page.screenshot({path:process.env.PIANO_PREVIEW_SCREENSHOT});
     await page.click('[data-model=gemma4]');
     assert.equal(await page.locator('#aiModelName').innerText(),'Gemma 4 E2B');
+    assert.match(await page.locator('#aiMode').innerText(),/16384 tokens/);
     assert.equal(await page.locator('#aiBadge').innerText(),'推荐');
     assert.equal(await page.locator('#aiPicker').getAttribute('data-model'),'gemma4');
     assert.equal(await page.locator('#aiPicker').getAttribute('aria-label'),'切换模型，当前 Gemma 4 E2B');
@@ -139,6 +141,7 @@ const path=require('node:path');
     assert.equal(await page.locator('[data-model=gemma4] .aiModelState').isVisible(),false);
     await page.click('[data-model=qwen35]');
     assert.equal(await page.locator('#aiModelName').innerText(),'Qwen3.5-4B');
+    assert.match(await page.locator('#aiMode').innerText(),/32768 tokens/);
     assert.equal(await page.locator('#aiBadge').innerText(),'推理');
     assert.equal(await page.locator('#aiEffortName').innerText(),'轻度');
     await page.click('#aiEffortToggle');
@@ -161,6 +164,7 @@ const path=require('node:path');
     await page.locator('.aiActions details summary').last().click();
     await page.getByText(/从 Qwen3.5-4B 回退/).waitFor();
     assert.equal(await page.locator('#aiModelName').innerText(),'Qwen3.5-4B','fallback is per request');
+    assert.match(await page.locator('#aiMode').innerText(),/32768 tokens/);
     await page.click('#aiMenu');
     assert.equal(await page.locator('#aiSave').count(),0);
     const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('pianopath.chat.v1')));

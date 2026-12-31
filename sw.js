@@ -1,5 +1,5 @@
 /* PianoPath service worker - offline-first app shell with per-conversation streaming */
-const CACHE = 'pianopath-v2.4.9';
+const CACHE = 'pianopath-v2.4.10';
 const APP_SHELL = [
   './',
   './index.html',
@@ -188,7 +188,7 @@ const APP_SHELL = [
 const CORE_SHELL = APP_SHELL.filter((url) => !url.includes('/assets/audio/piano/'));
 const PIANO_SHELL = APP_SHELL.filter((url) => url.includes('/assets/audio/piano/'));
 // These releases have identical recordings. Never assume that for future updates.
-const SAMPLE_SOURCES = CACHE === 'pianopath-v2.4.9' ? ["pianopath-v2.4.8","pianopath-v2.4.7","pianopath-v2.4.6","pianopath-v2.4.5","pianopath-v2.4.4","pianopath-v2.4.3","pianopath-v2.4.2","pianopath-v2.4.1","pianopath-v2.4.0"] : [];
+const SAMPLE_SOURCES = CACHE === 'pianopath-v2.4.10' ? ["pianopath-v2.4.9","pianopath-v2.4.8","pianopath-v2.4.7","pianopath-v2.4.6","pianopath-v2.4.5","pianopath-v2.4.4","pianopath-v2.4.3","pianopath-v2.4.2","pianopath-v2.4.1","pianopath-v2.4.0"] : [];
 const PIANO_URLS = new Set(PIANO_SHELL.map((path) => new URL(path, self.registration.scope).href));
 
 async function previousSample(url) {

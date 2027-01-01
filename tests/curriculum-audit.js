@@ -102,3 +102,8 @@ for (const [index,cap] of capPieces.entries()){
   assert.equal(meta.curriculumStages[index].capstone,cap.title);
 }
 console.log('Historical scores PASS: exact source pages, published editions, syllabus provenance, offline score assets, three or more scaffold lessons per piece.');
+
+const concepts=weeks.flatMap(w=>w.sessions).map(s=>s.practicePlan.gameConcept);
+assert.equal(new Set(concepts.map(c=>c.question)).size,48);
+assert.ok(concepts.every(c=>c.teach&&c.options.length===2&&c.options[c.answer]&&new Set(c.options).size===2));
+console.log('Linear concepts PASS: 48 distinct teaching/check scenes.');

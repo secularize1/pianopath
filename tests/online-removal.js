@@ -64,6 +64,7 @@ if (process.argv.includes('--static')) {
         assert.equal(await page.evaluate(() => typeof window.PIANO_QWEN_URL), 'undefined');
         assert.equal(await page.evaluate(() => typeof window.renderPianoMarkdown), 'undefined');
         assert.equal(await page.locator('#tutor,#tutorInput,#tutorOpen').count(),0);
+        await page.evaluate(()=>{PIANO_APP.state.prologue={index:6,completed:true};PIANO_APP.persist();PIANO_APP.renderAll()});
         await page.click('#startToday');
         await page.waitForSelector('#lessonModal',{state:'visible'});
         assert.ok(await page.locator('#stepDetail').textContent());

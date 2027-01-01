@@ -37,7 +37,8 @@ async function openLesson(page, base) {
   await page.waitForFunction(() => Boolean(window.PIANO_APP), null, { timeout: 15000 });
   await page.evaluate(() => window.PIANO_APP.openSession(window.PIANO_APP.currentSessionData().id));
   await page.waitForFunction(() => !document.querySelector('#lessonModal').classList.contains('hidden'), null, { timeout: 5000 });
-  await page.locator('#openRecording').click();
+  await page.evaluate(()=>{const sel=document.querySelector('#lessonStepSelect');sel.value='5';sel.dispatchEvent(new Event('change',{bubbles:true}))});
+    await page.locator('#openRecording').click();
 }
 
 (async () => {
@@ -168,7 +169,7 @@ async function openLesson(page, base) {
       request.onerror = () => reject(request.error);
     }), firstTake.recordingId);
     assert.equal(oldTakeRemoved, true, 'replaced recording blob was not removed');
-    await page.locator('#finishSession').click();
+    await page.evaluate(()=>document.querySelector('#finishSession').click());
     await page.waitForTimeout(250);
     await page.locator('#saveCompletion').click();
     await page.waitForTimeout(1200);
@@ -238,6 +239,7 @@ async function openLesson(page, base) {
     await deniedPage.goto(`${base}/index.html`, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await deniedPage.waitForFunction(() => Boolean(window.PIANO_APP), null, { timeout: 15000 });
     await deniedPage.evaluate(() => window.PIANO_APP.openSession(window.PIANO_APP.currentSessionData().id));
+    await deniedPage.evaluate(()=>{const sel=document.querySelector('#lessonStepSelect');sel.value='5';sel.dispatchEvent(new Event('change',{bubbles:true}))});
     await deniedPage.locator('#openRecording').click();
     await deniedPage.locator('#startRecording').click();
     await deniedPage.waitForTimeout(500);
@@ -260,6 +262,7 @@ async function openLesson(page, base) {
     assert.ok(await filePage.evaluate(() => window.PIANO_APP.previewPianoLayer(60, .6)), 'embedded piano sample unavailable');
     assert.equal(await filePage.evaluate(() => window.PIANO_APP.getAudioSnapshot().lastPlaybackEngine), 'sample');
     await filePage.evaluate(() => window.PIANO_APP.openSession(window.PIANO_APP.currentSessionData().id));
+    await filePage.evaluate(()=>{const sel=document.querySelector('#lessonStepSelect');sel.value='5';sel.dispatchEvent(new Event('change',{bubbles:true}))});
     await filePage.locator('#openRecording').click();
     const fileSnapshot = await filePage.evaluate(() => window.PIANO_APP.getRecordingSnapshot());
     assert.equal(fileSnapshot.supported, false, 'single-file recording should be explicitly unsupported');

@@ -16,6 +16,7 @@ const { pathToFileURL } = require('node:url');
     await page.goto(pathToFileURL(path.resolve(__dirname, '../index.html')).href);
     const original = await page.evaluate(() => {
       const app = window.PIANO_APP;
+      app.state.prologue={index:6,completed:true};
       app.state.profile.daysPerWeek = 2;
       app.state.repertoire['ode-to-joy'] = { phaseIndex: 2, notes: '保留曲目进度' };
       for (const id of ['ode-to-joy', 'stage-build', 'w1d2', 'w1d1-p5']) {

@@ -5,7 +5,7 @@ window.PIANO_DATA = {
     "totalWeeks": 12,
     "totalHours": 24,
     "tagline": "循序渐进的 12 个入门单元，在真实琴键上练出可独立演奏的技能",
-    "appVersion": "3.2.0",
+    "appVersion": "3.3.0",
     "resourceMode": "国内优先",
     "repertoireCount": 10,
     "curriculumRevision": "beginner-graded-repertoire-v2",
@@ -208,7 +208,16 @@ window.PIANO_DATA = {
             ],
             "fallback": "只找两个 C 并拍 4 拍；坐姿不舒服先调整",
             "challenge": "把上述模式移到另一个 C，不改变节奏",
-            "material": "节拍器 50–60：在不同八度各找一个 C；任取 C4、D4，按 C-D-D-C 四个四分拍做两遍，右手 1/2 指。最后闭眼听声音上行或下行，再睁眼找到键"
+            "material": "节拍器 50–60：在不同八度各找一个 C；任取 C4、D4，按 C-D-D-C 四个四分拍做两遍，右手 1/2 指。最后闭眼听声音上行或下行，再睁眼找到键",
+            "gameConcept": {
+              "teach": "两颗黑键左边紧邻的白键叫 C。这个规律在每个八度重复。",
+              "question": "怎样在任何位置找到 C？",
+              "options": [
+                "找两颗黑键，点它们左边紧邻的白键",
+                "找三颗黑键右边的白键"
+              ],
+              "answer": 0
+            }
           }
         },
         {
@@ -311,7 +320,16 @@ window.PIANO_DATA = {
             ],
             "fallback": "只练 C-D 两音，分别用两手，保持手腕自然",
             "challenge": "不看手指编号，换到相邻八度再弹",
-            "material": "50–60：右手 C4,D4,E4,D4 各一拍，C4 持四拍；再用左手同样轮廓低一八度。每只手只弹自己的短句，先唱数拍"
+            "material": "50–60：右手 C4,D4,E4,D4 各一拍，C4 持四拍；再用左手同样轮廓低一八度。每只手只弹自己的短句，先唱数拍",
+            "gameConcept": {
+              "teach": "左右手都从拇指编号：拇指是 1，小指是 5。注意左右手向同一方向移动时，指号顺序可能不同。",
+              "question": "左手的 1 指是哪根手指？",
+              "options": [
+                "小指",
+                "拇指"
+              ],
+              "answer": 1
+            }
           }
         },
         {
@@ -414,7 +432,16 @@ window.PIANO_DATA = {
             ],
             "fallback": "只拍一小节，口数 1-2-3-4 后再加音高",
             "challenge": "以左手在 C3 位置弹同一节奏，保持速度",
-            "material": "60：右手 E4 一拍、D4 一拍、C4 两拍｜D4 两拍、E4 一拍、休息一拍；先拍节奏再弹音高。左手模仿低八度，不同时弹；再把相同拍点组织成2/4：每小节两拍，一个二分音符恰好持续一小节；连续数四小节。"
+            "material": "60：右手 E4 一拍、D4 一拍、C4 两拍｜D4 两拍、E4 一拍、休息一拍；先拍节奏再弹音高。左手模仿低八度，不同时弹；再把相同拍点组织成2/4：每小节两拍，一个二分音符恰好持续一小节；连续数四小节。",
+            "gameConcept": {
+              "teach": "四分音符维持 1 拍，二分音符维持 2 拍，休止符也有时值。长音在下一拍仍要数，不重复按键。",
+              "question": "一个二分音符要怎样弹？",
+              "options": [
+                "按一次并数满两拍",
+                "每拍重新按一次"
+              ],
+              "answer": 0
+            }
           }
         },
         {
@@ -517,7 +544,16 @@ window.PIANO_DATA = {
             ],
             "fallback": "缩到前两小节，不合手；成功后补后两小节",
             "challenge": "自己改变第一句两个音，左手保持原回应节奏",
-            "material": "50–60：右手 C4、E4、D4(各一拍)、休1｜左手 E3、D3(各一拍)、C3(两拍)｜右手 D4 两拍、E4 两拍｜左手 C3 四拍。先分开练再交替"
+            "material": "50–60：右手 C4、E4、D4(各一拍)、休1｜左手 E3、D3(各一拍)、C3(两拍)｜右手 D4 两拍、E4 两拍｜左手 C3 四拍。先分开练再交替",
+            "gameConcept": {
+              "teach": "接句时先数拍，再让另一只手在规定的拍点进入。等待时仍继续数，不因为换手而停拍。",
+              "question": "右手句子结束后，左手何时进入？",
+              "options": [
+                "等准备好再任意进入",
+                "下一个规定拍点"
+              ],
+              "answer": 1
+            }
           }
         }
       ],
@@ -723,6 +759,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "高音谱表的中央 C 在下加一线，向上相邻的间是 D，再上第一线是 E。",
+              "question": "高音谱下加一线是什么音？",
+              "options": [
+                "中央 C",
+                "高音 G"
+              ],
+              "answer": 0
             }
           }
         },
@@ -863,6 +908,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "低音谱号两点之间是第四线 F3；上一个间是 G3，下一个间是 E3。",
+              "question": "低音谱第四线是什么音？",
+              "options": [
+                "C4",
+                "F3"
+              ],
+              "answer": 1
             }
           }
         },
@@ -1003,6 +1057,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "一线接一间是级进；从线到下一条线（或间到下一间）是三度。",
+              "question": "相邻的两条谱线相差什么？",
+              "options": [
+                "三度",
+                "二度"
+              ],
+              "answer": 0
             }
           }
         },
@@ -1135,6 +1198,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "先看谱号和拍号，再找第一个音，拍出节奏，最后弹。第一次慢读比背下音名更有用。",
+              "question": "拿到新谱应该先做什么？",
+              "options": [
+                "马上从头快速弹",
+                "看谱号、拍号，找到首音"
+              ],
+              "answer": 1
             }
           }
         }
@@ -1345,6 +1417,15 @@ window.PIANO_DATA = {
             "pieceStudy": {
               "ref": "reinagle-op1-no4",
               "focus": "第1–4小节右手，先拍节奏，旧 × 是拇指。"
+            },
+            "gameConcept": {
+              "teach": "2/4 表示一小节两拍，每拍以四分音符为单位。两个八分音符合起来正好一拍。",
+              "question": "2/4 小节里，四个八分音符共几拍？",
+              "options": [
+                "两拍",
+                "四拍"
+              ],
+              "answer": 0
             }
           }
         },
@@ -1489,6 +1570,15 @@ window.PIANO_DATA = {
             "pieceStudy": {
               "ref": "reinagle-op1-no4",
               "focus": "左手上加线及半音符，双手同拍起音。"
+            },
+            "gameConcept": {
+              "teach": "左手二分音符保持两拍，右手可以在这两拍弹四个八分音符。两只手不需要同时换音。",
+              "question": "右手半拍动一次时，左手长音怎么办？",
+              "options": [
+                "跟着右手每半拍重按",
+                "继续保持到两拍结束"
+              ],
+              "answer": 1
             }
           }
         },
@@ -1633,6 +1723,15 @@ window.PIANO_DATA = {
             "pieceStudy": {
               "ref": "reinagle-op1-no4",
               "focus": "原谱第二段及 D.C.；不是从头反复硬练。"
+            },
+            "gameConcept": {
+              "teach": "D.C. 是回到开头。遇到反复记号或结束记号，要先读清曲式再演奏。",
+              "question": "D.C. 代表从哪里继续？",
+              "options": [
+                "回到开头",
+                "从下一页继续"
+              ],
+              "answer": 0
             }
           }
         },
@@ -1778,6 +1877,15 @@ window.PIANO_DATA = {
               "sourcePage": 4,
               "syllabusUrl": "https://teacherportal.rcmusic.com/getattachment/57f3734d-97e5-4777-b67e-4b1111ee31a3/piano-syllabus-2022-edition.pdf",
               "description": "2/4拍，右手四分音符与均匀八分音符，左手以二分长音支撑。按谱认反复与 D.C.（回到开头）；老式 × 为拇指，1–4 对应现代 2–5 指。先慢后快，完整练成不等于达到考级速度。"
+            },
+            "gameConcept": {
+              "teach": "快板不等于硬追速度。先分手，把八分音符与长音拍数弹对，再合手和连成整曲。",
+              "question": "快板练不稳时，先做什么？",
+              "options": [
+                "直接提高节拍器速度",
+                "降速并缩短到一两小节"
+              ],
+              "answer": 1
             }
           }
         }
@@ -1984,6 +2092,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "连奏是相邻音之间听起来连贯；前一个音需要在合适时机放开，不把所有音持续按住。",
+              "question": "连奏意味着什么？",
+              "options": [
+                "相邻音连贯，不让全部音重叠",
+                "把每个音都按到结尾"
+              ],
+              "answer": 0
             }
           }
         },
@@ -2124,6 +2241,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "断奏的音短，但不必很响。轻轻发音后及时放开，使两个音之间留一点空间。",
+              "question": "断奏一定需要更大力度吗？",
+              "options": [
+                "需要，每个音都砸响",
+                "不需要，短和响是不同的"
+              ],
+              "answer": 1
             }
           }
         },
@@ -2268,6 +2394,15 @@ window.PIANO_DATA = {
             "pieceStudy": {
               "ref": "beyer-op101-no39",
               "focus": "只读右手最初四小节，保持每个长音。"
+            },
+            "gameConcept": {
+              "teach": "长音不是停顿。拜厄这段需要右手数满二分或全音符，左手保持规律四分拍。",
+              "question": "右手长音期间左手怎么办？",
+              "options": [
+                "按原来的拍点继续",
+                "一起停下来等长音结束"
+              ],
+              "answer": 0
             }
           }
         },
@@ -2400,6 +2535,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "乐句像一句话：声音有走向，句末自然放松。先唱一唱，再用力度表现。",
+              "question": "乐句的结尾通常怎样练？",
+              "options": [
+                "突然加速结束",
+                "保持拍子，声音自然收束"
+              ],
+              "answer": 1
             }
           }
         }
@@ -2614,6 +2758,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "一拍分成两个相等的半拍，可以数 1-and-2-and。四分拍的速度不变。",
+              "question": "两个八分音符占多少拍？",
+              "options": [
+                "一拍",
+                "两拍"
+              ],
+              "answer": 0
             }
           }
         },
@@ -2754,6 +2907,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "休止符没有声音，但必须占据规定的拍数。数拍继续，不提前进入下一音。",
+              "question": "看到四分休止符该怎样做？",
+              "options": [
+                "跳过它直接弹下一个音",
+                "安静数一拍"
+              ],
+              "answer": 1
             }
           }
         },
@@ -2890,6 +3052,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "3/4 拍每小节有三个四分拍。第一拍通常更明确，第二、三拍自然轻一些。",
+              "question": "3/4 一小节怎样数？",
+              "options": [
+                "1、2、3 再回到 1",
+                "1、2、3、4 再回到 1"
+              ],
+              "answer": 0
             }
           }
         },
@@ -3026,6 +3197,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "新谱先只读节奏，再读音高，最后合起来。这里的目标是迁移，而非背原来的练习。",
+              "question": "第一次读带分拍的新谱，先做什么？",
+              "options": [
+                "先追求不间断的最快速度",
+                "先拍节奏，保持脉搏"
+              ],
+              "answer": 1
             }
           }
         }
@@ -3244,6 +3424,15 @@ window.PIANO_DATA = {
             "pieceStudy": {
               "ref": "beyer-op101-no39",
               "focus": "左手的高音谱不是低音谱。"
+            },
+            "gameConcept": {
+              "teach": "同一谱号的音位不会因为它写在左手声部而改变。两行都可能是高音谱号。",
+              "question": "左手声部有高音谱号时按什么读？",
+              "options": [
+                "仍按高音谱号的位置",
+                "一律按低音谱号"
+              ],
+              "answer": 0
             }
           }
         },
@@ -3388,6 +3577,15 @@ window.PIANO_DATA = {
             "pieceStudy": {
               "ref": "beyer-op101-no39",
               "focus": "首段四小节，右手要唱出来，左手更轻。"
+            },
+            "gameConcept": {
+              "teach": "旋律持音，伴奏继续弹，是两手不同的节奏。先单手数清，再把两个时间线合起来。",
+              "question": "右手二分音符期间，左手每拍弹一次，右手应怎样？",
+              "options": [
+                "右手与左手一起重按",
+                "按住右手两拍"
+              ],
+              "answer": 1
             }
           }
         },
@@ -3540,6 +3738,15 @@ window.PIANO_DATA = {
             "pieceStudy": {
               "ref": "beyer-op101-no39",
               "focus": "后半段及连接点；每小节拍数不变。"
+            },
+            "gameConcept": {
+              "teach": "接乐句要练交界，而不是整首不断从头重来。单独练前一小节末尾接后一小节开头。",
+              "question": "在哪儿卡住就先练哪里？",
+              "options": [
+                "相邻两个小节的连接点",
+                "只反复从第一小节弹"
+              ],
+              "answer": 0
             }
           }
         },
@@ -3693,6 +3900,15 @@ window.PIANO_DATA = {
               "sourcePage": 27,
               "syllabusUrl": "https://teacherportal.rcmusic.com/getattachment/57f3734d-97e5-4777-b67e-4b1111ee31a3/piano-syllabus-2022-edition.pdf",
               "description": "4/4拍，原谱两行均为高音谱号。左手持续四分音符，右手唱出二分音符、全音符和四小节连句。练习不同音值的独立控制。"
+            },
+            "gameConcept": {
+              "teach": "拜厄第39首两行都是高音谱号。左手的四分音符要轻，右手长音组成清楚的旋律。",
+              "question": "这首曲子的重点是什么？",
+              "options": [
+                "左手比旋律更响",
+                "左手均匀轻柔、右手长音完整"
+              ],
+              "answer": 1
             }
           }
         }
@@ -3907,6 +4123,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "伴奏是钟摆一样的稳定拍点。右手可以快慢分拍，但左手不能被右手带乱。",
+              "question": "右手出现难点时左手拍子怎样？",
+              "options": [
+                "降低整体速度但保持均匀",
+                "右手停多久左手就停多久"
+              ],
+              "answer": 0
             }
           }
         },
@@ -4047,6 +4272,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "两个声部可以有不同音值。先把每只手数到同一个拍点，再合手。",
+              "question": "合手前优先确认什么？",
+              "options": [
+                "只确认同时有几个音",
+                "两手的起音和放音分别在哪一拍"
+              ],
+              "answer": 1
             }
           }
         },
@@ -4195,6 +4429,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "旋律是主要线条，伴奏提供背景。保持速度不变，通过轻重区别听见两个声部。",
+              "question": "旋律听不清通常先试什么？",
+              "options": [
+                "把伴奏弹轻一点",
+                "两手都用最大力度"
+              ],
+              "answer": 0
             }
           }
         },
@@ -4339,6 +4582,15 @@ window.PIANO_DATA = {
             "pieceStudy": {
               "ref": "hook-op37-lesson2",
               "focus": "先练第一段，注意 + 是拇指。"
+            },
+            "gameConcept": {
+              "teach": "小步舞曲三拍一组，第一拍有方向，后二拍轻。原谱的 Position 是预备指位，并不是正式曲子。",
+              "question": "该从哪里开始演奏小步舞曲？",
+              "options": [
+                "把 Position 当曲子第一小节",
+                "Tempo di Minuetto 后的乐段"
+              ],
+              "answer": 1
             }
           }
         }
@@ -4553,6 +4805,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "五指位可以移动。把右手从 C 开始移动到 G 开始，仍按相邻五个音的规律练。",
+              "question": "换到 G 五指位时要做什么？",
+              "options": [
+                "整只手平移，重新认起音",
+                "固定手指在原来的 C 位置"
+              ],
+              "answer": 0
             }
           }
         },
@@ -4693,6 +4954,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "F 五指位是 F、G、A、B♭、C。B♭在 B 左边紧邻的黑键。",
+              "question": "F 五指位中的第四个音是？",
+              "options": [
+                "B 自然音",
+                "B♭"
+              ],
+              "answer": 1
             }
           }
         },
@@ -4841,6 +5111,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "临时升号升高半音，降号降低半音；在同一小节内对同音名同音区继续有效，下一小节重新看谱。",
+              "question": "升号影响到什么时候？",
+              "options": [
+                "同一小节内同音名同音区，除非被还原",
+                "此后整首曲子永远升高"
+              ],
+              "answer": 0
             }
           }
         },
@@ -4985,6 +5264,15 @@ window.PIANO_DATA = {
             "pieceStudy": {
               "ref": "hook-op37-lesson2",
               "focus": "第二段，特别留意分拍和反复记号。"
+            },
+            "gameConcept": {
+              "teach": "后半段也必须数 1、2、3。找反复处，以及每句结束后下一句进入的第一个拍点。",
+              "question": "反复时最先保持什么？",
+              "options": [
+                "在反复处随意停几拍",
+                "三拍脉搏不掉"
+              ],
+              "answer": 1
             }
           }
         }
@@ -5203,6 +5491,15 @@ window.PIANO_DATA = {
             "pieceStudy": {
               "ref": "hook-op37-lesson2",
               "focus": "连接前后两段，三拍律动比速度更重要。"
+            },
+            "gameConcept": {
+              "teach": "手臂带着手平移，不靠手指硬撑。古典舞曲句尾利用自然动作释放。",
+              "question": "跨出五指范围时应怎样？",
+              "options": [
+                "手臂带手移动，保持腕部自然",
+                "固定手腕把手指撑到极限"
+              ],
+              "answer": 0
             }
           }
         },
@@ -5343,6 +5640,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "C 大调右手上行常用 1、2、3、1、2、3、4、5。拇指换到 F 附近时，手臂自然带动。",
+              "question": "右手上行第三指弹 E 后用什么指弹 F？",
+              "options": [
+                "小指（5指）",
+                "拇指（1指）"
+              ],
+              "answer": 1
             }
           }
         },
@@ -5491,6 +5797,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "C 大调左手上行常用 5、4、3、2、1、3、2、1。左右手换指方向不同。",
+              "question": "左手上行拇指弹 G 后，通常用什么指弹 A？",
+              "options": [
+                "三指",
+                "五指"
+              ],
+              "answer": 0
             }
           }
         },
@@ -5644,6 +5959,15 @@ window.PIANO_DATA = {
               "sourcePage": 8,
               "syllabusUrl": "https://teacherportal.rcmusic.com/getattachment/57f3734d-97e5-4777-b67e-4b1111ee31a3/piano-syllabus-2022-edition.pdf",
               "description": "3/4拍，先练每小节三拍的舞曲律动。原谱左侧 Position 是预备指位，不是曲子本身；老式 + 表拇指，1–4 对应现代 2–5 指。"
+            },
+            "gameConcept": {
+              "teach": "小步舞曲是三拍律动，不必把第一拍弹得很重。分句和反复都要保持。",
+              "question": "完成整曲时更重要的是什么？",
+              "options": [
+                "每一拍都加重",
+                "三拍清晰、句尾自然且反复完整"
+              ],
+              "answer": 1
             }
           }
         }
@@ -5858,6 +6182,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "C 大三和弦由 C、E、G 组成。同时按是柱式，依次弹是分解。",
+              "question": "C 大三和弦是哪三个音？",
+              "options": [
+                "C、E、G",
+                "C、D、E"
+              ],
+              "answer": 0
             }
           }
         },
@@ -6002,6 +6335,15 @@ window.PIANO_DATA = {
             "pieceStudy": {
               "ref": "gurlitt-op117-no6",
               "focus": "首段1–4小节，两行高音谱和临时记号。"
+            },
+            "gameConcept": {
+              "teach": "《摇摆》开头右手四分拍中含八分音符，左手长音稳定支撑。长音和短音各数各的。",
+              "question": "左手二分音符支持右手时要怎样？",
+              "options": [
+                "每个右手音都跟着换",
+                "保持完整两拍"
+              ],
+              "answer": 1
             }
           }
         },
@@ -6150,6 +6492,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "改变低音能够改变和声方向。先让根音稳定，再把和弦音逐个弹开作为分解伴奏。",
+              "question": "分解和弦与柱式和弦的区别是？",
+              "options": [
+                "同一组音依次弹，而不是同时按",
+                "分解和弦只剩一个音"
+              ],
+              "answer": 0
             }
           }
         },
@@ -6294,6 +6645,15 @@ window.PIANO_DATA = {
             "pieceStudy": {
               "ref": "gurlitt-op117-no6",
               "focus": "中间第9–16小节，接力与临时记号。"
+            },
+            "gameConcept": {
+              "teach": "两手接力时听最后一个半拍和下一个半拍的连接，所有半拍仍属于同一个脉搏。",
+              "question": "换手的瞬间怎样数？",
+              "options": [
+                "重新从 1 数起",
+                "继续 1-and-2-and"
+              ],
+              "answer": 1
             }
           }
         }
@@ -6512,6 +6872,15 @@ window.PIANO_DATA = {
             "pieceStudy": {
               "ref": "gurlitt-op117-no6",
               "focus": "末段17–24小节，观察首段材料的回归。"
+            },
+            "gameConcept": {
+              "teach": "把最难小节的前后连接单独取出，慢弹三次稳定后，再连回长段。",
+              "question": "哪种练习最有效率？",
+              "options": [
+                "诊断困难并缩小练习范围",
+                "每次从头到尾重复"
+              ],
+              "answer": 0
             }
           }
         },
@@ -6652,6 +7021,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "p 表示弱，mf 表示中强。力度差异不是速度差异；保持速度比较两次录音。",
+              "question": "由 p 到 mf 应主要改变什么？",
+              "options": [
+                "拍子的速度",
+                "发音力度"
+              ],
+              "answer": 1
             }
           }
         },
@@ -6800,6 +7178,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "右踏板会延长声音，但换和声前后需处理余音。先不用踏板弹清楚，再尝试听其效果。",
+              "question": "踏板应当怎样使用？",
+              "options": [
+                "在音已经弹清楚后尝试，不掩盖错音",
+                "整曲一直踩住遮住断点"
+              ],
+              "answer": 0
             }
           }
         },
@@ -6940,6 +7327,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "排练时从不同小节开始可以检验你是不是真的认识谱和指位，而不是依赖手指记忆。",
+              "question": "为了避免只会从头弹，应该怎么做？",
+              "options": [
+                "每次只允许从第一小节开始",
+                "练从几个指定小节独立开始"
+              ],
+              "answer": 1
             }
           }
         }
@@ -7158,6 +7554,15 @@ window.PIANO_DATA = {
             "pieceStudy": {
               "ref": "gurlitt-op117-no6",
               "focus": "三个段落的力度层次、渐强渐弱与反复。"
+            },
+            "gameConcept": {
+              "teach": "《摇摆》的三个段落有 p、mf 与渐强渐弱。力度要听得出来，但脉搏仍保持统一。",
+              "question": "表现力度变化时，怎样保持清晰？",
+              "options": [
+                "维持拍速，逐渐改变声音力度",
+                "渐强就加速，渐弱就减速"
+              ],
+              "answer": 0
             }
           }
         },
@@ -7298,6 +7703,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "复盘只挑一个可执行的问题：哪一小节、哪一个拍点、哪只手。下一次先修它，再做完整演奏。",
+              "question": "具体练习目标应该是什么样？",
+              "options": [
+                "笼统说再努力一点",
+                "第几小节的某个动作，慢练修复"
+              ],
+              "answer": 1
             }
           }
         },
@@ -7446,6 +7860,15 @@ window.PIANO_DATA = {
                   }
                 ]
               ]
+            },
+            "gameConcept": {
+              "teach": "小演奏重在连续和表达，练习阶段可以纠错；正式演奏时尽力继续走拍，不因小错从头重来。",
+              "question": "小演奏途中出现一个小错时该怎样？",
+              "options": [
+                "保持脉搏，尽量继续后面的音",
+                "立刻从曲首重来"
+              ],
+              "answer": 0
             }
           }
         },
@@ -7599,6 +8022,15 @@ window.PIANO_DATA = {
               "sourcePage": 3,
               "syllabusUrl": "https://teacherportal.rcmusic.com/getattachment/57f3734d-97e5-4777-b67e-4b1111ee31a3/piano-syllabus-2022-edition.pdf",
               "description": "2/4拍，两行高音谱号。右手连奏与短句，左手长音、八分音符接续，认临时升降号与还原号，按 p、mf、渐强渐弱处理声部。"
+            },
+            "gameConcept": {
+              "teach": "完整《摇摆》时既要注意临时记号，也要安排两手交接与声音层次。先检查分段，再从头完整演奏。",
+              "question": "阶段验收最重要的是什么？",
+              "options": [
+                "只追求一次快速弹完",
+                "按原谱完整演奏、听见声部和乐句"
+              ],
+              "answer": 1
             }
           }
         }

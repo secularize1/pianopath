@@ -3439,3 +3439,155 @@ body.challenge-edition,body.challenge-edition:has(#todayPage:not(.hidden)){backg
  .challenge-edition #lessonModal .lesson-keyboard{height:108px}
  .challenge-edition #lessonModal .lesson-stage .lesson-pass-standard{margin-top:9px}
 }
+
+/* 3.3: teach → act → receive feedback → continue. A single scene, not a dashboard. */
+.prologue-entry{width:100%;min-height:92px;border:2px solid #c6e2f1;border-bottom:5px solid #b5d5e6;border-radius:16px;background:#edf7ff;color:#28546b;display:flex;align-items:center;text-align:left;gap:13px;padding:12px 15px;margin-bottom:19px;transition:transform .12s,border-bottom-width .12s}
+.prologue-entry.required{background:#e8f5ff;border-color:#9fcce6;border-bottom-color:#7bb6d9}
+.prologue-entry:active{transform:translateY(3px);border-bottom-width:2px}
+.prologue-entry-icon{width:51px;height:51px;flex:0 0 51px;border-radius:14px;background:#4a98c7;display:grid;place-items:center;color:#3179a5}
+.prologue-entry-icon svg{width:45px;height:45px}
+.prologue-entry>span:nth-child(2){flex:1;min-width:0;display:grid;gap:4px}
+.prologue-entry small{font-size:12px;font-weight:750}
+.prologue-entry strong{font-size:18px;color:#24455a;line-height:1.3}
+.prologue-entry em{font-size:12px;font-style:normal;color:#4c7489}
+.prologue-entry-action{font-size:14px;font-weight:800;white-space:nowrap}
+:root[data-theme=dark] .prologue-entry{background:#243c4a;color:#add8f1;border-color:#496579;border-bottom-color:#2f5269}
+:root[data-theme=dark] .prologue-entry strong{color:#e7f5ff}
+:root[data-theme=dark] .prologue-entry em{color:#abc7d4}
+.challenge-edition #prologueModal{padding:0;background:var(--learn-bg)}
+.prologue-shell{width:100%;height:100dvh;display:flex;flex-direction:column;min-height:0;background:var(--learn-bg);color:var(--learn-ink)}
+.game-top{height:70px;flex:none;display:flex;align-items:center;gap:17px;padding:0 max(18px,calc((100vw - 760px)/2));border-bottom:2px solid var(--learn-line);background:var(--learn-surface)}
+.game-close{width:38px;height:38px;border:0;background:none;color:var(--learn-muted);display:grid;place-items:center}
+.game-close svg{width:25px;height:25px}
+.game-progress{display:flex;gap:4px;flex:1;height:13px}
+.game-progress i{flex:1;min-width:0;background:var(--learn-line);border-radius:12px}
+.game-progress i.current{background:var(--learn-shadow)}
+.game-progress i.done{background:var(--learn-green)}
+.game-top strong{font-size:14px;font-weight:750;color:var(--learn-muted);white-space:nowrap}
+.prologue-scene{flex:1;min-height:0;width:min(100%,700px);align-self:center;padding:clamp(20px,5vh,46px) 22px 24px;overflow:auto}
+.game-scene-label{display:inline-flex;align-items:center;gap:6px;background:var(--learn-soft);border-radius:9px;color:var(--learn-deep);font-size:13px;font-weight:780;padding:6px 10px;margin-bottom:12px}
+.prologue-scene h2{font-size:clamp(25px,4vw,34px);line-height:1.25;font-weight:850;margin:0 0 10px;color:var(--learn-ink)}
+.prologue-scene>p{font-size:17px;line-height:1.7;color:var(--learn-ink);margin:0 0 20px}
+.prologue-visual{border:2px solid var(--learn-line);border-bottom:4px solid var(--learn-line);border-radius:17px;background:var(--learn-surface);padding:18px;margin:0 0 20px;overflow:hidden}
+.prologue-visual>svg{width:100%;height:auto;max-height:150px;display:block;margin:auto;color:#263237;background:#fff;border-radius:8px}
+.intro-keyboard{height:clamp(116px,19vw,158px);display:flex;position:relative;background:#37454b;border-radius:6px;overflow:hidden;padding:0 0 3px}
+.intro-white,.intro-black{touch-action:manipulation;cursor:pointer;display:flex;justify-content:center;align-items:flex-end;padding:0 2px 10px;border-radius:0 0 5px 5px;font-weight:800;transition:background .12s,transform .12s}
+.intro-white{flex:1;border:1px solid #aebdbb;border-bottom:5px solid #d8e1de;background:#fffeff;color:#455b56;font-size:13px}
+.intro-black{position:absolute;top:0;width:calc(64% / var(--n));height:63%;transform:translateX(-50%);background:#2d3940;border:1px solid #1a262c;border-bottom:5px solid #182229;color:white;z-index:2}
+.intro-white:active{transform:scaleY(.96)}
+.intro-black:active{transform:translateX(-50%) scaleY(.96)}
+.intro-keyboard button.correct{background:#c8f0d6;border-color:#37ae64;color:#226c41}
+.intro-keyboard button.wrong{background:#ffe1d9;border-color:#e47766;color:#aa4937}
+.intro-keyboard button:disabled{cursor:default;opacity:1}
+.game-question{font-size:19px;color:var(--learn-ink);line-height:1.4;margin:0 0 14px;font-weight:800}
+.game-answers{display:grid;grid-template-columns:1fr;gap:10px;margin:12px 0 15px;min-width:0}
+.game-answers button{min-height:51px;background:var(--learn-surface);color:var(--learn-ink);border:2px solid var(--learn-line);border-bottom:4px solid var(--learn-line);padding:12px 17px;border-radius:13px;text-align:left;font-weight:750;font-size:16px;line-height:1.55;transition:background .12s,transform .12s;cursor:pointer}
+.game-answers button:hover:not(:disabled){background:var(--learn-soft)}
+.game-answers button:active:not(:disabled){transform:translateY(2px);border-bottom-width:2px}
+.game-answers button.correct{background:var(--learn-soft);border-color:var(--learn-green);color:var(--learn-deep)}
+.game-answers button.wrong{background:#fff0ea;border-color:#e7a28c;color:#aa5137}
+:root[data-theme=dark] .game-answers button.wrong{background:#49342f;border-color:#ab725d;color:#ffc6ad}
+.game-answers button:disabled{opacity:1;cursor:default}
+.finger-visual{display:grid;grid-template-columns:1fr 1fr;gap:22px;text-align:center;color:var(--learn-ink)}
+.finger-visual strong{display:block;font-size:13px;color:var(--learn-muted);margin-bottom:8px}
+.finger-row{height:90px;display:flex;align-items:flex-end;justify-content:center;gap:4px}
+.finger-row span{width:16%;max-width:35px;border-radius:14px 14px 7px 7px;background:var(--learn-soft);border:2px solid var(--learn-shadow);color:var(--learn-deep);display:grid;place-items:center;font-weight:800;font-size:17px}
+.game-bottom{flex:none;display:flex;align-items:center;justify-content:space-between;gap:15px;padding:14px max(18px,calc((100vw - 680px)/2)) max(14px,env(safe-area-inset-bottom));border-top:2px solid var(--learn-line);background:var(--learn-surface);color:var(--learn-muted);font-size:15px;font-weight:750}
+.game-bottom[data-tone=success]{background:var(--learn-soft);color:var(--learn-deep);border-color:var(--learn-shadow)}
+.game-bottom[data-tone=try]{background:#fff2ea;color:#a34f32;border-color:#e7b8a8}
+:root[data-theme=dark] .game-bottom[data-tone=try]{background:#49342f;color:#ffc6ad;border-color:#ab725d}
+.game-primary{min-width:148px;min-height:50px;border:0;border-radius:13px;border-bottom:4px solid #227f42;background:#33a35b;color:white;font-size:17px;font-weight:800;padding:10px 18px;white-space:nowrap}
+.game-primary:active:not(:disabled){transform:translateY(2px);border-bottom-width:2px}
+.game-primary:disabled{background:var(--learn-line);color:var(--learn-muted);border-bottom-color:#bfcacb;cursor:not-allowed}
+
+/* One visible scene per lesson. The archived review/diagnostic controls remain
+   available only on their own legacy review flow, not as lesson navigation. */
+.challenge-edition #lessonModal.linear-course .lesson-top{height:65px;gap:15px;padding:0 max(18px,calc((100vw - 760px)/2));border-bottom:2px solid var(--learn-line)}
+.linear-counter{font-size:14px;font-weight:750;white-space:nowrap;color:var(--learn-muted)}
+.challenge-edition #lessonModal.linear-course .lesson-step-picker,
+.challenge-edition #lessonModal.linear-course .lesson-plan,
+.challenge-edition #lessonModal.linear-course .step-instruction,
+.challenge-edition #lessonModal.linear-course #lessonGoal,
+.challenge-edition #lessonModal.linear-course #lessonKicker,
+.challenge-edition #lessonModal.linear-course #lessonSource,
+.challenge-edition #lessonModal.linear-course #finishSession,
+.challenge-edition #lessonModal.linear-course .linear-score-hidden,
+.challenge-edition #lessonModal.linear-course .lesson-tool-label,
+.challenge-edition #lessonModal.linear-course .timer-ring,
+.challenge-edition #lessonModal.linear-course #timerToggle,
+.challenge-edition #lessonModal.linear-course #lessonTimerHint,
+.challenge-edition #lessonModal.linear-course .workbench-eyebrow,
+.challenge-edition #lessonModal.linear-course #lessonTaskText,
+.challenge-edition #lessonModal.linear-course #lessonTaskFeedback,
+.challenge-edition #lessonModal.linear-course .empty-workbench,
+.challenge-edition #lessonModal.linear-course #lessonSightReveal,
+.challenge-edition #lessonModal.linear-course #lessonRetryTask{display:none!important}
+.challenge-edition #lessonModal.linear-course .lesson-layout{width:100%;display:flex;justify-content:center;margin:0;flex:1;min-height:0;overflow:auto;border:0}
+.challenge-edition #lessonModal.linear-course .lesson-stage{width:min(100%,720px);max-width:720px;min-height:0;overflow:visible;padding:clamp(20px,4vh,38px) 23px 20px}
+.challenge-edition #lessonModal.linear-course #lessonTitle{font-size:13px;font-weight:700;color:var(--learn-muted);line-height:1.4;margin:0 0 11px}
+.linear-scene{color:var(--learn-ink);margin:0 0 22px}
+.challenge-edition #lessonModal.linear-course #linearSceneTitle{font-size:clamp(25px,4vw,34px);line-height:1.28;font-weight:850;margin:0 0 12px}
+.linear-scene>p{font-size:17px;color:var(--learn-ink);line-height:1.7;margin:0}
+.linear-exercise-text{border-left:4px solid var(--learn-shadow);background:var(--learn-soft);border-radius:0 12px 12px 0;padding:12px 16px;color:var(--learn-ink);font-size:15px;line-height:1.7;white-space:pre-line;margin:14px 0 0}
+.challenge-edition #lessonModal.linear-course .lesson-workbench{border:0;background:transparent;box-shadow:none;border-radius:0;margin:0;padding:0;min-width:0}
+.challenge-edition #lessonModal.linear-course .lesson-workbench-head{justify-content:flex-end;margin:0 0 8px}
+.challenge-edition #lessonModal.linear-course .lesson-workbench-head:has(.lesson-mode-toggle[hidden]){display:none}
+.challenge-edition #lessonModal.linear-course .lesson-mode-toggle{margin-left:auto}
+.challenge-edition #lessonModal.linear-course .lesson-task-sequence{justify-content:center;margin:7px 0 13px}
+.challenge-edition #lessonModal.linear-course .lesson-task-sequence span{font-size:16px;min-height:40px;min-width:40px;border-radius:12px}
+.challenge-edition #lessonModal.linear-course .lesson-keyboard-wrap{background:var(--learn-surface);border:2px solid var(--learn-line);border-bottom:4px solid var(--learn-line);padding:12px;border-radius:16px}
+.challenge-edition #lessonModal.linear-course .lesson-keyboard{height:clamp(105px,16vw,170px)}
+.challenge-edition #lessonModal.linear-course .lesson-ear-task{display:grid;grid-template-columns:1fr;justify-content:center;gap:12px}
+.challenge-edition #lessonModal.linear-course .lesson-ear-task .lesson-mini-primary{justify-content:center;max-width:220px;width:100%;min-height:58px;border-radius:15px;font-size:18px;margin:auto}
+.challenge-edition #lessonModal.linear-course .ear-answers{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.challenge-edition #lessonModal.linear-course .ear-answers button{font-size:15px;min-height:51px;border-radius:12px}
+.challenge-edition #lessonModal.linear-course .lesson-beat-task{display:grid;justify-items:center;gap:14px}
+.challenge-edition #lessonModal.linear-course #lessonBeatDots i{width:25px;height:25px}
+.challenge-edition #lessonModal.linear-course #lessonTapBeat{min-width:180px;min-height:60px;font-size:19px;justify-content:center}
+.challenge-edition #lessonModal.linear-course .lesson-task-actions{justify-content:center;margin:10px 0}
+.challenge-edition #lessonModal.linear-course .lesson-task-actions:has(button[hidden]+button[hidden]+button[hidden]){display:none}
+.challenge-edition #lessonModal.linear-course .timer-face{display:flex;justify-content:center;border:0;padding:0;margin:13px 0 0;background:transparent}
+.challenge-edition #lessonModal.linear-course .timer-face .timer-actions{justify-content:center}
+.challenge-edition #lessonModal.linear-course .timer-face .timer-actions button{min-height:34px;background:var(--learn-soft);color:var(--learn-deep);border:1px solid var(--learn-shadow)}
+.challenge-edition #lessonModal.linear-course .lesson-capstone{margin:0 0 15px;padding:12px 13px;border:2px solid var(--learn-line);box-shadow:none}
+.challenge-edition #lessonModal.linear-course .capstone-meta{font-size:12px}
+.challenge-edition #lessonModal.linear-course .lesson-sight-score{padding:12px;margin:0 0 16px;border:2px solid var(--learn-line);border-radius:16px}
+.challenge-edition #lessonModal.linear-course .lesson-action-bar{padding:14px max(18px,calc((100vw - 680px)/2)) max(14px,env(safe-area-inset-bottom));justify-content:space-between;gap:10px}
+.challenge-edition #lessonModal.linear-course #lessonStepStatus{display:none}
+.linear-feedback{color:var(--learn-muted);font-size:15px;line-height:1.5;font-weight:700;max-width:70%}
+.linear-feedback[data-tone=success]{color:var(--learn-deep)}
+.linear-feedback[data-tone=try]{color:#b35233}
+:root[data-theme=dark] .linear-feedback[data-tone=try]{color:#f6b595}
+.challenge-edition #lessonModal.linear-course .lesson-action-bar:has(.linear-feedback[data-tone=success]){background:var(--learn-soft);border-color:var(--learn-shadow)}
+.challenge-edition #lessonModal.linear-course .lesson-action-bar:has(.linear-feedback[data-tone=try]){background:#fff2ea;border-color:#eebda2}
+:root[data-theme=dark] .challenge-edition #lessonModal.linear-course .lesson-action-bar:has(.linear-feedback[data-tone=try]){background:#49342f;border-color:#ab725d}
+.challenge-edition #lessonModal.linear-course #completeStep{min-width:148px;min-height:50px;border-radius:13px;font-size:16px}
+.challenge-edition #lessonModal.linear-course #completeStep:disabled{font-size:13px}
+.challenge-edition #lessonModal.linear-course .lesson-footer-buttons{flex:none}
+@media(max-width:760px){
+ .game-top,.challenge-edition #lessonModal.linear-course .lesson-top{height:57px;padding:0 12px;gap:9px}
+ .prologue-scene{padding:21px 17px 14px}
+ .prologue-scene h2{font-size:26px}
+ .prologue-scene>p,.linear-scene>p{font-size:15px}
+ .prologue-visual{padding:11px;margin-bottom:15px}
+ .prologue-entry{min-height:83px;gap:10px;padding:10px 11px;margin-bottom:15px}
+ .prologue-entry strong{font-size:16px}
+ .prologue-entry-icon{width:42px;height:42px;flex-basis:42px}
+ .prologue-entry-icon svg{width:37px;height:37px}
+ .game-answers button{font-size:15px;min-height:46px;padding:10px 12px}
+ .game-question{font-size:17px}
+ .game-bottom,.challenge-edition #lessonModal.linear-course .lesson-action-bar{padding:10px 13px max(10px,env(safe-area-inset-bottom));gap:9px;font-size:13px}
+ .game-primary,.challenge-edition #lessonModal.linear-course #completeStep{min-width:112px;min-height:46px;padding:8px 11px;font-size:15px}
+ .challenge-edition #lessonModal.linear-course #completeStep:disabled{font-size:12px}
+ .challenge-edition #lessonModal.linear-course .lesson-stage{padding:19px 14px 22px}
+ .challenge-edition #lessonModal.linear-course #linearSceneTitle{font-size:25px}
+ .linear-scene{margin-bottom:15px}
+ .linear-exercise-text{font-size:14px;padding:10px 12px}
+ .linear-feedback{font-size:12px;flex:1;max-width:none}
+ .challenge-edition #lessonModal.linear-course .lesson-keyboard-wrap{padding:8px}
+ .challenge-edition #lessonModal.linear-course .lesson-keyboard{height:117px}
+ .challenge-edition #lessonModal.linear-course .lesson-task-sequence span{font-size:14px;min-width:32px;min-height:35px}
+}
+@media(prefers-reduced-motion:reduce){.game-answers button,.game-primary,.intro-white,.intro-black,.prologue-entry{transition:none}}
+
+#lessonModal.linear-course :is(#lessonCapstoneDescription,.capstone-text){display:none}

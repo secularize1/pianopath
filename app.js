@@ -20,7 +20,8 @@
     playAlong: {},
     reviews: {},
     serverPlan: null,
-    settingsSource: 'local'
+    settingsSource: 'local',
+    prologue:{index:0,completed:false}
   };
 
   function loadState() {
@@ -720,10 +721,29 @@
     if (gameBest) gameBest.textContent = best ? `${best} 分` : '—';
   }
 
+  function prologueRequired(){
+    const coreId=id=>/^w\d+d\d+$/.test(String(id||''));
+    const existing=Object.keys(state.completed||{}).some(coreId)||coreId(state.activeSession?.id)||(state.history||[]).some(entry=>coreId(entry.id)&&entry.type!=='quick');
+    return !state.prologue?.completed&&!existing;
+  }
+  function renderPrologueEntry(){
+    const required=prologueRequired(),count=state.prologue?.completed?6:Math.max(0,Math.min(5,Number(state.prologue?.index)||0));
+    $('#prologueEntryAction').textContent=state.prologue?.completed?'复习 →':required?(count?'继续 →':'开始 →'):'补学 →';
+    $('#prologueProgressText').textContent=count+' / 6 · 键盘、乐谱、节拍与手型';
+    $('#openPrologue').classList.toggle('required',required);
+    $('#quickPractice').hidden=required;
+    if(required){
+      $('#homeStage').textContent='序章';$('#homeLessonIndex').textContent=count+' / 6';
+      $('#homeLessonTitle').textContent='认识你的第一架钢琴';$('#homeLessonGoal').textContent='六个短小互动，学会最基本的琴键、音符和节拍。';
+      $('#homePassStandard strong').textContent='完成序章，进入第一关。';$('#homeLessonDuration').textContent='约 5–8 分钟';$('#studioAction').textContent=count?'继续序章':'开始序章';
+    }
+  }
+
   function renderChallengeMap() {
     const map = $('#challengeMap');
     if (!map) return;
     const current = currentSessionData();
+    const introRequired=prologueRequired();renderPrologueEntry();
     const currentUnit = current?.week || currentWeekData().week.id;
     const all = DATA.weeks.flatMap(sessionsForWeek);
     const count = all.filter(lesson=>isComplete(lesson.id)).length;
@@ -754,7 +774,7 @@
       const goal=capstone?.title ? `<span class="challenge-piece">阶段成果 · ${escapeHtml(capstone.title)}</span>` : '';
       const rows=lessons.map((lesson,index)=>{
         const completed=isComplete(lesson.id);
-        const active=lesson.id===current?.id&&!completed;
+        const active=lesson.id===current?.id&&!completed&&!introRequired;
         const locked=!completed&&!active;
         const piece=lesson.practicePlan?.capstone;
         const oldPiece=completed&&piece&&state.completed?.[lesson.id]?.practical?.pieceId!==piece.id;
@@ -1150,7 +1170,7 @@
   }
 
   window.PIANO_APP = {
-    state, DATA, persist, renderAll, updateNav, showToast, findSession,
+    state, DATA, persist, renderAll, updateNav, showToast, findSession, prologueRequired,
     sessionsForWeek, currentWeekData, currentSessionData, sessionPassStandard, streakCount,
     addReviewItem, completeReviewItem, dueReviewItems, reviewSessionFor,
     renderLibrary, renderRepertoire, repertoireProgress, isSessionComplete: isComplete, totalXp, levelForXp,
@@ -2305,6 +2325,84 @@
     if(plan?.sightScore?.clef==='bass')return 53;
     return 60;
   }
+  // Introductory six-screen tutorial. Only original elementary examples and
+  // isolated notes are used. Progress is part of the existing local state.
+  const PROLOGUE=[
+    {title:'两颗黑键，是你的路标',teach:'黑键按“两颗、三颗”交替排列。每组两颗黑键左边紧挨的白键叫 C。',question:'找两颗黑键，点它们左边紧挨的白键。',kind:'key',low:60,high:71,answer:60,help:'先数出两颗相邻黑键，再找左边紧挨的白键。',success:'找对了！这个音叫 C。'},
+    {title:'同一个 C，不同的高度',teach:'中央 C（C4）在真实钢琴中部附近。越往右，声音越高；下一次 C 比它高一个八度。',question:'已经标出 C4。找出它右边下一个 C。',kind:'key',low:60,high:79,mark:60,answer:72,help:'沿右侧找下一组两颗黑键，再点它们左边的白键。',success:'这就是 C5，比中央 C 高一个八度。'},
+    {title:'五线谱上的中央 C',teach:'五线谱从下面往上数。高音谱号的第二线是 G4，第一线下面的小加线是中央 C4。',question:'图中下加一线上的音是什么？',kind:'choice',visual:'treble',options:['E4','C4','G4'],answer:1,help:'中央 C 在第一线下方额外画出的小横线。',success:'正确！从中央 C 向上一个相邻音是 D。'},
+    {title:'低音谱号的新路标',teach:'低音谱号的两个点夹住第四线 F3。从这条线向上相邻的是 G3，向下是 E3。',question:'图中第四线的音叫什么？',kind:'choice',visual:'bass',options:['F3','D3','C4'],answer:0,help:'请从谱表底部往上数四条线；两点夹住的是 F3。',success:'找到 F3 了！现在你能分别从高、低音谱的地标读起。'},
+    {title:'音乐的脚步：节拍',teach:'四分音符占一拍，二分音符占两拍，四分休止符安静一拍。休止时也继续数拍。',question:'下面三个符号一共占多少拍？',kind:'choice',visual:'rhythm',options:['3 拍','5 拍','4 拍'],answer:2,help:'一拍 + 两拍 + 一拍休息，再数一次。',success:'1 + 2 + 1 = 4 拍，休止也算在时间里。'},
+    {title:'十根手指，两套编号',teach:'左右手都从拇指编号 1 到小指 5。坐稳、肩放松、手腕自然，弹不舒服就停下来。',question:'哪一只手的拇指叫 1 指？',kind:'choice',visual:'fingers',options:['只有右手','两只手都是','只有左手'],answer:1,help:'两只手都是从拇指开始编号。',success:'基本准备完成！下一步就可以真正开始弹琴。'}
+  ];
+  let introIndex=0,introAnswered=false,introReview=false;
+  function openPrologue(){
+    if(!$('#lessonModal').classList.contains('hidden'))return;
+    introReview=Boolean(state.prologue?.completed)||!APP.prologueRequired();
+    introIndex=state.prologue?.completed?0:Math.max(0,Math.min(PROLOGUE.length-1,Math.floor(Number(state.prologue?.index)||0)));
+    introAnswered=false;
+    $('#prologueModal').classList.remove('hidden');document.body.style.overflow='hidden';
+    renderPrologue();
+  }
+  function closePrologue(){
+    $('#prologueModal').classList.add('hidden');
+    document.body.style.overflow='';APP.renderAll();
+  }
+  function renderPrologue(){
+    const p=PROLOGUE[introIndex];
+    if(!p)return;
+    introAnswered=false;
+    $('#prologueTitle').textContent=p.title;$('#prologueTeach').textContent=p.teach;$('#prologueQuestion').textContent=p.question;
+    $('#prologueCounter').textContent=(introIndex+1)+' / '+PROLOGUE.length;
+    $('#prologueProgress').setAttribute('aria-valuenow',String(introIndex));
+    $$('#prologueProgress i').forEach((el,i)=>{el.classList.toggle('done',i<introIndex);el.classList.toggle('current',i===introIndex)});
+    $('#prologueFeedback').textContent='按上方提示完成任务。';$('#prologueFooter').dataset.tone='neutral';
+    $('#prologueNext').textContent=introIndex===PROLOGUE.length-1?'完成序章':'继续';$('#prologueNext').disabled=true;
+    const visual=$('#prologueVisual'),answer=$('#prologueAnswers');visual.replaceChildren();answer.replaceChildren();answer.hidden=p.kind==='key';
+    if(p.kind==='key'){
+      const keyboard=document.createElement('div');keyboard.className='intro-keyboard';keyboard.setAttribute('role','group');keyboard.setAttribute('aria-label','选择白键');
+      const whites=[],blacks=[];
+      for(let n=p.low;n<=p.high;n++){if([1,3,6,8,10].includes(n%12))blacks.push({n,boundary:whites.length});else whites.push(n);}
+      keyboard.style.setProperty('--n',whites.length);
+      for(const n of whites){const b=document.createElement('button');b.type='button';b.className='intro-white';b.dataset.introMidi=n;b.setAttribute('aria-label','白键 '+(whites.indexOf(n)+1));b.textContent=p.mark===n?'C4':'';b.addEventListener('click',()=>{playTone(440*2**((n-69)/12),.55,n);answerPrologue(n,b)});keyboard.append(b)}
+      for(const {n,boundary} of blacks){const b=document.createElement('button');b.type='button';b.className='intro-black';b.dataset.introMidi=n;b.style.left=(boundary/whites.length*100)+'%';b.setAttribute('aria-label','黑键');b.addEventListener('click',()=>{playTone(440*2**((n-69)/12),.55,n);answerPrologue(n,b)});keyboard.append(b)}
+      visual.append(keyboard);
+    }else{
+      if(p.visual==='treble'||p.visual==='bass'||p.visual==='rhythm'){
+        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('role','img');
+        svg.setAttribute('aria-label',p.visual==='rhythm'?'四分音符、二分音符、四分休止符':p.visual==='treble'?'高音谱，音符位于下加一线':'低音谱，音符位于第四线');
+        const measures=p.visual==='rhythm'?[[{note:'C4',beats:1},{note:'C4',beats:2},{note:'rest',beats:1}]]:[[{note:p.visual==='bass'?'F3':'C4',beats:4}]];
+        drawPracticeStaff(svg,{clef:p.visual==='bass'?'bass':'treble',meter:[4,4],measures});
+        // The score renderer's accessibility label explicitly names the staff and duration, not the answer.
+        svg.setAttribute('aria-label',p.visual==='rhythm'?'四分、二分与四分休止符':p.visual==='treble'?'高音谱下加一线的音符':'低音谱第四线的音符');
+        visual.append(svg);
+      }else if(p.visual==='fingers'){
+        const hands=document.createElement('div');hands.className='finger-visual';
+        for(const hand of ['左手','右手']){const panel=document.createElement('div'),label=document.createElement('strong'),fingers=document.createElement('div');label.textContent=hand;fingers.className='finger-row';
+          for(const n of (hand==='左手'?[5,4,3,2,1]:[1,2,3,4,5])){const finger=document.createElement('span');finger.style.height=(n===1?42:n===3?76:n===5?50:65)+'px';finger.textContent=n;fingers.append(finger)}
+          panel.append(label,fingers);hands.append(panel)}
+        visual.append(hands)
+      }
+      p.options.forEach((option,i)=>{const b=document.createElement('button');b.type='button';b.textContent=option;b.dataset.introAnswer=i;b.addEventListener('click',()=>answerPrologue(i,b));answer.append(b)})
+    }
+    $('#prologueModal .prologue-scene').scrollTop=0;
+  }
+  function answerPrologue(value,button){
+    if(introAnswered)return;
+    const p=PROLOGUE[introIndex],correct=value===p.answer;
+    $$('#prologueVisual .wrong,#prologueAnswers .wrong').forEach(b=>b.classList.remove('wrong'));
+    button.classList.add(correct?'correct':'wrong');
+    $('#prologueFeedback').textContent=correct?p.success:p.help;
+    $('#prologueFooter').dataset.tone=correct?'success':'try';
+    if(correct){introAnswered=true;$('#prologueNext').disabled=false;$('#prologueProgress').setAttribute('aria-valuenow',String(introIndex+1));$$('#prologueProgress i')[introIndex]?.classList.add('done');$$('#prologueVisual button,#prologueAnswers button').forEach(b=>{b.disabled=true;});}
+  }
+  function advancePrologue(){
+    if(!introAnswered)return;
+    if(introIndex===PROLOGUE.length-1){state.prologue={index:PROLOGUE.length,completed:true};APP.persist();closePrologue();APP.showToast('序章完成，开始你的钢琴之旅！');if(typeof window.confetti==='function')window.confetti({particleCount:40,spread:65,ticks:75,origin:{y:.7},disableForReducedMotion:true,zIndex:150});if(!introReview)openSession(APP.currentSessionData().id);return;}
+    introIndex++;if(!state.prologue?.completed){state.prologue={index:introIndex,completed:false};APP.persist();}
+    renderPrologue();
+  }
+
   function buildLessonTask(step){
     const anchor=lessonTaskAnchor(), plan=session?.practicePlan, title=session?.title||'';
     const basic=(session?.week||1)===1;
@@ -2312,10 +2410,9 @@
     if(!isAuthenticCore(session))return task;
     if(step.key==='setup'&&(session.week||1)<=2){
       task={...task,kind:'pitch',title:'找到一个起点',text:'点击下方标有 '+noteLabel(anchor)+' 的白键，听一听这个音。若使用实琴，直接在琴上找到同一音。',targets:[anchor]};
-    }else if(step.key==='focus'&&((session.week||1)<=3||/五指位|升降|加线|高音谱|低音谱/.test(title))){
-      let targets=basic?[60,62,64]:[anchor,anchor+2,anchor+4];
-      if(/临时升降|升号/.test(title))targets=[64,66,67];
-      task={...task,kind:'pitch',title:'先认键，再落键',text:'依次点出 '+targets.map(noteLabel).join(' → ')+'。不要急着加速。',targets};
+    }else if(step.key==='focus'&&plan?.gameConcept){
+      const concept=plan.gameConcept;
+      task={...task,kind:'concept',title:concept.question,text:concept.teach,concept,done:false};
     }else if(step.key==='technique'&&/拍|节奏|休止/.test(title)){
       const meter=/三拍|3\/4/.test(title)?3:/两拍|2\/4/.test(title)?2:4;
       task={...task,kind:'beat',title:'先把节拍数清',text:'点“拍一下”或按空格，每拍只点一次，数完两小节。开启下方节拍器可跟着它数；这里练习计数，不给速度评分。',meter,index:0,count:meter*2};
@@ -2380,23 +2477,103 @@
   function taskFeedback(message,tone='neutral'){
     if(!lessonTask)return;lessonTask.feedback=message;lessonTask.tone=tone;
     const output=$('#lessonTaskFeedback');output.textContent=message;output.dataset.tone=tone;
+    if(isAuthenticCore(session)){const f=$('#linearFeedback');f.textContent=message;f.dataset.tone=tone;}
   }
+  function renderConceptOptions(){
+    const t=lessonTask,box=$('#lessonConceptOptions');box.replaceChildren();
+    if(t?.kind!=='concept'){box.hidden=true;return;}
+    box.hidden=false;
+    t.concept.options.forEach((option,i)=>{
+      const b=document.createElement('button');b.type='button';b.textContent=option;b.dataset.conceptAnswer=i;
+      b.addEventListener('click',()=>{
+        if(t!==lessonTask||t.done)return;
+        box.querySelector('.wrong')?.classList.remove('wrong');
+        const correct=i===t.concept.answer;b.classList.add(correct?'correct':'wrong');
+        if(correct){t.done=true;box.querySelectorAll('button').forEach(el=>el.disabled=true);taskFeedback('正确！'+t.concept.teach,'success');}
+        else taskFeedback('再想想。'+t.concept.teach,'try');
+        refreshTask();
+      });box.append(b);
+    });
+  }
+  function syncLinearScene(){
+    if(!session||!lessonTask)return;
+    const linear=isAuthenticCore(session),step=session.steps[stepIndex],t=lessonTask,plan=session.practicePlan;
+    const modal=$('#lessonModal');modal.classList.toggle('linear-course',linear);
+    $('#linearScene').hidden=!linear;$('#linearStepCounter').hidden=!linear;
+    $('#linearFeedback').hidden=!linear;
+    if(!linear){
+      $('#lessonCapstone').classList.remove('linear-score-hidden');$('#lessonPracticeGuide').classList.remove('linear-score-hidden');$('#lessonWorkbench').classList.remove('empty-workbench');
+      $('#lessonKeyboardArea').hidden=false;
+      $('#lessonPassStandard').hidden=false;
+      $('#timerFace').hidden=false;
+      $('#metronomeToggle').hidden=false;$('#openRecording').hidden=false;$('#openCheckpoint').hidden=false;
+      $('.lesson-mode-toggle').hidden=false;return;
+    }
+    $('#linearStepCounter').textContent=(stepIndex+1)+' / '+session.steps.length;
+    const labels={setup:'准备',focus:'学一个知识',technique:'试一试',learn:'练一段',sight:'读谱挑战',ear:'听一听',reflect:'自我验收'};
+    $('#linearSceneLabel').textContent=(stepIndex+1)+' · '+(labels[step.key]||step.title);
+    let title=t.title, instruction=t.text, exercise='';
+    if(step.key==='setup'){
+      title=t.kind==='pitch'?'准备好，找到起音':'开始今天的练习';
+      instruction=t.kind==='pitch'&&lessonWeb?'坐稳、肩放松、手腕自然。'+t.text:String(step.detail||t.text).split('今天必须达到：')[0].trim();
+    }else if(t.kind==='concept'){
+      title=t.concept.question;instruction=t.concept.teach;
+    }else if(step.key==='technique'&&(t.kind==='free'||!lessonWeb&&t.kind==='pitch')){
+      title='在琴上试一试';instruction='先慢练一个短动作，轻松后再连接。';
+      exercise=String(step.detail||'').split('今天必须达到：')[0].trim();
+    }else if(step.key==='technique'&&t.kind==='pitch'){
+      title='试一组短音型';instruction=t.text;
+    }else if(step.key==='learn'){
+      title=plan.capstone?'完成阶段曲目':plan.pieceStudy?'练习指定乐段':'弹出这一段';
+      instruction=lessonWeb?'先数清拍子，再按下面的练法慢弹。网页琴键仅提供音高试听，真实触键与协调需要实琴。':'按下面的练法在实琴上完成这一段，遇到错误先缩短再连接。';
+      exercise=plan.material||String(step.detail||'').split('今天必须达到：')[0].trim();
+    }else if(step.key==='ear'){
+      instruction=t.loud?'听同一个音两次，判断第二次的声音强弱。':'听两个音，判断第二个音更高还是更低。';
+    }else if(step.key==='reflect'){
+      title='准备过关自评';instruction='回想刚才真实演奏的情况。接下来逐项确认三项要求；未达标可以保存并继续练，不会因为计时结束而自动过关。';
+      exercise=plan.checks.map((item,i)=>(i+1)+'．'+item).join('\n');
+    }else if(!lessonWeb&&t.kind!=='concept'&&t.kind!=='ear'){
+      instruction='请在真实钢琴上完成本步，再继续。';
+      exercise=step.key==='sight'?'读上方陌生谱，先找首音、数拍，再独立演奏。':String(step.detail||'').split('今天必须达到：')[0].trim();
+    }
+    $('#linearSceneTitle').textContent=title;
+    $('#linearSceneInstruction').textContent=instruction;
+    const ex=$('#linearExerciseText');ex.hidden=!exercise;ex.textContent=exercise;
+    $('#lessonKeyboardArea').hidden=!lessonWeb||['concept','beat','ear'].includes(t.kind)||step.key==='reflect';
+    $('.lesson-mode-toggle').hidden=['concept','ear','beat'].includes(t.kind)||step.key==='reflect';
+    $('#lessonCapstone').classList.toggle('linear-score-hidden',step.key!=='learn');
+    $('#lessonPassStandard').hidden=true;
+    $('#lessonPracticeGuide').classList.add('linear-score-hidden');
+    $('#metronomeToggle').hidden=!(t.kind==='beat'||step.key==='learn');
+    $('#openRecording').hidden=step.key!=='ear';
+    $('#openCheckpoint').hidden=true;
+    $('#timerFace').hidden=$('#metronomeToggle').hidden&&$('#openRecording').hidden;
+    $('#lessonWorkbench').classList.toggle('empty-workbench',step.key==='reflect');
+    const feedback=$('#linearFeedback');feedback.textContent=$('#lessonTaskFeedback').textContent;
+    feedback.dataset.tone=$('#lessonTaskFeedback').dataset.tone||'neutral';
+    if(step.key==='reflect')$('#completeStep').textContent='去自评';
+    else if(!$('#completeStep').disabled)$('#completeStep').textContent='继续';
+    else $('#completeStep').textContent='完成任务后继续';
+  }
+
   function refreshTask(){
     const t=lessonTask;if(!t)return;
     $('#lessonWebMode').setAttribute('aria-pressed',String(lessonWeb));$('#lessonRealMode').setAttribute('aria-pressed',String(!lessonWeb));
-    $('#lessonTaskTitle').textContent=lessonWeb?t.title:'在真实钢琴上完成本段';
+    const webActive=lessonWeb||t.kind==='concept'||t.kind==='ear'||t.kind==='beat';
+    $('#lessonTaskTitle').textContent=webActive?t.title:'在真实钢琴上完成本段';
     $('#lessonTaskText').textContent=lessonWeb?t.text:'照上面的任务与乐谱练习；下方琴键仍可辅助定位和试听。完成后点底部继续，最终按实际演奏自评。';
     const seq=$('#lessonTaskSequence');seq.replaceChildren();
-    seq.hidden=!lessonWeb||!['pitch','read'].includes(t.kind);
+    seq.hidden=!webActive||!['pitch','read'].includes(t.kind);
+    $('#lessonConceptOptions').hidden=t.kind!=='concept';
     if(!seq.hidden)for(let i=0;i<t.targets.length;i++){
       const token=document.createElement('span');token.className=i<t.index?'done':i===t.index?'current':'';
       token.textContent=i<t.index?'✓':t.kind==='pitch'?(t.targets[i]===null?'休':noteLabel(t.targets[i])):String(i+1);
       if(i===t.index)token.setAttribute('aria-current','step');seq.append(token);
     }
-    $('#lessonEarTask').hidden=!lessonWeb||t.kind!=='ear';
+    $('#lessonEarTask').hidden=!webActive||t.kind!=='ear';
     $('#lessonEarHigher').textContent=t.loud?'第二个更强':'第二个更高';$('#lessonEarLower').textContent=t.loud?'第二个更弱':'第二个更低';
     $('#lessonEarHigher').disabled=!t.heard||t.done;$('#lessonEarLower').disabled=!t.heard||t.done;
-    $('#lessonBeatTask').hidden=!lessonWeb||t.kind!=='beat';
+    $('#lessonBeatTask').hidden=!webActive||t.kind!=='beat';
     if(t.kind==='beat'){
       const dots=$('#lessonBeatDots');dots.replaceChildren();
       for(let n=0;n<t.meter;n++){const dot=document.createElement('i');dot.classList.toggle('on',n<t.index%t.meter||t.index===t.count);dots.append(dot);}
@@ -2406,13 +2583,14 @@
     $('#lessonHint').hidden=!lessonWeb||!['pitch','read'].includes(t.kind)||t.index>=t.targets.length||t.targets[t.index]===null;
     $('#lessonRetryTask').hidden=!lessonWeb||t.kind==='free'||!(t.index>0||t.heard||t.done);
     const output=$('#lessonTaskFeedback');
-    output.textContent=lessonWeb?t.feedback||'按任务操作后，底部按钮会解锁；实琴用户可切换练习方式。':'在实琴练完后点击“完成这一段”。';
-    output.dataset.tone=lessonWeb?t.tone:'neutral';
-    const finished=t.kind==='free'||(t.kind==='ear'?t.done:t.kind==='beat'?t.index>=t.count:t.index>=t.targets.length);
+    output.textContent=webActive?t.feedback||((t.kind==='free')?'准备好后继续。':'按提示完成当前任务。'):'在实琴练完后继续。';
+    output.dataset.tone=webActive?t.tone:'neutral';
+    const finished=t.kind==='free'||(['ear','concept'].includes(t.kind)?t.done:t.kind==='beat'?t.index>=t.count:t.index>=t.targets.length);
     const next=$('#completeStep');
-    next.disabled=lessonWeb&&!finished;
+    next.disabled=webActive&&!finished;
     next.textContent=next.disabled?'先完成小练习':stepIndex===session.steps.length-1?'完成并自评':'完成这一段';
-    next.title=next.disabled?'按本段提示完成网页练习，或选择使用实琴':'';
+    next.title=next.disabled?'请先按本段提示完成当前任务':'';
+    syncLinearScene();
   }
   function renderLessonTask(step){
     stopLessonSounds();lessonTask=buildLessonTask(step);
@@ -2420,7 +2598,7 @@
     lessonTask.low=Math.max(36,Math.min(72,Math.floor(min/12)*12));
     lessonTask.high=Math.min(84,Math.max(lessonTask.low+12,Math.ceil(max/12)*12));
     if(lessonTask.high-lessonTask.low>24)lessonTask.high=lessonTask.low+24;
-    renderLessonKeyboard();refreshTask();
+    renderLessonKeyboard();renderConceptOptions();refreshTask();
     if(lessonTask.kind==='free')$('#lessonDetails').open=true;
     $('#lessonStepSelect').value=String(stepIndex);
     $('#lessonKeySound').textContent='点击琴键试听';
@@ -2459,7 +2637,7 @@
     taskFeedback('提示：试试标出的 '+noteLabel(target)+'。','neutral');
   }
   function playLessonEarPair(){
-    const t=lessonTask;if(!t||t.kind!=='ear'||!lessonWeb)return;
+    const t=lessonTask;if(!t||t.kind!=='ear')return;
     clearTimeout(earTimer);t.heard=false;t.done=false;refreshTask();
     const first=60,second=t.loud?60:t.directionCorrect==='higher'?64:55;
     const firstVelocity=t.loud?(t.directionCorrect==='higher'?.3:.86):.65,secondVelocity=t.loud?(t.directionCorrect==='higher'?.86:.3):.65;
@@ -2478,7 +2656,7 @@
     refreshTask();
   }
   function tapLessonBeat(){
-    const t=lessonTask;if(t?.kind!=='beat'||!lessonWeb||t.index>=t.count)return;
+    const t=lessonTask;if(t?.kind!=='beat'||t.index>=t.count)return;
     t.index++;
     taskFeedback(t.index===t.count?'两小节计数完成。再在实琴保持同样脉搏。':'继续数下一拍。',t.index===t.count?'success':'neutral');refreshTask();
   }
@@ -2501,7 +2679,7 @@
     });
     document.addEventListener('keydown',e=>{
       if(!session||$('#lessonModal').classList.contains('hidden')||e.ctrlKey||e.metaKey||e.altKey||e.repeat||e.target.closest?.('input,textarea,select,[contenteditable]')||!$('#checkpointPanel').classList.contains('hidden'))return;
-      if(e.code==='Space'&&lessonTask?.kind==='beat'&&lessonWeb&&!e.target.closest?.('button,a')){e.preventDefault();e.stopPropagation();tapLessonBeat();return;}
+      if(e.code==='Space'&&lessonTask?.kind==='beat'&&!e.target.closest?.('button,a')){e.preventDefault();e.stopPropagation();tapLessonBeat();return;}
       const letter=e.key.toUpperCase();
       const b=[...keyboard.querySelectorAll('[data-code]')].find(x=>x.dataset.code===letter);
       if(b){e.preventDefault();e.stopPropagation();playLessonKey(Number(b.dataset.midi));}
@@ -6108,6 +6286,7 @@
       }
       const sessionButton = event.target.closest('[data-session]');
       if (sessionButton) {
+        if(APP.prologueRequired()){openPrologue();return;}
         if (sessionButton.getAttribute('aria-disabled') === 'true' || sessionButton.classList.contains('locked')) {
           APP.showToast('先完成前一课，下一课就会解锁。');
           return;
@@ -6156,7 +6335,11 @@
       }
     });
 
+    $('#openPrologue').addEventListener('click',openPrologue);
+    $('#closePrologue').addEventListener('click',closePrologue);
+    $('#prologueNext').addEventListener('click',advancePrologue);
     $('#startToday').addEventListener('click', () => {
+      if(APP.prologueRequired()){openPrologue();return;}
       const pending = state.activeSession;
       if (pending?.session) openSession(pending.session);
       else openSession(APP.currentSessionData().id);
@@ -6164,7 +6347,7 @@
     $('#challengeNav')?.addEventListener('click',()=>APP.updateNav('today'));
     $('#jumpCurrent')?.addEventListener('click',()=>{
       const node=$('#challengeMap .challenge-level.current')||$$('#challengeMap .challenge-level.complete').at(-1);
-      if(!node)return;
+      if(!node){$('#openPrologue').scrollIntoView({block:'center',behavior:'smooth'});$('#openPrologue').focus();return;}
       const parent=node.closest('details');if(parent)parent.open=true;
       node.scrollIntoView({block:'center',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});node.focus({preventScroll:true});
     });
@@ -6332,6 +6515,9 @@
     document.querySelector('#checkpointFinish')?.addEventListener('click', () => { closeCheckpoint(); APP.renderAll(); });
     $('#completeStep').addEventListener('click', () => {
       if (!session || $('#completeStep').disabled) return;
+      if(recordingState.recorder?.state==='recording'){APP.showToast('先停止录音，再继续。');return;}
+      if(!$('#recordingPanel').classList.contains('hidden'))closeRecordingPanel();
+      stopMetronome();
       if (session.steps[stepIndex]?.key) confirmedSteps.add(session.steps[stepIndex].key);
       if (stepIndex >= session.steps.length - 1) finishSession();
       else { stepIndex += 1; renderStep(); rememberActiveSession(true); }
@@ -6580,6 +6766,7 @@
     document.addEventListener('keydown', (event) => {
       trapModalTab(event);
       if (event.key === 'Escape') {
+        if(!$('#prologueModal').classList.contains('hidden')){closePrologue();return;}
         if (document.querySelector('#confirmActionModal') && !document.querySelector('#confirmActionModal').classList.contains('hidden')) { closeConfirmAction(); return; }
         if (document.querySelector('#deleteAccountModal') && !document.querySelector('#deleteAccountModal').classList.contains('hidden')) { closeDeleteAccountConfirm(); return; }
         if (document.querySelector('#recordingModal') && !document.querySelector('#recordingModal').classList.contains('hidden')) { closeRecordingModal(); return; }
@@ -6588,6 +6775,7 @@
         if (freePlayActive) { closeFreePiano(); return; }
         if (document.querySelector('#rhythmPianoModal') && !document.querySelector('#rhythmPianoModal').classList.contains('hidden')) { closeRhythmPiano(); return; }
         if (document.querySelector('#playAlongModal') && !document.querySelector('#playAlongModal').classList.contains('hidden')) { closePlayAlong(); return; }
+        if(!$('#lessonModal').classList.contains('hidden')){closeSession();return;}
         if (!$('#accountModal').classList.contains('hidden')) closeAccount();
         else if (!$('#onboardingModal').classList.contains('hidden')) closeOnboarding();
         else if (!$('#settingsModal').classList.contains('hidden')) closeSettings();
@@ -6598,6 +6786,7 @@
     });
   }
 
+  APP.openPrologue=openPrologue;
   APP.tutorLesson = () => {
     const active = session && !$('#lessonModal').classList.contains('hidden');
     const lesson = active ? session : APP.currentSessionData();

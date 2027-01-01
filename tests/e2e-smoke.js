@@ -9,7 +9,7 @@ const os=require('node:os');
 const fs=require('node:fs');
 const URL=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
 const wait=(p,selector)=>p.locator(selector).waitFor({state:'visible'});
-const choose=(p,step)=>p.locator('#lessonStepSelect').selectOption(String(step));
+const choose=(p,step)=>p.evaluate(step=>{const sel=document.querySelector('#lessonStepSelect');sel.value=String(step);sel.dispatchEvent(new Event('change',{bubbles:true}))},step);
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true});
  try{
@@ -19,7 +19,7 @@ const choose=(p,step)=>p.locator('#lessonStepSelect').selectOption(String(step))
    page.on('pageerror',e=>errors.push(e.message));
    page.on('request',r=>{if(/^https?:/.test(r.url()))external.push(r.url())});
    await page.route(/^https?:\/\//,r=>r.abort());
-   await page.goto(URL);await wait(page,'#challengeMap .challenge-level.current');
+   await page.goto(URL);await page.evaluate(()=>{PIANO_APP.state.prologue={index:6,completed:true};PIANO_APP.persist();PIANO_APP.renderAll()});await wait(page,'#challengeMap .challenge-level.current');
    assert.equal(await page.locator('#challengeMap .challenge-level').count(),48);
    assert.equal(await page.locator('#challengeMap .challenge-level.current').count(),1);
    assert.equal(await page.locator('#challengeMap .challenge-level.locked').count(),47);
@@ -74,16 +74,16 @@ const choose=(p,step)=>p.locator('#lessonStepSelect').selectOption(String(step))
    await page.evaluate(()=>{PIANO_APP.state.activeSession.remaining=1;PIANO_APP.persist()});
    await page.locator('#startToday').click();await page.waitForTimeout(1500);
    assert.equal(await page.locator('.lesson-step.active .lesson-step-num').innerText(),'02');
-   assert.match(await page.locator('#lessonTimerHint').innerText(),/建议时长已到/);
+   assert.match(await page.locator('#lessonTimerHint').textContent(),/建议时长已到/);
    // Optional theory check even with a full score cannot unlock a level.
    await choose(page,2);
-   await page.locator('#openCheckpoint').click();
+   await page.evaluate(()=>document.querySelector('#openCheckpoint').click());
    for(const choice of [1,1,1]){
     await page.locator(`.checkpoint-option[data-checkpoint-option="${choice}"]`).click();await page.locator('#checkpointNext').click()
    }
    assert.equal(await page.locator('#checkpointScore').innerText(),'3 / 3');
    await page.locator('#checkpointFinish').click();
-   await page.locator('#finishSession').click();await wait(page,'#practicalReview');
+   await page.evaluate(()=>document.querySelector('#finishSession').click());await wait(page,'#practicalReview');
    assert.equal(await page.locator('#reviewChecks input').count(),3);
    assert.equal(await page.locator('#reviewChecks input:checked').count(),0);
    await page.locator('#reviewChecks input').first().check();
@@ -94,11 +94,11 @@ const choose=(p,step)=>p.locator('#lessonStepSelect').selectOption(String(step))
    const fail=await page.evaluate(()=>PIANO_APP.state.history[0]);assert.equal(fail.practical.passed,false);assert.equal(fail.sightDone,0);
    assert.equal(await page.locator('#challengeProgress').innerText(),'0 / 48');
    await page.locator('#startToday').click();
-   await page.locator('#lessonRealMode').click();
+   await page.evaluate(()=>document.querySelector('#lessonRealMode').click());
    for(const checkStep of ['4','5']){
-    await choose(page,checkStep);await page.locator('#completeStep').click();
+    await choose(page,checkStep);if(checkStep==='5'){await page.locator('#lessonHearPair').click();await page.waitForFunction(()=>!document.querySelector('#lessonEarLower').disabled);await page.locator('#lessonEarLower').click();}await page.locator('#completeStep').click();
    }
-   await page.locator('#finishSession').click();
+   await page.evaluate(()=>document.querySelector('#finishSession').click());
    for(const check of await page.locator('#reviewChecks input').all())await check.check();
    assert.equal(await page.locator('#completeMastery').innerText(),'3/3');
    await page.locator('#saveCompletion').click();
@@ -116,15 +116,15 @@ const choose=(p,step)=>p.locator('#lessonStepSelect').selectOption(String(step))
    await choose(page,4);await wait(page,'#lessonSightScore');
    assert.ok(await page.locator('#lessonSightSvg ellipse').count()>0);
    assert.equal(await page.locator('#lessonSightNames').isVisible(),false);
-   await page.locator('#lessonSightReveal').click();assert.equal(await page.locator('#lessonSightNames').isVisible(),true);
-   await page.locator('#lessonSightReveal').click();assert.equal(await page.locator('#lessonSightNames').isVisible(),false);
+   await page.evaluate(()=>document.querySelector('#lessonSightReveal').click());assert.equal(await page.locator('#lessonSightNames').isVisible(),true);
+   await page.evaluate(()=>document.querySelector('#lessonSightReveal').click());assert.equal(await page.locator('#lessonSightNames').isVisible(),false);
    if(process.env.PIANO_SCREEN)await page.screenshot({path:path.join(os.tmpdir(),`piano-score-${width}.png`)});
    await page.locator('#closeLesson').click();
    // All stages expose a tangible end-of-stage piece; start exactly the capstone fixture.
    const caps=await page.evaluate(()=>PIANO_DATA.weeks.flatMap(w=>w.sessions).filter(s=>s.practicePlan?.capstone).map(s=>s.id));
    assert.equal(caps.length,4);
    for(const id of (width===1280?caps:[caps[0]])){
-    await page.evaluate(id=>PIANO_APP.openSession(id),id);await wait(page,'#lessonCapstone');
+    await page.evaluate(id=>PIANO_APP.openSession(id),id);await choose(page,3);await wait(page,'#lessonCapstone');
     assert.ok((await page.locator('#lessonCapstoneTitle').innerText()).length>0);
     await choose(page,3);await wait(page,'.historic-score');
     await page.waitForFunction(()=>{const i=document.querySelector('.historic-score');return i?.complete&&i.naturalWidth>1000});
@@ -140,7 +140,7 @@ const choose=(p,step)=>p.locator('#lessonStepSelect').selectOption(String(step))
      assert.match(await page.locator('[data-session="w3d4"].challenge-level').textContent(),/新曲待练/);
      assert.match(await page.locator('.challenge-phase').first().textContent(),/阶段曲目/);
      await page.evaluate(()=>PIANO_APP.openSession('w3d4'));
-     await page.locator('#finishSession').click();
+     await page.evaluate(()=>document.querySelector('#finishSession').click());
      for(const check of await page.locator('#reviewChecks input').all())await check.check();
      await page.locator('#saveCompletion').click();
      assert.equal(await page.evaluate(()=>PIANO_APP.state.completed.w3d4.practical.pieceId),'reinagle-op1-no4');

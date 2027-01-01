@@ -1,6 +1,6 @@
 {
   "name": "pianopath",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "private": true,
   "description": "48 关实琴入门闯关与自由弹奏，支持静态网页和离线。",
   "scripts": {
@@ -15,11 +15,12 @@
     "test:offline": "node tests/offline-smoke.js",
     "test:account-ui": "node tests/account-ui-smoke.js",
     "test:api": "python tests/api-integration.py",
-    "test": "npm run check && npm run test:keymap && npm run test:e2e && npm run test:review && npm run test:account-ui && npm run test:legal && npm run test:offline && npm run test:no-online && npm run test:audio && npm run test:recording && npm run test:api",
+    "test": "npm run check && npm run test:keymap && npm run test:e2e && npm run test:workbench && npm run test:review && npm run test:account-ui && npm run test:legal && npm run test:offline && npm run test:no-online && npm run test:audio && npm run test:recording && npm run test:api",
     "test:audio": "node tests/audio-smoke.js",
     "test:recording": "npm run build:standalone && node tests/recording-smoke.js",
     "test:keymap": "node tests/keymap-smoke.js",
-    "test:no-online": "npm run build:standalone && node tests/online-removal.js"
+    "test:no-online": "npm run build:standalone && node tests/online-removal.js",
+    "test:workbench": "node tests/lesson-workbench.js"
   },
   "keywords": [
     "piano",

@@ -43,6 +43,10 @@ def main() -> None:
     if sources_line not in app:
         raise SystemExit("Piano sample manifest line not found.")
     app = app.replace(sources_line, "  const PIANO_SAMPLE_SOURCES = [\n" + ",\n".join(samples) + "\n  ];\n", 1)
+    confetti_source = (ROOT / "assets/vendor/canvas-confetti-1.9.4.js").read_text(encoding="utf-8")
+    confetti_license = (ROOT / "assets/vendor/canvas-confetti-LICENSE.txt").read_text(encoding="utf-8")
+    html = html.replace('<script src="assets/vendor/canvas-confetti-1.9.4.js"></script>',
+                        '<!-- canvas-confetti 1.9.4: ' + confetti_license + ' -->\n<script>\n' + confetti_source + '\n</script>', 1)
     local_assets = sorted(
         {asset for asset in set(re.findall(r"assets/[A-Za-z0-9_./-]+", html + css + data + app))
          if not asset.startswith("assets/audio/piano/")}

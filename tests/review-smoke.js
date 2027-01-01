@@ -23,6 +23,7 @@ const { pathToFileURL } = require('node:url');
       }
       app.renderAll();
       document.querySelector('#startToday').click();
+      document.querySelector('#lessonRealMode').click();
       document.querySelector('#completeStep').click();
       document.querySelector('#closeLesson').click();
       return app.state;

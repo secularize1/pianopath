@@ -66,7 +66,7 @@ if (process.argv.includes('--static')) {
         assert.equal(await page.locator('#tutor,#tutorInput,#tutorOpen').count(),0);
         await page.click('#startToday');
         await page.waitForSelector('#lessonModal',{state:'visible'});
-        assert.ok(await page.locator('#stepDetail').innerText());
+        assert.ok(await page.locator('#stepDetail').textContent());
         await page.click('#closeLesson');
         await page.click('#homePianoShortcut');
         await page.waitForSelector('#rhythmPianoModal',{state:'visible'});

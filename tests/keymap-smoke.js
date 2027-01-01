@@ -116,6 +116,17 @@ function mappedKey(mapping, note) {
     await mobile.locator('#freePlayKeyboard [data-note="60"]').tap();
     assert.equal(await mobile.locator('#freePlayNote').innerText(), 'C4', 'touch piano stopped working on phones');
     assert.equal(await mobile.locator('#freePlayKeyCount').innerText(), '1 次触键');
+    assert.ok(await mobile.locator('#freePlayLandscape').isVisible());
+    // The user chooses rotation; simply entering a portrait keyboard never forces fullscreen.
+    assert.equal(await mobile.evaluate(()=>document.querySelector('#rhythmPianoModal').classList.contains('piano-force-landscape')),false);
+    await mobile.locator('#freePlayLandscape').click();
+    await mobile.waitForFunction(()=>document.querySelector('#rhythmPianoModal').classList.contains('piano-force-landscape')||matchMedia('(orientation:landscape)').matches);
+    if(await mobile.evaluate(()=>matchMedia('(orientation:portrait)').matches)){
+      await mobile.waitForFunction(()=>!document.fullscreenElement&&getComputedStyle(document.querySelector('#rhythmPianoCard')).transform!=='none');
+      assert.ok(await mobile.evaluate(()=>{let r=document.querySelector('#rhythmPianoCard').getBoundingClientRect();return Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2;}));
+    }
+    await mobile.locator('#freePlayLandscape').click();
+    await mobile.waitForFunction(()=>!document.querySelector('#rhythmPianoModal').classList.contains('piano-force-landscape'));
     assert.deepEqual(mobileErrors, [], `mobile page errors: ${mobileErrors.join('; ')}`);
     console.log('Desktop custom keyboard map, key swapping, persistence, reset and phone touch keyboard passed.');
   } finally {

@@ -5,7 +5,7 @@ window.PIANO_DATA = {
     "totalWeeks": 12,
     "totalHours": 24,
     "tagline": "循序渐进的 12 个入门单元，在真实琴键上练出可独立演奏的技能",
-    "appVersion": "3.1.0",
+    "appVersion": "3.2.0",
     "resourceMode": "国内优先",
     "repertoireCount": 10,
     "curriculumRevision": "beginner-graded-repertoire-v2",

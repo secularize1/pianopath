@@ -9,11 +9,12 @@ const os=require('node:os');
 const fs=require('node:fs');
 const URL=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
 const wait=(p,selector)=>p.locator(selector).waitFor({state:'visible'});
+const choose=(p,step)=>p.locator('#lessonStepSelect').selectOption(String(step));
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true});
  try{
   for(const width of [1280,390,320]){
-   const page=await browser.newPage({viewport:{width,height:840},hasTouch:width<500,colorScheme:'light'});
+   const page=await browser.newPage({viewport:{width,height:840},hasTouch:width<500,colorScheme:'light',reducedMotion:'reduce'});
    const errors=[],external=[];
    page.on('pageerror',e=>errors.push(e.message));
    page.on('request',r=>{if(/^https?:/.test(r.url()))external.push(r.url())});
@@ -54,10 +55,15 @@ const wait=(p,selector)=>p.locator(selector).waitFor({state:'visible'});
    await wait(page,'#lessonModal');
    assert.equal(course.authenticPractice,true);
    assert.equal(await page.locator('#lessonTitle').innerText(),course.title);
-   assert.equal(await page.locator('#stepDetail').innerText(),course.steps[0].detail);
-   assert.equal(await page.locator('#lessonPassStandard strong').innerText(),course.passStandard);
+   assert.equal(await page.locator('#stepDetail').textContent(),course.steps[0].detail);
+   assert.equal(await page.locator('#lessonPassStandard strong').textContent(),course.passStandard);
    assert.equal(await page.locator('#openPlayAlong').isVisible(),false);
    assert.equal(await page.locator('#lessonTutor').isVisible(),false);
+   assert.ok(await page.locator('#completeStep').isDisabled());
+   await page.locator('#lessonKeyboard [data-midi="62"]').click();
+   assert.ok(await page.locator('#completeStep').isDisabled());
+   await page.locator('#lessonKeyboard [data-midi="60"]').click();
+   assert.ok(await page.locator('#completeStep').isEnabled());
    await page.locator('#completeStep').click();
    await page.locator('#closeLesson').click();
    await page.reload();
@@ -70,7 +76,7 @@ const wait=(p,selector)=>p.locator(selector).waitFor({state:'visible'});
    assert.equal(await page.locator('.lesson-step.active .lesson-step-num').innerText(),'02');
    assert.match(await page.locator('#lessonTimerHint').innerText(),/建议时长已到/);
    // Optional theory check even with a full score cannot unlock a level.
-   await page.locator('#lessonSteps [data-step="2"]').click();
+   await choose(page,2);
    await page.locator('#openCheckpoint').click();
    for(const choice of [1,1,1]){
     await page.locator(`.checkpoint-option[data-checkpoint-option="${choice}"]`).click();await page.locator('#checkpointNext').click()
@@ -88,8 +94,9 @@ const wait=(p,selector)=>p.locator(selector).waitFor({state:'visible'});
    const fail=await page.evaluate(()=>PIANO_APP.state.history[0]);assert.equal(fail.practical.passed,false);assert.equal(fail.sightDone,0);
    assert.equal(await page.locator('#challengeProgress').innerText(),'0 / 48');
    await page.locator('#startToday').click();
+   await page.locator('#lessonRealMode').click();
    for(const checkStep of ['4','5']){
-    await page.locator(`#lessonSteps [data-step="${checkStep}"]`).click();await page.locator('#completeStep').click();
+    await choose(page,checkStep);await page.locator('#completeStep').click();
    }
    await page.locator('#finishSession').click();
    for(const check of await page.locator('#reviewChecks input').all())await check.check();
@@ -106,7 +113,7 @@ const wait=(p,selector)=>p.locator(selector).waitFor({state:'visible'});
    const hasScore=await page.evaluate(()=>{const app=PIANO_APP;const lesson=PIANO_DATA.weeks.flatMap(w=>app.sessionsForWeek(w)).find(s=>s.practicePlan?.sightScore);return lesson?.id});
    assert.ok(hasScore,'missing authored sight score');
    await page.evaluate(id=>PIANO_APP.openSession(id),hasScore);
-   await page.locator('#lessonSteps [data-step="4"]').click();await wait(page,'#lessonSightScore');
+   await choose(page,4);await wait(page,'#lessonSightScore');
    assert.ok(await page.locator('#lessonSightSvg ellipse').count()>0);
    assert.equal(await page.locator('#lessonSightNames').isVisible(),false);
    await page.locator('#lessonSightReveal').click();assert.equal(await page.locator('#lessonSightNames').isVisible(),true);
@@ -119,7 +126,7 @@ const wait=(p,selector)=>p.locator(selector).waitFor({state:'visible'});
    for(const id of (width===1280?caps:[caps[0]])){
     await page.evaluate(id=>PIANO_APP.openSession(id),id);await wait(page,'#lessonCapstone');
     assert.ok((await page.locator('#lessonCapstoneTitle').innerText()).length>0);
-    await page.locator('#lessonSteps [data-step="3"]').click();await wait(page,'.historic-score');
+    await choose(page,3);await wait(page,'.historic-score');
     await page.waitForFunction(()=>{const i=document.querySelector('.historic-score');return i?.complete&&i.naturalWidth>1000});
     assert.ok((await page.locator('#lessonCapstoneLink').getAttribute('href')).startsWith('https:'));
     await page.locator('#capstoneZoom').click();assert.equal(await page.locator('#capstoneZoom').getAttribute('aria-pressed'),'true');
@@ -139,7 +146,7 @@ const wait=(p,selector)=>p.locator(selector).waitFor({state:'visible'});
      assert.equal(await page.evaluate(()=>PIANO_APP.state.completed.w3d4.practical.pieceId),'reinagle-op1-no4');
      assert.match(await page.locator('.challenge-phase').first().textContent(),/已经完成/);
      await page.evaluate(()=>PIANO_APP.openSession('w3d1'));
-     await page.locator('#lessonSteps [data-step="3"]').click();await wait(page,'.historic-score');
+     await choose(page,3);await wait(page,'.historic-score');
      assert.match(await page.locator('#lessonCapstoneLabel').innerText(),/分段练习/);
      await page.locator('#closeLesson').click();
    }

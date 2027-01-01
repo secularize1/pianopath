@@ -1,6 +1,7 @@
 const fs = require('fs');
 const vm = require('vm');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const context = { window: {} };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync('data.js', 'utf8'), context);
@@ -61,7 +62,7 @@ for (const [wi, week] of weeks.entries()) {
       assert.equal((wi + 1) % 3, 0, id);
       assert.equal(di, 3, id);
       capstones.push(id);
-      assert(practicePlan.capstone.title && practicePlan.capstone.description && practicePlan.material.includes('原创'), id);
+      assert(practicePlan.capstone.title && practicePlan.capstone.description && practicePlan.material.includes('原谱'), id);
     }
   }
 }
@@ -69,7 +70,35 @@ assert.equal(ids.size, 48);
 assert.equal(checks.size, 144);
 assert.equal(scores.size, 44);
 assert.equal(capstones.join(','), 'w3d4,w6d4,w9d4,w12d4');
-console.log('Curriculum PASS: 48 distinct lessons, 144 specific physical checks, 44 original rhythm-valid sight prompts, four original capstones, stable IDs and duration.');
-
-for(const week of weeks)for(const lesson of week.sessions){const cap=lesson.practicePlan.capstone;if(!cap)continue;assert.ok(cap.original===true&&cap.staves.length>=1);const bars=cap.staves[0].measures.length;assert.ok(bars>=4);for(const stave of cap.staves){assert.equal(stave.measures.length,bars);for(const bar of stave.measures)assert.equal(bar.reduce((sum,n)=>sum+n.beats,0),4)}}
-console.log('Complete score PASS: all four stage pieces include every authored bar and synchronized staff duration.');
+console.log('Curriculum PASS: 48 distinct lessons, 144 specific physical checks, 44 original rhythm-valid sight prompts, four graded-repertoire capstones, stable IDs and duration.');
+const exact = {
+  'reinagle-op1-no4': ['reinagle',4,'RCM 2022 · Preparatory A'],
+  'beyer-op101-no39': ['beyer',27,'RCM 2022 · Preparatory A'],
+  'hook-op37-lesson2': ['hook',8,'RCM 2022 · Preparatory B'],
+  'gurlitt-op117-no6': ['gurlitt',3,'RCM 2022 · Level 1']
+};
+const capPieces = weeks.flatMap(w=>w.sessions).filter(l=>l.practicePlan.capstone).map(l=>l.practicePlan.capstone);
+for (const [index,cap] of capPieces.entries()){
+  const [name,page,grade]=exact[cap.id];
+  assert.equal(cap.scoreImage,'assets/scores/'+name+'.webp');
+  assert.equal(cap.sourcePage,page);assert.equal(cap.grade,grade);
+  assert.ok(cap.edition && cap.composer && cap.work && cap.scoreUrl.endsWith('#page='+page));
+  assert.ok(cap.syllabusUrl.startsWith('https://teacherportal.rcmusic.com/'));
+  assert.ok(!cap.original&&!cap.staves, 'no invented substitute score');
+  const bytes=fs.readFileSync(cap.scoreImage);
+  assert.equal(bytes.subarray(0,4).toString(),'RIFF');
+  assert.equal(bytes.subarray(8,12).toString(),'WEBP');
+  assert.ok(bytes.length>10000);
+  const scoreHashes={
+    reinagle:'69c869cfe8645e900388386c217c7d9deeba420c9496710a2dc575e5b618a8b7',
+    beyer:'afc31a15ab3e2b6b310fa0824eb9c90d97509ceab8a783ddad1697d64a5a0dc8',
+    hook:'b229a089358650d475c9def685db962f8a6ecf7a9c75f177e5b59c13c8d80196',
+    gurlitt:'7c4c2dacb784680559de2893672b1aa729f4af540251f41f7a9902d411bc511e'
+  };
+  assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),scoreHashes[name]);
+  const prepared=weeks.slice(index*3,index*3+3).flatMap(w=>w.sessions).filter(l=>l.practicePlan.pieceStudy?.ref===cap.id);
+  assert.ok(prepared.length>=3,'at least three prior lessons build the piece');
+  assert.ok(prepared.every(l=>l.practicePlan.pieceStudy.focus&&l.practicePlan.material));
+  assert.equal(meta.curriculumStages[index].capstone,cap.title);
+}
+console.log('Historical scores PASS: exact source pages, published editions, syllabus provenance, offline score assets, three or more scaffold lessons per piece.');

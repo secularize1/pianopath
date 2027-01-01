@@ -646,11 +646,11 @@
 
     if (current) {
       const setText = (selector, value) => { const element = document.querySelector(selector); if (element) element.textContent = value; };
-      setText('#homeStage', `第 ${current.week} 单元 · ${week.phase}`);
+      setText('#homeStage', week.phase);
       const resumable = state.activeSession && state.activeSession.id === current.id;
       const pendingType = state.activeSession?.sessionType;
       const typingResume = Boolean(state.activeSession?.session && pendingType && pendingType !== 'lesson');
-      setText('#homeLessonIndex', `${resumable || typingResume ? '继续 · ' : ''}${resumable ? '上次停在第 ' + (Number(state.activeSession.stepIndex) + 1) + ' 段' : typingResume ? '上次练习还没有保存' : current.authenticPractice ? `第 ${current.day} 课 · 按掌握节奏推进` : `${formattedNextPracticeDay(current.practiceDay)} · ${current.practiceTime} · 第 ${current.day} 次`}`);
+      setText('#homeLessonIndex', `${resumable || typingResume ? '继续 · ' : ''}${resumable ? '上次停在第 ' + (Number(state.activeSession.stepIndex) + 1) + ' 段' : typingResume ? '上次练习还没有保存' : current.authenticPractice ? '第 '+current.week+' 单元 · 第 '+current.day+' 关' : `${formattedNextPracticeDay(current.practiceDay)} · ${current.practiceTime} · 第 ${current.day} 次`}`);
       const displaySession = typingResume ? state.activeSession.session : current;
       setText('#homeLessonTitle', displaySession.title);
       setText('#homeLessonGoal', displaySession.goal);
@@ -728,10 +728,11 @@
     const all = DATA.weeks.flatMap(sessionsForWeek);
     const count = all.filter(lesson=>isComplete(lesson.id)).length;
     $('#challengeProgress').textContent=`${count} / ${all.length}`;
+    $('#courseProgressFill').style.width=`${100*count/Math.max(1,all.length)}%`;
     const openUnits = new Set([...map.querySelectorAll('details[open]')].map(node=>node.dataset.unit));
     const oldCurrent=map.dataset.current;
     const mapParts=[];
-    let previousPhase='';
+    let previousPhase='', phaseIndex=-1;
     for(const week of DATA.weeks) {
       const number=week.id??week.n, lessons=sessionsForWeek(week);
       const done=lessons.filter(lesson=>isComplete(lesson.id)).length;
@@ -740,7 +741,12 @@
         const stageWeeks=DATA.weeks.filter(w=>(w.phase||'入门')===phase);
         const finale=stageWeeks.flatMap(w=>w.sessions).find(s=>s.practicePlan?.capstone);
         const target=finale?.practicePlan?.capstone?.title;
-        mapParts.push(`<div class="challenge-phase"><span>${escapeHtml(phase)}</span>${target?`<small>${state.completed?.[finale.id]?.practical?.passed?'已自评达标 · ':'阶段目标 · '}${escapeHtml(target)}</small>`:''}</div>`);previousPhase=phase;
+        const gradeLabel=['RCM 预备 A','RCM 预备 A','RCM 预备 B','RCM 1 级'];
+        phaseIndex++;
+        const stageDone=stageWeeks.flatMap(w=>sessionsForWeek(w)).filter(s=>isComplete(s.id)).length;
+        const stageTotal=stageWeeks.flatMap(w=>sessionsForWeek(w)).length;
+        const passed=state.completed?.[finale?.id]?.practical?.passed && state.completed?.[finale?.id]?.practical?.pieceId===finale?.practicePlan?.capstone?.id;
+        mapParts.push(`<section class="challenge-phase phase-${phaseIndex}" aria-label="阶段 ${phaseIndex+1} ${escapeHtml(phase)}"><div class="phase-intro"><small>阶段 ${phaseIndex+1} · ${stageDone}/${stageTotal} · ${gradeLabel[phaseIndex]||''}</small><h3>${escapeHtml(phase)}</h3>${target?`<p>${passed?'已经完成：':'阶段曲目：'}${escapeHtml(target)}</p>`:''}</div><div class="phase-medallion" aria-hidden="true"><svg viewBox="0 0 72 72"><rect x="10" y="17" width="52" height="38" rx="8" fill="currentColor" fill-opacity=".20" stroke="none"/><rect x="15" y="20" width="42" height="30" rx="4" fill="white" stroke="none"/><path d="M29 20v30M43 20v30" stroke="currentColor" stroke-width="2"/><path d="M25 20v16h8V20m6 0v16h8V20" fill="currentColor" stroke="none"/><path d="M15 55h42" stroke="currentColor" stroke-width="3"/></svg></div></section>`);previousPhase=phase;
       }
       const open=number===currentUnit || (oldCurrent===String(currentUnit)&&openUnits.has(String(number)));
       const capstone=lessons.find(lesson=>lesson.practicePlan?.capstone)?.practicePlan.capstone;
@@ -750,10 +756,12 @@
         const active=lesson.id===current?.id&&!completed;
         const locked=!completed&&!active;
         const piece=lesson.practicePlan?.capstone;
-        const levelText=completed?(state.completed?.[lesson.id]?.practical?.passed?'已自评达标 · 可复习':'旧版完成 · 可复习'):active?'现在开始':'完成前置关卡后解锁';
-        return `<button type="button" data-session="${escapeHtml(lesson.id)}" class="challenge-level ${completed?'complete':active?'current':'locked'}" ${locked?'disabled aria-disabled="true"':''} ${active?'aria-current="step"':''}><span class="challenge-node" aria-hidden="true">${completed?'✓':String(index+1)}</span><span class="challenge-level-copy"><strong>${escapeHtml(lesson.title)}</strong><small>${escapeHtml(piece?.title?'代表曲目：'+piece.title:levelText)}${active?' · '+lesson.duration+' 分钟':''}</small></span><span class="challenge-level-state">${completed?'复习':active?'开始':'未解锁'}</span></button>`;
+        const oldPiece=completed&&piece&&state.completed?.[lesson.id]?.practical?.pieceId!==piece.id;
+        const icon=completed?'<path d="m6 12 4 4 8-9" stroke-width="3.5"/>':locked?'<rect x="6.5" y="10" width="11" height="9" rx="2" fill="currentColor" stroke="none"/><path d="M9 10V7a3 3 0 0 1 6 0v3" stroke-width="2.5"/>':piece?'<path d="M9 18V5l10-2v13"/><circle cx="6" cy="18" r="3" fill="currentColor"/><circle cx="16" cy="16" r="3" fill="currentColor"/>':'<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9Z" fill="currentColor" stroke="none"/>';
+        const caption=piece?.title?piece.title:lesson.title;
+        return `<button type="button" data-session="${escapeHtml(lesson.id)}" class="challenge-level ${completed?'complete':active?'current':'locked'} ${oldPiece?'old-piece':''} ${piece?'finale':''}" ${locked?'disabled aria-disabled="true"':''} ${active?'aria-current="step"':''} style="--path-offset:${[0,1,1,0][index%4]}"><span class="challenge-node" aria-hidden="true"><svg viewBox="0 0 24 24">${icon}</svg></span><span class="challenge-level-copy"><small>${piece?'阶段演奏':'第 '+(index+1)+' 关'}${completed?' · '+(oldPiece?'旧记录 · 新曲待练':state.completed?.[lesson.id]?.practical?.passed?'已达标':'已完成'):''}</small><strong>${escapeHtml(caption)}</strong>${active?`<span class="challenge-level-state">开始学习 <span aria-hidden="true">→</span></span>`:''}</span></button>`;
       }).join('');
-      mapParts.push(`<details class="challenge-unit ${number===currentUnit?'current-unit':''}" data-unit="${number}" ${open?'open':''}><summary><div><small>第 ${number} 单元</small><strong>${escapeHtml(week.title)}</strong>${goal}</div><span>${done} / ${lessons.length}</span></summary><div class="challenge-levels">${rows}</div></details>`);
+      mapParts.push(`<details class="challenge-unit phase-${phaseIndex} ${number===currentUnit?'current-unit':''}" data-unit="${number}" ${open?'open':''}><summary><div><small>第 ${number} 单元</small><strong>${escapeHtml(week.title)}</strong>${goal}</div><span class="unit-count">${done} / ${lessons.length}</span></summary><div class="challenge-levels">${rows}</div></details>`);
     }
     map.dataset.current=String(currentUnit);
     map.innerHTML=mapParts.join('');
@@ -2219,8 +2227,14 @@
 
   function renderCapstoneScore(piece,step) {
     const box=$('#lessonCapstoneScore'), contents=$('#lessonCapstoneStaves');
-    box.classList.toggle('hidden',!piece?.staves?.length);
+    box.classList.toggle('hidden',!piece?.scoreImage&&!piece?.staves?.length);
     contents.replaceChildren();
+    contents.classList.remove('zoomed');$('#capstoneZoom').setAttribute('aria-pressed','false');$('#capstoneZoom').textContent='放大原谱';
+    if(piece?.scoreImage){
+      box.open=step.key==='learn';
+      const img=document.createElement('img');img.src=piece.scoreImage;img.className='historic-score';img.alt=piece.title+' · '+piece.composer+' · '+piece.edition+' 完整原谱';
+      contents.append(img);return;
+    }
     if(!piece?.staves?.length)return;
     box.open = step.key === 'learn';
     const bars=piece.staves[0].measures.length;
@@ -2246,13 +2260,20 @@
     $('#lessonPhysicalMaterial').textContent=plan?.material || '';
     $('#lessonFallback').textContent=plan?.fallback || '';
     $('#lessonChallenge').textContent=plan?.challenge || '';
-    const capstone=plan?.capstone, capstoneBox=$('#lessonCapstone');
+    const study=plan?.pieceStudy;
+    const capstone=plan?.capstone || (study && DATA.weeks.flatMap(w=>w.sessions).map(s=>s.practicePlan?.capstone).find(p=>p?.id===study.ref));
+    const capstoneBox=$('#lessonCapstone');
     capstoneBox.classList.toggle('hidden',!capstone);
+    $('#lessonCapstoneLabel').textContent=study?'阶段曲目 · 分段练习':'阶段代表曲目';
     $('#lessonCapstoneTitle').textContent=capstone?.title||'';
+    $('#lessonCapstoneMeta').textContent=capstone?.composer?[capstone.composer,capstone.work,capstone.grade,capstone.edition].filter(Boolean).join(' · '):'';
+    $('#lessonCapstoneFocus').hidden=!study;$('#lessonCapstoneFocus').textContent=study?.focus||'';
     $('#lessonCapstoneDescription').textContent=capstone?.description||'';
     $('#capstoneNoteText').textContent=capstone?plan.material:'';
     const link=$('#lessonCapstoneLink'); link.classList.add('hidden');link.removeAttribute('href');
     if(capstone?.scoreUrl){try{const url=new URL(capstone.scoreUrl);if(url.protocol==='https:'){link.href=url.href;link.classList.remove('hidden');}}catch{}}
+    const syllabus=$('#lessonCapstoneSyllabus');syllabus.classList.add('hidden');syllabus.removeAttribute('href');
+    if(capstone?.syllabusUrl){try{const url=new URL(capstone.syllabusUrl);if(url.protocol==='https:'){syllabus.href=url.href;syllabus.classList.remove('hidden');}}catch{}}
     renderCapstoneScore(capstone,step);
     if(capstone && step.key==='learn'){$('#stepTitle').closest('.step-instruction').before(capstoneBox);}else{$('#stepTitle').closest('.step-instruction').after(capstoneBox);}
     renderSightScore(session?.authenticPractice && step.key==='sight' ? plan?.sightScore : null);
@@ -2267,7 +2288,10 @@
       return;
     }
     const step = session.steps[stepIndex];
+    $('#lessonStepStatus').textContent='第 '+(stepIndex+1)+' / '+session.steps.length+' 段 · '+step.title;
+    $('#completeStep').textContent=stepIndex===session.steps.length-1?'完成并自评':'完成这一段';
     renderPracticeGuide(step);
+    $('#lessonModal .lesson-layout').scrollTop=0;$('#lessonModal .lesson-stage').scrollTop=0;
     $('#lessonTimerHint').textContent = isAuthenticCore(session) ? '计时只是建议，达到目标后再进入下一段。' : '';
     document.querySelector('#checkpointPanel')?.classList.add('hidden');
     remaining = step.minutes * 60;
@@ -2313,7 +2337,7 @@
       stepIndex,
       remaining,
       practiceSeconds,
-      practiceVersion: isAuthenticCore(session) ? 3 : undefined,
+      practiceVersion: isAuthenticCore(session) ? 4 : undefined,
       confirmedSteps: [...confirmedSteps],
       sessionType,
       session: sessionType === 'quick' || sessionType === 'repertoire' || sessionType === 'stage' ? structuredClone(session) : null,
@@ -2642,7 +2666,7 @@
     stopMetronome();
     session = found;
     let saved = state.activeSession && state.activeSession.id === session.id ? state.activeSession : null;
-    if(saved && isAuthenticCore(session) && saved.practiceVersion!==3){saved={...saved,stepIndex:0,remaining:session.steps[0].minutes*60,practiceSeconds:0,confirmedSteps:[]};APP.showToast('课程已升级，过往完成记录保留，从当前新关卡开头练习。');}
+    if(saved && isAuthenticCore(session) && saved.practiceVersion!==4){saved={...saved,stepIndex:0,remaining:session.steps[0].minutes*60,practiceSeconds:0,confirmedSteps:[]};APP.showToast('课程已升级，过往完成记录保留，从当前新关卡开头练习。');}
     practiceSeconds = Math.max(0, Number(saved?.practiceSeconds) || 0);
     confirmedSteps = new Set(Array.isArray(saved?.confirmedSteps) ? saved.confirmedSteps : []);
     stepIndex = saved ? Math.max(0, Math.min(session.steps.length - 1, Number(saved.stepIndex) || 0)) : 0;
@@ -2781,7 +2805,7 @@
     if (!completionPreview?.actual) return null;
     const checked=$$('#reviewChecks input').map((input)=>input.checked);
     return { selfReported:true, criteria:[...completionPreview.session.practicePlan.checks],
-      checked, passed:checked.length===3 && checked.every(Boolean) };
+      checked, passed:checked.length===3 && checked.every(Boolean), ...(completionPreview.session.practicePlan.capstone?.id?{pieceId:completionPreview.session.practicePlan.capstone.id}:{}) };
   }
 
   function updatePracticalSummary() {
@@ -5909,6 +5933,12 @@
       else openSession(APP.currentSessionData().id);
     });
     $('#challengeNav')?.addEventListener('click',()=>APP.updateNav('today'));
+    $('#jumpCurrent')?.addEventListener('click',()=>{
+      const node=$('#challengeMap .challenge-level.current')||$$('#challengeMap .challenge-level.complete').at(-1);
+      if(!node)return;
+      const parent=node.closest('details');if(parent)parent.open=true;
+      node.scrollIntoView({block:'center',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});node.focus({preventScroll:true});
+    });
     $('#freePianoNav')?.addEventListener('click',()=>$('#homePianoShortcut').click());
     $('#openPracticeRecords')?.addEventListener('click',()=>{closeSettings();APP.updateNav('stats');});
     $('#openLegacyAccount')?.addEventListener('click',()=>{closeSettings();openAccount();});
@@ -6075,6 +6105,10 @@
       if (session.steps[stepIndex]?.key) confirmedSteps.add(session.steps[stepIndex].key);
       if (stepIndex >= session.steps.length - 1) finishSession();
       else { stepIndex += 1; renderStep(); rememberActiveSession(true); }
+    });
+    $('#capstoneZoom').addEventListener('click',()=>{
+      const scroll=$('#lessonCapstoneStaves'), zoom=scroll.classList.toggle('zoomed');
+      $('#capstoneZoom').setAttribute('aria-pressed',String(zoom));$('#capstoneZoom').textContent=zoom?'恢复原大小':'放大原谱';
     });
     $('#lessonSightReveal').addEventListener('click', () => {
       const names=$('#lessonSightNames');

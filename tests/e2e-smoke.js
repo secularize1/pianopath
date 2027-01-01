@@ -115,10 +115,34 @@ const wait=(p,selector)=>p.locator(selector).waitFor({state:'visible'});
    await page.locator('#closeLesson').click();
    // All stages expose a tangible end-of-stage piece; start exactly the capstone fixture.
    const caps=await page.evaluate(()=>PIANO_DATA.weeks.flatMap(w=>w.sessions).filter(s=>s.practicePlan?.capstone).map(s=>s.id));
-   assert.ok(caps.length>=3);
-   await page.evaluate(id=>PIANO_APP.openSession(id),caps[0]);await wait(page,'#lessonCapstone');
-   assert.ok((await page.locator('#lessonCapstoneTitle').innerText()).length>0);
-   await page.locator('#closeLesson').click();
+   assert.equal(caps.length,4);
+   for(const id of (width===1280?caps:[caps[0]])){
+    await page.evaluate(id=>PIANO_APP.openSession(id),id);await wait(page,'#lessonCapstone');
+    assert.ok((await page.locator('#lessonCapstoneTitle').innerText()).length>0);
+    await page.locator('#lessonSteps [data-step="3"]').click();await wait(page,'.historic-score');
+    await page.waitForFunction(()=>{const i=document.querySelector('.historic-score');return i?.complete&&i.naturalWidth>1000});
+    assert.ok((await page.locator('#lessonCapstoneLink').getAttribute('href')).startsWith('https:'));
+    await page.locator('#capstoneZoom').click();assert.equal(await page.locator('#capstoneZoom').getAttribute('aria-pressed'),'true');
+    await page.locator('#capstoneZoom').click();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+    await page.locator('#closeLesson').click();
+   }
+   // A previous-version completion cannot claim mastery of a different song.
+   if(width===1280){
+     await page.evaluate(()=>{PIANO_APP.state.completed.w3d4={practical:{passed:true},completedAt:new Date().toISOString()};PIANO_APP.renderAll()});
+     assert.match(await page.locator('[data-session="w3d4"].challenge-level').textContent(),/新曲待练/);
+     assert.match(await page.locator('.challenge-phase').first().textContent(),/阶段曲目/);
+     await page.evaluate(()=>PIANO_APP.openSession('w3d4'));
+     await page.locator('#finishSession').click();
+     for(const check of await page.locator('#reviewChecks input').all())await check.check();
+     await page.locator('#saveCompletion').click();
+     assert.equal(await page.evaluate(()=>PIANO_APP.state.completed.w3d4.practical.pieceId),'reinagle-op1-no4');
+     assert.match(await page.locator('.challenge-phase').first().textContent(),/已经完成/);
+     await page.evaluate(()=>PIANO_APP.openSession('w3d1'));
+     await page.locator('#lessonSteps [data-step="3"]').click();await wait(page,'.historic-score');
+     assert.match(await page.locator('#lessonCapstoneLabel').innerText(),/分段练习/);
+     await page.locator('#closeLesson').click();
+   }
    // Theme and settings/backup remain accessible, not main navigation features.
    await page.locator('.more-tools summary').click();await page.locator('#openSettings').click();await wait(page,'#settingsModal');
    await page.locator('#openPracticeRecords').click();await wait(page,'#statsPage');assert.equal(await page.locator('#skillReportNote').isVisible(),true);

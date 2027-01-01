@@ -14,7 +14,7 @@
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=challenge30">
+  <link rel="stylesheet" href="styles.css?v=challenge31">
 </head>
 <body class="challenge-edition">
   <a class="skip-link" href="#todayPage">跳到今日练习</a>
@@ -100,7 +100,7 @@
       </header>
 
       <div class="page" id="todayPage">
-        <section class="beginner-heading"><div><p>钢琴入门</p><h1>每天进步一点。</h1></div><div class="course-total"><strong id="challengeProgress">0 / 48</strong><span>关卡完成</span></div></section>
+        <section class="beginner-heading"><div><h1>学习路径</h1><p>从第一颗音到第一首曲子</p></div><div class="course-total"><strong id="challengeProgress">0 / 48</strong><span>关卡完成</span><div class="course-progress" aria-hidden="true"><i id="courseProgressFill"></i></div></div></section>
         <section class="studio-instrument" aria-label="随手弹">
           <div class="studio-panel">
             <strong><i></i>三角钢琴</strong><output id="studioPitch">点击琴键试听</output>
@@ -111,7 +111,7 @@
         <section class="home-start">
 
           <div class="home-start-copy">
-            <div class="home-kicker"><span class="home-kicker-dot"></span>当前关卡<i></i><span id="homeStage"></span><i></i><span id="homeLessonIndex"></span></div>
+            <div class="home-kicker">当前关卡 <span id="homeStage"></span><span id="homeLessonIndex"></span></div>
             <h2 id="homeLessonTitle">找到中央 C</h2>
             <p id="homeLessonGoal"></p>
             <p class="home-pass-standard" id="homePassStandard"><span>本关目标</span><strong></strong></p>
@@ -186,8 +186,8 @@
           <summary><strong>选段音高辅助</strong><span>仅供熟悉键位，不评价节奏、触键或真实演奏能力</span></summary>
           <div class="optional-score-inner"><button id="allScores" class="btn btn-soft" type="button">打开音高辅助 →</button><div id="featuredScores" hidden></div></div>
         </details>
-        <section class="challenge-map-section" aria-labelledby="challengeMapTitle"><div class="challenge-map-heading"><h2 id="challengeMapTitle">学习闯关</h2><p>按先修顺序逐步学习，阶段末完成一首代表曲目。</p></div><div id="challengeMap"></div></section>
-        <footer class="challenge-footer"><span>琴阶 · 本地学习</span><span>在真实琴上练习，不追求点击分数。</span></footer>
+        <section class="challenge-map-section" aria-label="学习闯关"><div class="challenge-map-heading"><h2 id="challengeMapTitle">学习闯关</h2><button type="button" id="jumpCurrent" class="jump-current"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>当前位置</button></div><div id="challengeMap"></div></section>
+        <footer class="challenge-footer"><span>琴阶 · PianoPath</span><span>学习进度保存在本机</span></footer>
       </div>
 
       <div class="page hidden" id="pathPage">
@@ -453,7 +453,7 @@
               <button class="playalong-button" id="openPlayAlong" type="button"><span>⌨</span> 跟弹练习</button>
               <button class="recording-button" id="openRecording" type="button" aria-expanded="false"><span>●</span> 录音复盘</button>
               <button class="checkpoint-button" id="openCheckpoint" type="button">知识小测（选做）</button>
-              <button class="btn btn-primary" id="completeStep" type="button">完成这一段</button>
+
             </div>
             <p id="lessonTimerHint" class="lesson-timer-hint" aria-live="polite"></p>
           </div>
@@ -461,7 +461,7 @@
             <span class="step-index" id="stepIndex">01</span>
             <div><small>现在做</small><h3 id="stepTitle">身体校准</h3><p id="stepDetail"></p><div class="cue" id="stepCue"></div><div class="lesson-pass-standard" id="lessonPassStandard"><span>今天过关</span><strong>右手 C–D–E–F–G 逐指落键，每音 4 拍</strong></div></div>
           </article>
-          <section id="lessonCapstone" class="lesson-capstone hidden"><span>阶段代表作品</span><h3 id="lessonCapstoneTitle"></h3><p id="lessonCapstoneDescription"></p><details id="lessonCapstoneScore" class="capstone-score hidden"><summary>完整作品五线谱</summary><div id="lessonCapstoneStaves"></div><p>按小节练习；双手乐谱中同一列小节同时进行，整小节休止仍需数拍。</p><details class="capstone-text"><summary>查看完整音名、拍数与练法</summary><p id="capstoneNoteText"></p></details></details><a id="lessonCapstoneLink" class="text-button hidden" target="_blank" rel="noopener noreferrer">查看原谱 ↗</a></section>
+          <section id="lessonCapstone" class="lesson-capstone hidden"><span id="lessonCapstoneLabel">阶段代表曲目</span><h3 id="lessonCapstoneTitle"></h3><div id="lessonCapstoneMeta" class="capstone-meta"></div><p id="lessonCapstoneDescription"></p><p id="lessonCapstoneFocus" class="capstone-focus" hidden></p><details id="lessonCapstoneScore" class="capstone-score hidden"><summary>完整历史原谱</summary><div class="capstone-score-actions"><span>原谱可缩放、横向滑动查看</span><button id="capstoneZoom" type="button" class="text-button" aria-pressed="false">放大原谱</button></div><div id="lessonCapstoneStaves" class="capstone-scroll"></div><details class="capstone-text"><summary>练习提示</summary><p id="capstoneNoteText"></p></details></details><div class="capstone-links"><a id="lessonCapstoneLink" class="text-button hidden" target="_blank" rel="noopener noreferrer">历史原谱出处 ↗</a><a id="lessonCapstoneSyllabus" class="text-button hidden" target="_blank" rel="noopener noreferrer">RCM 考级大纲 ↗</a></div></section>
           <section id="lessonPracticeGuide" class="practice-guide hidden" aria-label="实琴练习说明">
             <details><summary>练习材料与遇到困难时的处理</summary>
               <p><strong>在琴上做</strong><span id="lessonPhysicalMaterial"></span></p>
@@ -539,6 +539,7 @@
           <button class="btn btn-ghost full-width" id="finishSession" type="button">结束并做自评</button>
         </aside>
       </div>
+      <footer class="lesson-action-bar"><span id="lessonStepStatus" aria-live="polite">准备开始</span><button class="btn btn-primary" id="completeStep" type="button">完成这一段</button></footer>
     </div>
   </div>
 
@@ -807,7 +808,7 @@
       </form>
       <div class="settings-administration"><button type="button" class="btn btn-soft" id="openPracticeRecords">学习记录与备份</button><button type="button" class="btn btn-soft" id="openLegacyAccount" hidden>管理已有账户</button><p><a href="privacy.html" data-legal-view="privacy">隐私政策</a> · <a href="terms.html" data-legal-view="terms">服务条款</a></p></div>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 3.0.0 · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
+      <div class="app-version">琴阶 3.1.0 · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -932,7 +933,7 @@
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const status = document.querySelector('#storageStatus');
-      const expectedCache = 'pianopath-v3.0.0';
+      const expectedCache = 'pianopath-v3.1.0';
       let refreshing = false, updateReady = false;
       const notice = document.querySelector('#pianoUpdateNotice');
       const applyUpdate = document.querySelector('#pianoUpdateApply');

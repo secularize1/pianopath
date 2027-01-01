@@ -120,7 +120,7 @@ async function waitForOfflineState(page, expectedCache, { coreReady = false, ful
     const activationMs = Date.now() - activationStarted;
     assert.ok(activationMs < 20000, `core service worker activation too slow: ${activationMs}ms`);
     const fullState = await waitForOfflineState(page, cacheVersion, { fullReady: true, timeout: 45000 });
-    assert.ok(fullState.count >= 174, `offline app shell is incomplete: ${fullState.count} entries`);
+    assert.ok(fullState.count >= 178, `offline app shell is incomplete: ${fullState.count} entries`);
     const cachedUrls = fullState.count;
     assert.ok(fullState.keys.includes('another-project'), 'unrelated cache was deleted');
     assert.ok(!fullState.keys.includes('pianopath-v0.0.1'), 'obsolete version was retained');
@@ -196,6 +196,11 @@ async function waitForOfflineState(page, expectedCache, { coreReady = false, ful
     await page.click('#startToday');
     await page.locator('#lessonModal').waitFor({state:'visible'});
     assert.ok(await page.locator('#stepDetail').innerText());
+    await page.click('#closeLesson');
+    await page.evaluate(()=>PIANO_APP.openSession('w3d4'));
+    await page.locator('#lessonSteps [data-step="3"]').click();
+    await page.waitForFunction(()=>{const i=document.querySelector('.historic-score');return i?.complete&&i.naturalWidth>1000});
+    assert.ok(await page.locator('.historic-score').isVisible(),'public domain score unavailable offline');
     await page.click('#closeLesson');
     for (const [route, title] of pages) {
       await legal.goto(new URL(`${route}?source=offline`, appOrigin).href);

@@ -45,6 +45,8 @@ PUBLIC_FILES = {
     "sw.js", "privacy.html", "terms.html", "琴阶PianoPath.html",
     "assets/hero-piano.jpg", "assets/icon.svg", "assets/icon-192.png",
     "assets/icon-512.png", "assets/apple-touch-icon.png", "assets/fallback.svg",
+    "assets/scores/reinagle.webp", "assets/scores/beyer.webp",
+    "assets/scores/hook.webp", "assets/scores/gurlitt.webp",
 }
 
 
@@ -258,7 +260,7 @@ def public_path(path: str) -> bool:
 
 
 class Handler(SimpleHTTPRequestHandler):
-    server_version = "PianoPath/3.0.0"
+    server_version = "PianoPath/3.1.0"
     # Some Windows registries classify .js as text/plain. Keep nosniff enabled.
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,

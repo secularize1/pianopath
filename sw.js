@@ -1,12 +1,16 @@
 /* PianoPath service worker - offline-first app shell */
-const CACHE = 'pianopath-v3.0.0';
+const CACHE = 'pianopath-v3.1.0';
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=challenge30',
+  './styles.css?v=challenge31',
   './data.js',
   './app.js',
   './assets/serif.woff2',
+  './assets/scores/reinagle.webp',
+  './assets/scores/beyer.webp',
+  './assets/scores/hook.webp',
+  './assets/scores/gurlitt.webp',
   './manifest.webmanifest',
   './privacy.html',
   './terms.html',
@@ -180,7 +184,7 @@ const APP_SHELL = [
 const CORE_SHELL = APP_SHELL.filter((url) => !url.includes('/assets/audio/piano/'));
 const PIANO_SHELL = APP_SHELL.filter((url) => url.includes('/assets/audio/piano/'));
 // These releases have identical recordings. Never assume that for future updates.
-const SAMPLE_SOURCES = CACHE === 'pianopath-v3.0.0' ? ["pianopath-v2.4.11","pianopath-v2.4.10","pianopath-v2.4.9","pianopath-v2.4.8","pianopath-v2.4.7","pianopath-v2.4.6","pianopath-v2.4.5","pianopath-v2.4.4","pianopath-v2.4.3","pianopath-v2.4.2","pianopath-v2.4.1","pianopath-v2.4.0"] : [];
+const SAMPLE_SOURCES = CACHE === 'pianopath-v3.1.0' ? ["pianopath-v3.0.0","pianopath-v2.4.11","pianopath-v2.4.10","pianopath-v2.4.9","pianopath-v2.4.8","pianopath-v2.4.7","pianopath-v2.4.6","pianopath-v2.4.5","pianopath-v2.4.4","pianopath-v2.4.3","pianopath-v2.4.2","pianopath-v2.4.1","pianopath-v2.4.0"] : [];
 const PIANO_URLS = new Set(PIANO_SHELL.map((path) => new URL(path, self.registration.scope).href));
 
 async function previousSample(url) {

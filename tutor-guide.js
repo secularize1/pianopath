@@ -296,7 +296,7 @@
     '莫扎特':'莫扎特是古典主义时期的作曲家。可以听他的 C 大调钢琴奏鸣曲 K.545，分辨旋律和分解和弦伴奏。',
     '约翰·塞巴斯蒂安·巴赫':'巴赫是巴洛克时期的作曲家。听他的二部创意曲时，可以先跟一个声部，再听另一个声部怎样回应。'
   };
-  // Search only approved topic names. Never pass a conversation to a search provider.
+  // Map recognized local topics to known curriculum resources and explanatory cards.
   const topics = [
     [/三连音|三联音|三連音/,'三连音','連音 (節奏)|连音 (节奏)|三连音|三連音'],
     [/切分/,'切分音'], [/节拍器|BPM/i,'节拍器','節拍器'],
@@ -330,26 +330,10 @@
   function topicFor(q) {
     const match=topics.find(([pattern])=>pattern.test(q));
     if (!match) return null;
-    const [,query,aliases='',id]=match;
-    return {query,titles:[query,...aliases.split('|')].filter(Boolean),id};
+    const [,query,,id]=match;
+    return {query,id};
   }
 
-  function filterPages(topic,pages) {
-    const clean=s=>s.replace(/[\s·・.－-]/g,'').toLowerCase();
-    const titles=topic.titles.map(clean);
-    const required={'和弦转位':/和弦.{0,6}[转轉]位|三和弦|七和弦/,'三连音':/三[连連]音/,'欢乐颂':/貝多芬|贝多芬|交[響响]曲/,'中央C':/中央/i}[topic.query];
-    return pages.filter(p=>typeof p?.title==='string' && titles.includes(clean(p.title))
-      && typeof p.excerpt==='string' && p.excerpt.trim()
-      && !/消歧义|消歧義|可以指[：:]|电视剧|電視劇/.test(p.excerpt))
-      .map(p=>{
-        const plain=p.excerpt.replace(/<[^>]*>/g,'').replace(/&quot;/g,'"').replace(/&amp;/g,'&');
-        const sentences=plain.match(/[^。！？]+[。！？]?/g)||[];
-        const line=sentences.find(s=>required?required.test(s):titles.some(t=>clean(s).includes(t))) || (required?'':plain);
-        const useful=line.length>=14 && line.length<=140 && !/如下表|播放此|音程系数|演奏第二部分|^应 |^拍以/.test(line);
-        return {title:p.title,text:useful?line.trim():'',matched:!!line};
-
-      }).filter(p=>p.matched).slice(0,1);
-  }
   const names='C C# D D# E F F# G G# A A# B'.split(' ');
   const pitch=m=>names[m%12]+(Math.floor(m/12)-1);
   function playable(card) {
@@ -413,7 +397,7 @@
     const card=window.PianoTutor.lookup(q)[0];
     const topic=topicFor(q)||topicFor(card?.title||'');
     if (!card && facts[topic?.query])return {topic,body:facts[topic.query]};
-    if (!card) return {topic,body:topic?'我找到了相关的学习主题，先看看下面的资料。':'我还没找到可靠的对应内容。可以告诉我具体的调名、音符，或是哪一步遇到了困难？例如「D 大调 vi 级第二转位」。'};
+    if (!card) return {topic,body:topic?.id?'本地知识库暂未收录这项内容，试试相关教学资源。':'我还没找到可靠的对应内容。可以告诉我具体的调名、音符，或是哪一步遇到了困难？例如「D 大调 vi 级第二转位」。'};
     const play=playable(card);
     let body=card.answer;
     if (card.category==='乐理计算') body=card.title+'\n'+body;
@@ -424,5 +408,5 @@
     }
     return {card,play,topic,body,hand:hand && !/左右手|双手|两手/.test(raw)?[hand[0]]:null,extra:followups.get(card.title)};
   }
-  window.PianoGuide={respond,topicFor,filterPages,pitch};
+  window.PianoGuide={respond,topicFor,pitch};
 })();

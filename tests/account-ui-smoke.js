@@ -55,7 +55,9 @@ async function waitForServer(url) {
     });
     await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForFunction(() => Boolean(window.PIANO_APP && window.PIANO_APP.getModalFocusState), null, { timeout: 15000 });
-    await page.locator('#profileButton').click();
+    await page.locator('.more-tools summary').click();
+    await page.locator('#openSettings').click();
+    await page.locator('#openLegacyAccount').click();
     await page.waitForTimeout(180);
     assert.equal(await page.locator('#accountModal').isVisible(), true, 'account modal missing');
     await page.locator('.account-note a[data-legal-view="privacy"]').click();

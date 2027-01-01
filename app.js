@@ -8,7 +8,7 @@
   const MASTERY_PASS_PERCENT = 67;
 
   const defaultState = {
-    profile: { weeklyMinutes: 240, daysPerWeek: 4, sessionMinutes: 60, level: 'zero', style: 'mixed', goal: '', startWeek: 1, practiceDays: [1, 3, 5, 6], practiceTime: '20:00' },
+    profile: { weeklyMinutes: 120, daysPerWeek: 4, sessionMinutes: 30, level: 'zero', style: 'mixed', goal: '', startWeek: 1, practiceDays: [1, 3, 5, 6], practiceTime: '20:00' },
     completed: {},
     history: [],
     activeSession: null,
@@ -403,6 +403,7 @@
   }
 
   function personalizeLessonSteps(baseSteps, week, baseIndex) {
+    if (week?.sessions?.[baseIndex]?.authenticPractice) return baseSteps;
     const day = week?.days?.[baseIndex];
     if (!day) return baseSteps;
     const passStandard = (() => {
@@ -478,7 +479,9 @@
       const nowDay = new Date().getDay();
       return ((a - nowDay + 7) % 7) - ((b - nowDay + 7) % 7);
     });
-    const indices = sessionIndicesForDays(profile.daysPerWeek, week.sessions.length);
+    // Practice frequency controls pacing, never which prerequisite is taught.
+    const authored = week.sessions.every((item) => item.authenticPractice);
+    const indices = authored ? week.sessions.map((_, index) => index) : sessionIndicesForDays(profile.daysPerWeek, week.sessions.length);
     return indices.map((baseIndex, index) => {
       const base = week.sessions[baseIndex];
       const duplicate = profile.daysPerWeek > week.sessions.length && index >= week.sessions.length;
@@ -501,7 +504,9 @@
   }
 
   function currentWeekData() {
-    const startWeek = Math.max(1, Math.min(DATA.weeks.length, Number(state.profile.startWeek) || 1));
+    // Old quiz-based placement must not silently skip prerequisites in the new course.
+    // Completed records remain intact and are still respected.
+    const startWeek = DATA.meta.curriculumRevision ? 1 : Math.max(1, Math.min(DATA.weeks.length, Number(state.profile.startWeek) || 1));
     for (const rawWeek of DATA.weeks) {
       const weekId = rawWeek.id ?? rawWeek.n;
       if (weekId < startWeek) continue;
@@ -519,6 +524,7 @@
     return current.sessions.find((session) => !isComplete(session.id)) || current.sessions[0] || null;
   }
   function sessionPassStandard(lesson) {
+    if (typeof lesson?.passStandard === 'string' && lesson.passStandard.trim()) return lesson.passStandard.trim();
     const learnStep = lesson?.steps?.find((step) => step.key === 'learn') || lesson?.steps?.[3];
     const match = String(learnStep?.detail || '').match(/今天必须达到：([^。]+)/);
     return (match?.[1] || lesson?.goal || '').trim();
@@ -630,8 +636,9 @@
         const focus = document.querySelector('#homeMistakeFocus');
         const meta = document.querySelector('#homeMistakeMeta');
         if (focus) focus.textContent = mistakeCoach.focus;
-        if (meta) meta.textContent = `${mistakeCoach.mistakeCount} 个错题 · ${mistakeCoach.title}`;
+        if (meta) meta.textContent = `${mistakeCoach.mistakeCount} 个${mistakeCoach.practical?'待巩固动作':'知识点'} · ${mistakeCoach.title}`;
         mistakeCard.dataset.sessionId = mistakeCoach.sessionId;
+        document.querySelector('#openMistakeCoach').textContent = mistakeCoach.practical ? '继续练琴 →' : '补知识点 →';
       } else {
         mistakeCard.removeAttribute('data-session-id');
       }
@@ -639,18 +646,18 @@
 
     if (current) {
       const setText = (selector, value) => { const element = document.querySelector(selector); if (element) element.textContent = value; };
-      setText('#homeStage', `第 ${current.week} 周 · ${week.phase}`);
+      setText('#homeStage', `第 ${current.week} 单元 · ${week.phase}`);
       const resumable = state.activeSession && state.activeSession.id === current.id;
       const pendingType = state.activeSession?.sessionType;
       const typingResume = Boolean(state.activeSession?.session && pendingType && pendingType !== 'lesson');
-      setText('#homeLessonIndex', `${resumable || typingResume ? '继续 · ' : ''}${resumable ? '上次停在第 ' + (Number(state.activeSession.stepIndex) + 1) + ' 段' : typingResume ? '上次练习还没有保存' : `${formattedNextPracticeDay(current.practiceDay)} · ${current.practiceTime} · 第 ${current.day} 次`}`);
+      setText('#homeLessonIndex', `${resumable || typingResume ? '继续 · ' : ''}${resumable ? '上次停在第 ' + (Number(state.activeSession.stepIndex) + 1) + ' 段' : typingResume ? '上次练习还没有保存' : current.authenticPractice ? `第 ${current.day} 课 · 按掌握节奏推进` : `${formattedNextPracticeDay(current.practiceDay)} · ${current.practiceTime} · 第 ${current.day} 次`}`);
       const displaySession = typingResume ? state.activeSession.session : current;
       setText('#homeLessonTitle', displaySession.title);
       setText('#homeLessonGoal', displaySession.goal);
       setText('#homePassStandard strong', sessionPassStandard(displaySession));
       setText('#homeLessonDuration', `${displaySession.duration} 分钟`);
       setText('#homeWeekProgress', `${weekDone} / ${sessions.length}`);
-      setText('#studioAction', resumable || typingResume ? '继续练习' : '开始练习');
+      setText('#studioAction', resumable || typingResume ? '继续闯关' : isComplete(current.id)?'继续复习':'开始闯关');
       const quickButton = document.querySelector('#quickPractice');
       const secondaryDivider = document.querySelector('#homeSecondaryDivider');
       if (quickButton) quickButton.classList.toggle('hidden', typingResume);
@@ -666,24 +673,21 @@
         const stepLabel = ['学', '练', '合', '录'][index % 4] || String(index + 1);
         return `<button class="week-trail-item ${done ? 'done' : ''} ${isCurrent ? 'current' : ''} ${locked ? 'locked' : ''}" data-session="${escapeHtml(item.id)}" type="button" ${locked ? 'aria-disabled="true" tabindex="-1"' : ''}>
           <span class="trail-node">${done ? '✓' : stepLabel}</span>
-          <span class="trail-copy"><small>${escapeHtml(formattedPracticeDay(item.practiceDay))} · ${escapeHtml(item.practiceTime)} · ${item.duration} 分钟</small><strong>${escapeHtml(item.title)}</strong><em>${escapeHtml(item.goal)}</em></span>
+          <span class="trail-copy"><small>${item.authenticPractice ? `第 ${item.day} 课` : `${escapeHtml(formattedPracticeDay(item.practiceDay))} · ${escapeHtml(item.practiceTime)}`} · ${item.duration} 分钟</small><strong>${escapeHtml(item.title)}</strong><em>${escapeHtml(item.goal)}</em></span>
           ${isCurrent ? '<span class="trail-now">现在</span>' : ''}
         </button>`;
       }).join('');
     }
 
     const todayKey = localDateKey(new Date());
-    const gameToday = (state.gameSessions || []).filter((item) => item.date === todayKey);
-    const playAlongToday = state.history.filter((entry) => entry.date === todayKey && entry.type === 'playalong');
-    const freePlayToday = state.history.filter((entry) => entry.date === todayKey && entry.type === 'freeplay');
-    const todayMinutes = minutesForDate(todayKey);
-    const todayLesson = state.history.some((entry) => entry.date === todayKey && !['game', 'playalong', 'freeplay'].includes(entry.type));
-    const todayGame = gameToday.length > 0 || playAlongToday.length > 0 || freePlayToday.length > 0;
+    const todayLesson = state.history.some((entry) => entry.date === todayKey && (entry.practical || entry.type === 'lesson-practice' || (entry.type === undefined && Boolean(state.completed[entry.id]))));
+    const todayReview = state.history.some((entry) => entry.date === todayKey && ['review', 'quick'].includes(entry.type));
+    const todayPractical = state.history.some((entry) => entry.date === todayKey && entry.practical?.passed === true);
     const dueReviews = dueReviewItems();
     const quests = [
-      { done: todayLesson, label: '完成 1 次课程练习', detail: todayLesson ? '已完成' : '开始今日课程' },
-      { done: todayGame, label: '完成一次短练或音乐游戏', detail: gameToday.length || playAlongToday.length || freePlayToday.length ? `今日 ${gameToday.length + playAlongToday.length + freePlayToday.length} 次` : '约 2 分钟' },
-      { done: todayMinutes >= 20, label: '累计练习 20 分钟', detail: `${Math.min(todayMinutes, 20)} / 20 分钟` }
+      { done: todayLesson, label: '在琴上完成一轮主课练习', detail: todayLesson ? '已记录' : '准备好钢琴或电钢琴' },
+      { done: todayPractical, label: '确认今天的实际演奏目标', detail: todayPractical ? '实琴自评已达标' : '按课末三项检查逐项验证' },
+      { done: todayReview, label: '巩固一次之前练过的内容', detail: todayReview ? '已复习' : '5 分钟快练或到期复习' }
     ];
     const questList = document.querySelector('#dailyQuestList');
     if (questList) {
@@ -695,8 +699,8 @@
     }
 
     const todayEntries = state.history.filter((entry) => entry.date === todayKey);
-    const todayLessonAttempts = todayEntries.filter((entry) => !['quick', 'playalong', 'game', 'repertoire', 'freeplay'].includes(entry.type));
-    const todayMasteryEntry = todayLessonAttempts.find((entry) => Number(state.mastery?.[entry.id]?.best || 0) >= MASTERY_PASS_PERCENT);
+    const todayLessonAttempts = todayEntries.filter((entry) => entry.practical || entry.type==='lesson-practice' || (entry.type===undefined && Boolean(state.completed[entry.id])));
+    const todayMasteryEntry = todayLessonAttempts.find((entry) => entry.practical ? entry.practical.passed === true : Boolean(state.completed[entry.id]) && Number(state.mastery?.[entry.id]?.best || 0) >= MASTERY_PASS_PERCENT);
     const mainDone = todayLessonAttempts.length > 0;
     const checkDone = Boolean(todayMasteryEntry);
     const routeMain = document.querySelector('#routeMain');
@@ -716,15 +720,54 @@
     if (gameBest) gameBest.textContent = best ? `${best} 分` : '—';
   }
 
+  function renderChallengeMap() {
+    const map = $('#challengeMap');
+    if (!map) return;
+    const current = currentSessionData();
+    const currentUnit = current?.week || currentWeekData().week.id;
+    const all = DATA.weeks.flatMap(sessionsForWeek);
+    const count = all.filter(lesson=>isComplete(lesson.id)).length;
+    $('#challengeProgress').textContent=`${count} / ${all.length}`;
+    const openUnits = new Set([...map.querySelectorAll('details[open]')].map(node=>node.dataset.unit));
+    const oldCurrent=map.dataset.current;
+    const mapParts=[];
+    let previousPhase='';
+    for(const week of DATA.weeks) {
+      const number=week.id??week.n, lessons=sessionsForWeek(week);
+      const done=lessons.filter(lesson=>isComplete(lesson.id)).length;
+      const phase=week.phase || '入门';
+      if(phase!==previousPhase){
+        const stageWeeks=DATA.weeks.filter(w=>(w.phase||'入门')===phase);
+        const finale=stageWeeks.flatMap(w=>w.sessions).find(s=>s.practicePlan?.capstone);
+        const target=finale?.practicePlan?.capstone?.title;
+        mapParts.push(`<div class="challenge-phase"><span>${escapeHtml(phase)}</span>${target?`<small>${state.completed?.[finale.id]?.practical?.passed?'已自评达标 · ':'阶段目标 · '}${escapeHtml(target)}</small>`:''}</div>`);previousPhase=phase;
+      }
+      const open=number===currentUnit || (oldCurrent===String(currentUnit)&&openUnits.has(String(number)));
+      const capstone=lessons.find(lesson=>lesson.practicePlan?.capstone)?.practicePlan.capstone;
+      const goal=capstone?.title ? `<span class="challenge-piece">阶段成果 · ${escapeHtml(capstone.title)}</span>` : '';
+      const rows=lessons.map((lesson,index)=>{
+        const completed=isComplete(lesson.id);
+        const active=lesson.id===current?.id&&!completed;
+        const locked=!completed&&!active;
+        const piece=lesson.practicePlan?.capstone;
+        const levelText=completed?(state.completed?.[lesson.id]?.practical?.passed?'已自评达标 · 可复习':'旧版完成 · 可复习'):active?'现在开始':'完成前置关卡后解锁';
+        return `<button type="button" data-session="${escapeHtml(lesson.id)}" class="challenge-level ${completed?'complete':active?'current':'locked'}" ${locked?'disabled aria-disabled="true"':''} ${active?'aria-current="step"':''}><span class="challenge-node" aria-hidden="true">${completed?'✓':String(index+1)}</span><span class="challenge-level-copy"><strong>${escapeHtml(lesson.title)}</strong><small>${escapeHtml(piece?.title?'代表曲目：'+piece.title:levelText)}${active?' · '+lesson.duration+' 分钟':''}</small></span><span class="challenge-level-state">${completed?'复习':active?'开始':'未解锁'}</span></button>`;
+      }).join('');
+      mapParts.push(`<details class="challenge-unit ${number===currentUnit?'current-unit':''}" data-unit="${number}" ${open?'open':''}><summary><div><small>第 ${number} 单元</small><strong>${escapeHtml(week.title)}</strong>${goal}</div><span>${done} / ${lessons.length}</span></summary><div class="challenge-levels">${rows}</div></details>`);
+    }
+    map.dataset.current=String(currentUnit);
+    map.innerHTML=mapParts.join('');
+  }
+
   function renderPath() {
     const current = currentWeekData().week.id;
     const next = currentSessionData();
     if (next) {
       const score = state.playAlong?.[next.id];
-      $('#guideWeek').textContent = (isComplete(next.id) ? '回顾' : '当前课') + ' · 第 ' + current + ' 周 / 第 ' + next.day + ' 课';
+      $('#guideWeek').textContent = (isComplete(next.id) ? '回顾' : '当前课') + ' · 第 ' + current + ' 单元 / 第 ' + next.day + ' 课';
       $('#guideTitle').textContent = next.title;
       $('#guideGoal').textContent = sessionPassStandard(next);
-      $('#guideScore').textContent = score ? '上次音高 ' + score.lastAccuracy + '%' : '跟弹音高';
+      $('#guideScore').textContent = next.authenticPractice ? '实琴慢练' : score ? '上次音高 ' + score.lastAccuracy + '%' : '音高辅助';
     }
     $('#phaseTabs').innerHTML = ['全部', ...DATA.phases].map((phase) => `<button class="phase-tab ${currentPhase === phase ? 'active' : ''}" data-phase="${escapeHtml(phase)}">${escapeHtml(phase)}</button>`).join('');
     const filtered = DATA.weeks.filter((week) => currentPhase === '全部' || week.phase === currentPhase);
@@ -858,27 +901,22 @@
   }
 
   function computeSkillProfile() {
-    const completedLessons = Object.keys(state.completed || {}).length;
+    const completedCore = DATA.weeks.flatMap((week) => week.sessions).filter((lesson) => state.completed?.[lesson.id]);
+    const completedLessons = completedCore.length;
+    const actualChecks = completedCore.filter((lesson) => state.completed[lesson.id]?.practical?.passed === true);
     const masteryValues = Object.values(state.mastery || {});
     const avgMastery = masteryValues.length ? masteryValues.reduce((sum, item) => sum + (Number(item.best) || 0), 0) / masteryValues.length : 0;
     const repertoirePhases = Object.values(state.repertoire || {}).reduce((sum, item) => sum + (Number(item.phaseIndex) || 0), 0);
-    const sightEntries = (state.history || []).filter((entry) => Number(entry.sightDone) > 0).length;
-    const gameSessions = (state.gameSessions || []).length;
-    const playAlongSessions = Object.values(state.playAlong || {}).length;
-    const playAlongAccuracy = Object.values(state.playAlong || {}).reduce((sum, item) => sum + (Number(item.bestAccuracy) || 0), 0) / Math.max(1, playAlongSessions);
-    const reviewEntries = (state.history || []).filter((entry) => !['game', 'freeplay'].includes(entry.type) && (entry.rating <= 2 || entry.notes)).length;
-    const recentMisses = Object.values(state.mastery || {}).flatMap((item) => Array.isArray(item.lastMissedSkills) ? item.lastMissedSkills : []);
-    const missCount = (skill) => recentMisses.filter((item) => item === skill || (skill === 'technique' && item === 'practice')).length;
-    const missPenalty = (skill) => Math.min(18, missCount(skill) * 3);
-    const read = Math.max(0, Math.min(100, Math.round(sightEntries * 4 + avgMastery * 0.35 + completedLessons * 1.5 - missPenalty('read'))));
-    const technique = Math.max(0, Math.min(100, Math.round(completedLessons * 4 + avgMastery * 0.45 + playAlongSessions * 2 - missPenalty('technique'))));
-    const repertoire = Math.max(0, Math.min(100, Math.round(repertoirePhases * 12 + completedLessons * 2 - missPenalty('repertoire'))));
-    const ear = Math.max(0, Math.min(100, Math.round(gameSessions * 6 + playAlongAccuracy * 0.12 + playAlongSessions * 2 + avgMastery * 0.2 - missPenalty('ear'))));
+    const sightEntries = (state.history || []).filter((entry) => entry.practical && Number(entry.sightDone) > 0).length;
+    const earEntries = (state.history || []).filter((entry) => entry.practical && Number(entry.earDone) > 0).length;
+    const reviewEntries = (state.history || []).filter((entry) => !['game', 'freeplay', 'playalong'].includes(entry.type) && (entry.rating <= 2 || entry.notes)).length;
+    // These are counts toward a learning plan, not automated playing ability.
+    const cap = (n) => Math.min(100, Math.round(n / 48 * 100));
     const skills = [
-      { key: 'read', label: '读谱', value: read, detail: sightEntries ? `${sightEntries} 次视奏` : '还没开始' },
-      { key: 'technique', label: '技术', value: technique, detail: completedLessons || playAlongSessions ? `${completedLessons} 课 · ${playAlongSessions} 次跟弹` : '建立基线' },
-      { key: 'repertoire', label: '曲目', value: repertoire, detail: repertoirePhases ? `${repertoirePhases} 个阶段` : '选择一首曲子' },
-      { key: 'ear', label: '听觉', value: ear, detail: gameSessions || playAlongSessions ? `${gameSessions} 次听辨 · ${playAlongSessions} 次跟弹` : '去玩音名游戏' }
+      { key: 'read', label: '读谱实练', value: cap(sightEntries), count: sightEntries, detail: `${sightEntries} 次主动完成读谱段` },
+      { key: 'technique', label: '实琴达标', value: cap(actualChecks.length), count: actualChecks.length, detail: `${actualChecks.length} 课已自评达标` },
+      { key: 'repertoire', label: '曲目阶段', value: cap(repertoirePhases), count: repertoirePhases, detail: `${repertoirePhases} 个阶段已记录` },
+      { key: 'ear', label: '听觉实练', value: cap(earEntries), count: earEntries, detail: `${earEntries} 次主动完成听觉段` }
     ];
     const weakest = [...skills].sort((a, b) => a.value - b.value)[0];
     return { skills, weakest, avgMastery, completedLessons, reviewEntries };
@@ -905,8 +943,10 @@
   }
 
   function recentMistakeCoach() {
+    const missedPractice = (state.history || []).find(entry=>entry.practical && !entry.practical.passed && !state.completed?.[entry.id]);
+    if(missedPractice){const misses=missedPractice.practical.criteria.filter((_,i)=>!missedPractice.practical.checked[i]);return {sessionId:missedPractice.id,title:missedPractice.title,focus:misses[0]||'继续在琴上巩固',mistakeCount:misses.length,practical:true,skills:[]};}
     const entries = Object.entries(state.mastery || {})
-      .filter(([, item]) => item && Number(item.last) < MASTERY_PASS_PERCENT && Array.isArray(item.lastMistakes) && item.lastMistakes.length)
+      .filter(([id, item]) => !state.completed?.[id] && item && Number(item.last) < MASTERY_PASS_PERCENT && Array.isArray(item.lastMistakes) && item.lastMistakes.length)
       .sort((a, b) => String(b[1].updatedAt || '').localeCompare(String(a[1].updatedAt || '')));
     if (!entries.length) return null;
     const [sessionId, mastery] = entries[0];
@@ -986,8 +1026,8 @@
     if (!grid) return;
     const report = computeSkillProfile();
     document.querySelector('#skillLevel').textContent = `Lv.${window.PIANO_APP.levelForXp(window.PIANO_APP.totalXp()).level}`;
-    document.querySelector('#skillReportNote').textContent = report.avgMastery ? `掌握检查平均 ${Math.round(report.avgMastery)}% · 共 ${report.completedLessons} 课` : '完成练习和掌握检查后，这里会更新。';
-    grid.innerHTML = report.skills.map((skill) => `<div class="skill-meter"><div class="skill-meter-top"><span>${skill.label}</span><strong>${skill.value}%</strong></div><div class="skill-meter-bar"><i style="width:${skill.value}%"></i></div><small>${skill.detail}</small></div>`).join('');
+    document.querySelector('#skillReportNote').textContent = `已保存 ${report.completedLessons} 节核心课程；以下为自报练习记录，不代表自动演奏水平评分。`;
+    grid.innerHTML = report.skills.map((skill) => `<div class="skill-meter"><div class="skill-meter-top"><span>${skill.label}</span><strong>${skill.count}</strong></div><div class="skill-meter-bar"><i style="width:${skill.value}%"></i></div><small>${skill.detail}</small></div>`).join('');
     const focus = nextSkillFocus(report);
     document.querySelector('#skillFocusText').textContent = `${focus.title}：${focus.hint}。`;
     document.querySelector('#skillFocusButton').dataset.skillFocus = report.weakest.key;
@@ -1002,8 +1042,8 @@
     renderSkillReport();
     renderWeeklyRecap();
     const total = totalMinutes();
-    const sessions = Object.keys(state.completed).length;
-    const sight = state.history.filter((entry) => Number(entry.sightDone || 0) > 0).length;
+    const sessions = DATA.weeks.flatMap(week=>week.sessions).filter(lesson=>state.completed?.[lesson.id]).length;
+    const sight = state.history.filter((entry) => entry.practical && Number(entry.sightDone || 0) > 0).length;
     $('#statMinutes').innerHTML = `${total} <small>分钟</small>`;
     $('#statMinutesHint').textContent = total ? `约 ${(total / 60).toFixed(1)} 小时` : '从今天开始';
     $('#statStreak').innerHTML = `${streakCount()} <small>天</small>`;
@@ -1069,10 +1109,12 @@
     renderHeader();
     renderSidebar();
     renderDashboard();
-    renderPath();
-    renderLibrary();
-    renderRepertoire();
-    renderStats();
+    renderChallengeMap();
+    // No hidden library, accompaniment or statistics rendering in the primary experience.
+    if(activePage==='path')renderPath();
+    if(activePage==='library')renderLibrary();
+    if(activePage==='repertoire')renderRepertoire();
+    if(activePage==='stats')renderStats();
   }
 
   function updateNav(page) {
@@ -1083,7 +1125,7 @@
     });
     if ((location.hash || '#today') !== `#${page}`) history.replaceState(null, '', `#${page}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    if (page === 'today') renderDashboard();
+    if (page === 'today') {renderDashboard();renderChallengeMap();}
     if (page === 'path') renderPath();
     if (page === 'library') renderLibrary();
     if (page === 'repertoire') renderRepertoire();
@@ -1128,9 +1170,8 @@
         ['保存什么', '学习计划、进度、练习记录与可选账户信息。主动录音时，音频只存本机；录音记录信息可随进度同步，但不含音频。注册账户时，服务端保存邮箱、昵称和密码哈希，不保存明文密码。'],
         ['保存在哪里', '游客数据默认保存在当前浏览器。学习进度可同步到账户服务；录音音频只进入本机 IndexedDB，不上传。录音的记录信息随学习记录同步，不包含音频。'],
         ['麦克风', '只有点击“开始录音”后才请求麦克风。音频不会上传，也不会用于模型训练；只在本机做音量、削波和静音等基础检测，帮助你复盘。你可以随时回放、下载或删除。'],
-        ['知音助教', '知音在本页临时保留对话，本地回答不上传问题。开启联网补充后，本次打开期间仅将匹配的预设主题词经浏览器或本站服务发送给中文维基百科，关闭对话框后停止联网。'],
-        ['在线搜索', '在线对话的「联网搜索」默认关闭，只对本轮生效。模型根据本轮问题和近期提问自动生成搜索词，其中可能包含前文提及的人名或主题。模型调用搜索工具，由服务器向维基百科或 Brave Search 提交搜索词。请勿在涉及隐私的对话中开启。模型会收到搜索摘要，追问时可复用同一对话中的资料，不会自动重新联网。搜索词、来源链接和短摘录随对话保存。'],
-        ['知音 Lite', '默认在本机分析按键。点击请求 AI 练法时，本站模型会收到本轮短音列、错音和次数。应用不保存请求正文或回复，也不用于训练。'],
+        ['本地知识查询', '提问只在本页临时保留，通过本地知识卡和乐理规则回答，不会上传或自动查询外部网站。教学资源链接由你主动打开。'],
+        ['音高练习', '按键、错音与练法建议只在当前设备分析，不发送给模型服务。旧版在线对话记录如仍保存在浏览器，可通过清除全部本地数据移除。'],
         ['用于什么', '课程进度、跨设备同步、复习提醒、数据恢复与账户安全。不接入广告画像，不出售个人数据。'],
         ['你能做什么', '随时导出备份、查看或删除本机录音、清除本机数据、退出登录或删除账户与云端进度。删除账户不会自动清除本机记录。'],
         ['政策版本', '2026-11-08']
@@ -1164,6 +1205,8 @@
   let startedAt = null;
   let rating = 3;
   let completionPreview = null;
+  let practiceSeconds = 0;
+  let confirmedSteps = new Set();
   let deferredInstallPrompt = null;
   const RECORDING_DB_NAME = 'pianopath-recordings-v1';
   const RECORDING_STORE = 'recordings';
@@ -1256,7 +1299,6 @@
   let noteGameMode = 'note';
   let activeRepertoirePiece = null;
   let liteErrors = [];
-  let liteRequest = null;
   let liteTrial = false;
   let liteDrill = false;
   let liteFragment = [];
@@ -1286,14 +1328,15 @@
     if (!session) return;
     const completedMinutes = session.steps.slice(0, stepIndex).reduce((sum, step) => sum + step.minutes, 0) + (session.steps[stepIndex] ? session.steps[stepIndex].minutes - remaining / 60 : 0);
     const total = session.duration || 60;
-    $('#lessonProgressBar').style.width = `${Math.min(100, Math.max(0, (completedMinutes / total) * 100))}%`;
-    $('#lessonXp').textContent = `+${Math.max(10, Math.round((completedMinutes / total) * 20))}`;
+    $('#lessonProgressBar').style.width = `${isAuthenticCore(session) ? Math.round(100*confirmedSteps.size/session.steps.length) : Math.min(100, Math.max(0, (completedMinutes / total) * 100))}%`;
+    $('#lessonXp').textContent = isAuthenticCore(session) ? '待自评' : `+${Math.max(10, Math.round((completedMinutes / total) * 20))}`;
     $('#lessonClock').textContent = `剩余 ${formatClock(totalRemaining())}`;
     $('.timer-ring span').textContent = formatClock(remaining);
     if (session.steps[stepIndex]) $('.timer-ring small').textContent = session.steps[stepIndex].title;
     $$('.lesson-step').forEach((element, index) => {
       element.classList.toggle('active', index === stepIndex);
-      element.classList.toggle('done', index < stepIndex);
+      element.classList.toggle('done', isAuthenticCore(session) ? confirmedSteps.has(session.steps[index]?.key) : index < stepIndex);
+      element.setAttribute('aria-current',index===stepIndex?'step':'false');
     });
   }
 
@@ -1486,7 +1529,7 @@
     const retryButton = document.querySelector('#checkpointRetryWrong');
     document.querySelector('#checkpointScore').textContent = `${checkpointCorrect} / ${checkpointQuestions.length}`;
     document.querySelector('#checkpointMessage').textContent = passed
-      ? checkpointRetryMode ? '错题已经补上，这次检查通过。' : '通过。可以保存本次练习，继续下一课。'
+      ? isAuthenticCore(session) ? '知识小测通过。接下来在琴上完成实练目标，再做课末自评。' : checkpointRetryMode ? '错题已经补上，这次检查通过。' : '通过。可以保存本次练习，继续下一课。'
       : `还差一点：先补 ${mistakes.length} 个错题，再回来重测。`;
     document.querySelector('#checkpointProgressBar').style.width = '100%';
     if (mistakeBox && mistakeList) {
@@ -1515,7 +1558,7 @@
           updatedAt: new Date().toISOString()
         }
       };
-      if (state.reviews?.[key]) APP.completeReviewItem(key, passed);
+      if (state.reviews?.[key] && !isAuthenticCore(session)) APP.completeReviewItem(key, passed);
       APP.persist();
     }
   }
@@ -2084,6 +2127,139 @@
     });
   }
 
+  function isAuthenticCore(item) {
+    return Boolean(isNormalLesson(item) && item.authenticPractice && Array.isArray(item.practicePlan?.checks) && item.practicePlan.checks.length === 3);
+  }
+
+  // Staff-reading is deliberately independent of the electronic keyboard.
+  // Original exercises are static notation, never a sequence of illuminated keys.
+  function renderSightScore(score) {
+    const figure = $('#lessonSightScore');
+    const svg = $('#lessonSightSvg');
+    const names = $('#lessonSightNames');
+    if (!figure || !svg || !names) return;
+    figure.classList.toggle('hidden', !score);
+    svg.replaceChildren();
+    names.textContent = '';
+    names.classList.add('hidden');
+    $('#lessonSightReveal').setAttribute('aria-expanded', 'false');
+    $('#lessonSightReveal').textContent = '查看音名与时值';
+    if (!score) return;
+    $('#lessonSightCaption').textContent=`${score.clef==='bass'?'低音谱号 · 左手':'高音谱号 · 右手'} · ${score.meter.join('/')} 拍`;
+    names.textContent=drawPracticeStaff(svg,score);
+  }
+
+  function drawPracticeStaff(svg,score,startBar=1) {
+    svg.replaceChildren();
+    const measures = score.measures;
+    const meter = score.meter;
+    if (!Array.isArray(measures) || !measures.length || !Array.isArray(meter)) {
+      return '';
+    }
+    const clef = score.clef === 'bass' ? 'bass' : 'treble';
+    const steps = {C:0,D:1,E:2,F:3,G:4,A:5,B:6};
+    const staffBottom = 94, stepHeight = 6;
+    const anchor = clef === 'bass' ? 2*7+4 : 4*7+2;
+    const width = Math.max(350, 84 + measures.length * 150);
+    const height = 158;
+    const ns = 'http://www.w3.org/2000/svg';
+    function draw(tag, attrs, content) {
+      const node = document.createElementNS(ns,tag);
+      for (const [k,v] of Object.entries(attrs)) node.setAttribute(k,String(v));
+      if (content !== undefined) node.textContent = content;
+      svg.appendChild(node); return node;
+    }
+    function line(x1,y1,x2,y2,strokeWidth=1.4) {
+      return draw('line',{x1,y1,x2,y2,stroke:'currentColor','stroke-width':strokeWidth});
+    }
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.setAttribute('aria-label',`${clef==='bass'?'低音':'高音'}谱号 ${meter.join('/')}拍，共${measures.length}小节；音名和时值可单独展开。`);
+    for (let i=0;i<5;i++) line(13,staffBottom-i*12,width-13,staffBottom-i*12,1);
+    draw('text',{x:15,y:clef==='bass'?83:92,'font-size':clef==='bass'?44:42,fill:'currentColor','font-family':'Segoe UI Symbol, Noto Music, Bravura, serif'},clef==='bass'?'𝄢':'𝄞');
+    draw('text',{x:57,y:67,'font-size':21,'font-weight':600,fill:'currentColor'},meter[0]);
+    draw('text',{x:57,y:90,'font-size':21,'font-weight':600,fill:'currentColor'},meter[1]);
+    const barWidth=(width-96)/measures.length;
+    const sequence=[];
+    measures.forEach((bar,index)=>{
+      const x0=84+barWidth*index,unit=(barWidth-26)/Number(meter[0]);
+      let beat=0;const label=[];
+      bar.forEach((item)=>{
+        const duration=Number(item.beats);
+        // Align attacks by beat across both staves, not by note length.
+        const x=x0+15+unit*beat;
+        const note=String(item.note||'rest');
+        const m=note.match(/^([A-G])([#b]?)(-?\d)$/);
+        if(m){
+          const diatonic=Number(m[3])*7+steps[m[1]],delta=diatonic-anchor,y=staffBottom-delta*stepHeight;
+          for(let d=-2; d>=delta;d-=2)line(x-10,staffBottom-d*stepHeight,x+10,staffBottom-d*stepHeight);
+          for(let d=10; d<=delta;d+=2)line(x-10,staffBottom-d*stepHeight,x+10,staffBottom-d*stepHeight);
+          if(m[2])draw('text',{x:x-17,y:y+5,'font-size':18,fill:'currentColor'},m[2]==='#'?'♯':'♭');
+          draw('ellipse',{cx:x,cy:y,rx:7.1,ry:4.8,transform:`rotate(-18 ${x} ${y})`,fill:duration>=2?'var(--practice-score-paper, #fff)':'currentColor',stroke:'currentColor','stroke-width':1.7});
+          if(duration<4){
+            const up=delta<4, stemX=x+(up?6.4:-6.4), stemY=y+(up?-32:32);
+            line(stemX,y,stemX,stemY,1.5);
+            if(duration===1.5||duration===3)draw('circle',{cx:x+13,cy:y-(delta%2===0?6:0),r:2,fill:'currentColor'});
+            if(duration===0.5)draw('path',{d:`M${stemX},${stemY} q 14 ${up?9:-9} 7 ${up?23:-23}`,fill:'none',stroke:'currentColor','stroke-width':2});
+          }
+          label.push(`${note}（${duration} 拍）`);
+        } else {
+          if(duration===4||duration===2)draw('rect',{x:x-7,y:duration===4?58:65,width:14,height:6,fill:'currentColor'});
+          else if(duration===0.5) { draw('circle',{cx:x-4,cy:60,r:3.6,fill:'currentColor'}); draw('path',{d:`M${x-3} 60 q 8 4 11 -3 l -10 27`,fill:'none',stroke:'currentColor','stroke-width':2}); }
+          else draw('path',{d:`M${x-3} 51 l 8 13 -6 10 7 8 q -10 -3 -5 9`,fill:'none',stroke:'currentColor','stroke-width':2.8,'stroke-linejoin':'round'});
+          label.push(`休止（${duration} 拍）`);
+        }
+        beat+=duration;
+      });
+      sequence.push(`第${startBar+index}小节：${label.join('、')}`);
+      line(x0+barWidth-2,staffBottom-48,x0+barWidth-2,staffBottom);
+      draw('text',{x:x0+8,y:144,'font-size':12,fill:'currentColor'},String(startBar+index));
+    });
+    return sequence.join('；');
+  }
+
+  function renderCapstoneScore(piece,step) {
+    const box=$('#lessonCapstoneScore'), contents=$('#lessonCapstoneStaves');
+    box.classList.toggle('hidden',!piece?.staves?.length);
+    contents.replaceChildren();
+    if(!piece?.staves?.length)return;
+    box.open = step.key === 'learn';
+    const bars=piece.staves[0].measures.length;
+    // Four bars per row on a wider workspace, two on a narrow device.
+    const batch=innerWidth<650?2:4;
+    for(let start=0; start<bars; start+=batch){
+      const system=document.createElement('div');system.className='capstone-system';
+      for(const staff of piece.staves){
+        const row=document.createElement('div');row.className='capstone-staff';
+        const label=document.createElement('small');label.textContent=staff.clef==='bass'?'左手':'右手';
+        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('role','img');
+        drawPracticeStaff(svg,{...staff,measures:staff.measures.slice(start,start+batch)},start+1);
+        row.append(label,svg);system.append(row);
+      }
+      contents.append(system);
+    }
+  }
+
+  function renderPracticeGuide(step) {
+    const guide = $('#lessonPracticeGuide');
+    const plan = session?.practicePlan;
+    guide.classList.toggle('hidden', !session?.authenticPractice || !plan);
+    $('#lessonPhysicalMaterial').textContent=plan?.material || '';
+    $('#lessonFallback').textContent=plan?.fallback || '';
+    $('#lessonChallenge').textContent=plan?.challenge || '';
+    const capstone=plan?.capstone, capstoneBox=$('#lessonCapstone');
+    capstoneBox.classList.toggle('hidden',!capstone);
+    $('#lessonCapstoneTitle').textContent=capstone?.title||'';
+    $('#lessonCapstoneDescription').textContent=capstone?.description||'';
+    $('#capstoneNoteText').textContent=capstone?plan.material:'';
+    const link=$('#lessonCapstoneLink'); link.classList.add('hidden');link.removeAttribute('href');
+    if(capstone?.scoreUrl){try{const url=new URL(capstone.scoreUrl);if(url.protocol==='https:'){link.href=url.href;link.classList.remove('hidden');}}catch{}}
+    renderCapstoneScore(capstone,step);
+    if(capstone && step.key==='learn'){$('#stepTitle').closest('.step-instruction').before(capstoneBox);}else{$('#stepTitle').closest('.step-instruction').after(capstoneBox);}
+    renderSightScore(session?.authenticPractice && step.key==='sight' ? plan?.sightScore : null);
+    $('#openPlayAlong').hidden=true;
+    $('#lessonTutor').hidden=true;
+  }
+
   function renderStep() {
     if (!session) return;
     if (stepIndex >= session.steps.length) {
@@ -2091,12 +2267,14 @@
       return;
     }
     const step = session.steps[stepIndex];
+    renderPracticeGuide(step);
+    $('#lessonTimerHint').textContent = isAuthenticCore(session) ? '计时只是建议，达到目标后再进入下一段。' : '';
     document.querySelector('#checkpointPanel')?.classList.add('hidden');
     remaining = step.minutes * 60;
     paused = false;
     $('#stepIndex').textContent = String(stepIndex + 1).padStart(2, '0');
     $('#stepTitle').textContent = step.title;
-    $('#stepDetail').textContent = step.detail;
+    $('#stepDetail').textContent = isAuthenticCore(session) ? String(step.detail).split('今天必须达到：')[0].trim() : step.detail;
     $('#stepCue').textContent = step.cue;
     const passStandard = document.querySelector('#lessonPassStandard strong');
     if (passStandard) passStandard.textContent = APP.sessionPassStandard(session);
@@ -2107,14 +2285,15 @@
     const checkpointButton = document.querySelector('#openCheckpoint');
     if (checkpointButton) {
       const passed = !isNormalLesson(session) || Number(checkpoint?.best || 0) >= MASTERY_PASS_PERCENT;
-      checkpointButton.textContent = passed ? '✓ 已通过检查' : checkpoint ? `◎ 再测一次 · ${checkpoint.best}%` : '◎ 完成掌握检查';
-      checkpointButton.classList.toggle('passed', passed);
+      checkpointButton.textContent = isAuthenticCore(session) ? '知识小测（选做）' : passed ? '✓ 已通过检查' : checkpoint ? `◎ 再测一次 · ${checkpoint.best}%` : '◎ 完成掌握检查';
+      checkpointButton.classList.toggle('passed', passed && !isAuthenticCore(session));
     }
     $('#timerToggle').classList.remove('paused');
     $('#timerToggle').innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>';
     $$('.lesson-step').forEach((element, index) => {
       element.classList.toggle('active', index === stepIndex);
-      element.classList.toggle('done', index < stepIndex);
+      element.classList.toggle('done', isAuthenticCore(session) ? confirmedSteps.has(session.steps[index]?.key) : index < stepIndex);
+      element.setAttribute('aria-current',index===stepIndex?'step':'false');
     });
     updateLessonProgress();
   }
@@ -2133,6 +2312,9 @@
       day: session.day,
       stepIndex,
       remaining,
+      practiceSeconds,
+      practiceVersion: isAuthenticCore(session) ? 3 : undefined,
+      confirmedSteps: [...confirmedSteps],
       sessionType,
       session: sessionType === 'quick' || sessionType === 'repertoire' || sessionType === 'stage' ? structuredClone(session) : null,
       recording: APP.state.activeSession?.id === session.id ? APP.state.activeSession.recording || null : null,
@@ -2144,8 +2326,15 @@
   function startTimer() {
     clearInterval(intervalId);
     intervalId = setInterval(() => {
-      if (paused || !session || document.getElementById('tutor').open) return;
-      remaining -= 1;
+      if (paused || !session || document.getElementById('tutor')?.open) return;
+      practiceSeconds += 1;
+      remaining = Math.max(0, remaining - 1);
+      if (remaining <= 0 && isAuthenticCore(session)) {
+        $('#lessonTimerHint').textContent = '建议时长已到。没弹稳就继续；准备好后手动进入下一段。';
+        updateLessonProgress();
+        rememberActiveSession();
+        return;
+      }
       if (remaining <= 0) {
         if (stepIndex >= session.steps.length - 1) {
           clearInterval(intervalId);
@@ -2214,11 +2403,8 @@
   let pendingPlacementWeek = 1;
 
   function scoreToWeek(score) {
-    if (score <= 1) return 1;
-    if (score === 2) return 3;
-    if (score === 3) return 5;
-    if (score === 4) return 7;
-    return 9;
+    // A knowledge quiz cannot establish posture, coordination or playing fluency.
+    return Math.max(1, Number(APP.state.profile.startWeek) || 1);
   }
 
   function renderPlacementQuestion() {
@@ -2254,8 +2440,8 @@
       } else {
         const week = scoreToWeek(placementScore);
         pendingPlacementWeek = week;
-        document.querySelector('#placementResultTitle').textContent = `第 ${week} 周`;
-        document.querySelector('#placementResultText').textContent = week === 1 ? '从最基础的动作、键盘与拍感开始，最稳妥。' : week <= 3 ? '你具备一些读谱基础，可以从五指位置和简单和弦开始。' : week <= 5 ? '建议从双手独立、八分音符和踏板开始补齐。' : '你的基础不错，可以直接从复调、声部和表达开始。';
+        document.querySelector('#placementResultTitle').textContent = `第 ${week} 单元`;
+        document.querySelector('#placementResultText').textContent = `知识小测 ${placementScore}/5；不能仅凭答题判断演奏能力。保留已有学习进度，按每课实琴目标自评推进。`;
         document.querySelector('#placementResultPanel').classList.remove('hidden');
         document.querySelector('#placementQuestion').classList.add('hidden');
         document.querySelector('#placementOptions').classList.add('hidden');
@@ -2300,7 +2486,7 @@
     const result = document.querySelector('#placementResult');
     if (result) {
       result.classList.remove('hidden');
-      result.textContent = `定位完成：建议从第 ${pendingPlacementWeek} 周开始。`;
+      result.textContent = `知识定位完成：从第 ${pendingPlacementWeek} 单元的当前关卡继续。`;
     }
     closePlacement();
   }
@@ -2317,7 +2503,7 @@
       steps: [
         { start: 0, end: 1, minutes: 1, title: '身体与拍感', category: '热身', detail: '坐稳、松肩，跟 60 BPM 数四拍。', cue: '先听再动' },
         { start: 1, end: 3, minutes: 2, title: current.title, category: '技术', detail: current.steps[2]?.detail || current.goal, cue: '只练一个小段' },
-        { start: 3, end: 4, minutes: 1, title: '陌生谱视奏', category: '读谱', detail: current.steps[4]?.detail || '视奏两小节陌生谱，不停顿。', cue: '连续比完美重要' },
+        { key:'sight', start: 3, end: 4, minutes: 1, title: '读谱或节奏复习', category: '读谱', detail: current.steps[4]?.detail || '视奏两小节陌生谱，不停顿。', cue: '连续比完美重要' },
         { start: 4, end: 5, minutes: 1, title: '一句话复盘', category: '反馈', detail: '录音或写下今天最清楚的一个动作。', cue: '只记一个问题' }
       ],
       sources: current.sources
@@ -2455,27 +2641,31 @@
     }
     stopMetronome();
     session = found;
-    const saved = state.activeSession && state.activeSession.id === session.id ? state.activeSession : null;
+    let saved = state.activeSession && state.activeSession.id === session.id ? state.activeSession : null;
+    if(saved && isAuthenticCore(session) && saved.practiceVersion!==3){saved={...saved,stepIndex:0,remaining:session.steps[0].minutes*60,practiceSeconds:0,confirmedSteps:[]};APP.showToast('课程已升级，过往完成记录保留，从当前新关卡开头练习。');}
+    practiceSeconds = Math.max(0, Number(saved?.practiceSeconds) || 0);
+    confirmedSteps = new Set(Array.isArray(saved?.confirmedSteps) ? saved.confirmedSteps : []);
     stepIndex = saved ? Math.max(0, Math.min(session.steps.length - 1, Number(saved.stepIndex) || 0)) : 0;
     paused = false;
     startedAt = Date.now();
     const reviewing = isReviewSession(session);
-    $('#lessonKicker').textContent = reviewing ? '到期复习' : `第 ${session.week} 周 · 第 ${session.day} 次`;
+    $('#lessonKicker').textContent = reviewing ? '到期复习' : `第 ${session.week} 单元 · 第 ${session.day} 关`;
     $('#lessonTitle').textContent = session.title;
     $('#lessonGoal').textContent = session.goal;
-    $('#lessonTutor').hidden = !isNormalLesson(session);
+    $('#lessonTutor').hidden = true;
     const planLength = document.querySelector('#lessonPlanLength');
     if (planLength) {
       const kind = reviewing ? '定向复习' : session.repertoireId ? '曲目训练' : session.stageId ? '阶段训练' : '';
       planLength.textContent = kind ? `${kind} · ${session.duration} 分钟` : session.quick ? '5 分钟快练' : `今天的 ${session.duration} 分钟`;
     }
-    $('#lessonSteps').innerHTML = session.steps.map((step, index) => `<div class="lesson-step" data-step="${index}"><span class="lesson-step-num">${String(index + 1).padStart(2, '0')}</span><span><strong>${step.title}</strong><small>${step.start}–${step.end} 分 · ${step.minutes} 分钟</small></span></div>`).join('');
+    $('#lessonSteps').innerHTML = session.steps.map((step, index) => `<button type="button" class="lesson-step" data-step="${index}"><span class="lesson-step-num">${String(index + 1).padStart(2, '0')}</span><span><strong>${escapeUi(step.title)}</strong><small>建议 ${step.minutes} 分钟</small></span></button>`).join('');
+    $$('#lessonSteps [data-step]').forEach(button=>button.addEventListener('click',()=>{if(!session)return;if(recordingState.recorder?.state==='recording'){APP.showToast('先结束录音，再切换练习段。');return;}stopMetronome();stepIndex=Number(button.dataset.step);renderStep();rememberActiveSession(true);}));
     clearRecordingView();
     $('#lessonModal').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
     renderStep();
     if (saved?.recording?.id) restoreSessionRecording(saved.recording);
-    if (saved && Number(saved.remaining) > 0) {
+    if (saved && Number.isFinite(Number(saved.remaining)) && Number(saved.remaining) >= 0) {
       remaining = Math.min(remaining, Number(saved.remaining));
       updateLessonProgress();
     }
@@ -2510,10 +2700,11 @@
     rememberActiveSession(true);
     clearInterval(intervalId);
     intervalId = null;
-    const elapsed = Math.max(1, Math.round((Date.now() - (startedAt || Date.now())) / 60000));
+    const elapsed = isAuthenticCore(session) ? Math.round(practiceSeconds / 60) : Math.max(1, Math.round((Date.now() - (startedAt || Date.now())) / 60000));
     const mastery = APP.state.mastery?.[session.id];
-    const passed = !isNormalLesson(session) || masteryPassed(session.id);
-    completionPreview = { session: { ...session }, elapsed, masteryPassed: passed };
+    const actual = isAuthenticCore(session);
+    const passed = !actual && (!isNormalLesson(session) || masteryPassed(session.id));
+    completionPreview = { session: { ...session }, elapsed, masteryPassed: passed, confirmedSteps: [...confirmedSteps], practiceSeconds, actual };
     $('#lessonModal').classList.add('hidden');
     const reviewing = isReviewSession(session);
     if (reviewing) {
@@ -2558,18 +2749,58 @@
       else saveButton.textContent = session.quick ? '保存快练' : '保存，继续下一课';
     }
     const masteryEl = document.querySelector('#completeMastery');
-    if (masteryEl) masteryEl.textContent = mastery ? `${mastery.best}%` : '未测';
+    if (masteryEl) { masteryEl.textContent = mastery ? `${mastery.best}%` : '未测'; masteryEl.nextElementSibling.textContent='知识检查'; }
     const completeSessions = document.querySelector('#completeSessionCount');
-    if (completeSessions) completeSessions.textContent = Object.keys(APP.state.completed).length + (passed && !session.quick ? 1 : 0);
+    if (completeSessions) completeSessions.textContent = DATA.weeks.flatMap(week=>week.sessions).filter(lesson=>state.completed?.[lesson.id]).length + (passed && !session.quick&&!state.completed[session.id] ? 1 : 0);
     $('#sessionNotes').value = '';
     rating = 3;
     $$('#ratingRow button').forEach((button) => button.classList.toggle('selected', button.dataset.rating === '3'));
+    renderPracticalReview();
     $('#completeModal').classList.remove('hidden');
+  }
+
+  function renderPracticalReview() {
+    const panel = $('#practicalReview');
+    const actual = completionPreview?.actual;
+    panel.classList.toggle('hidden', !actual);
+    $('#reviewChecks').replaceChildren();
+    if (!actual) return;
+    const plan = completionPreview.session.practicePlan;
+    for (const [index,criterion] of plan.checks.entries()) {
+      const label=document.createElement('label');label.className='physical-check';
+      const check=document.createElement('input');check.type='checkbox';check.dataset.check=String(index);
+      const span=document.createElement('span');span.textContent=criterion;
+      label.append(check,span);$('#reviewChecks').append(label);
+      check.addEventListener('change',updatePracticalSummary);
+    }
+    $('#practicalFallback').textContent=plan.fallback;
+    updatePracticalSummary();
+  }
+
+  function practicalResult() {
+    if (!completionPreview?.actual) return null;
+    const checked=$$('#reviewChecks input').map((input)=>input.checked);
+    return { selfReported:true, criteria:[...completionPreview.session.practicePlan.checks],
+      checked, passed:checked.length===3 && checked.every(Boolean) };
+  }
+
+  function updatePracticalSummary() {
+    const result=practicalResult();
+    if (!result) return;
+    const count=result.checked.filter(Boolean).length;
+    completionPreview.masteryPassed=result.passed;
+    $('#completeSummary').textContent=result.passed ? '三项实琴自评均达标，可以进入下一课。' : '没有达标也能保存练习；下次继续当前课程。';
+    $('#completeMastery').textContent=`${count}/3`;
+    $('#completeMastery').nextElementSibling.textContent='实琴自评';
+    $('#completeXp').textContent=result.passed?'+20':'+0';
+    $('#completeSessionCount').textContent=DATA.weeks.flatMap(week=>week.sessions).filter(lesson=>state.completed?.[lesson.id]).length+(result.passed&&!state.completed[completionPreview.session.id]?1:0);
+    $('#saveCompletion').textContent=result.passed?'保存，继续下一课':'保存练习，继续巩固';
   }
 
   function saveCompletion() {
     if (!completionPreview) return;
     const { session: finished, elapsed } = completionPreview;
+    const practical = practicalResult();
     const now = new Date();
     const entry = {
       id: finished.id,
@@ -2577,25 +2808,28 @@
       title: finished.title,
       week: finished.week,
       date: finished.date || `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`,
-      minutes: Math.max(1, Math.min(finished.duration, elapsed)),
+      minutes: practical ? Math.max(0, Math.min(finished.duration, elapsed)) : Math.max(1, Math.min(finished.duration, elapsed)),
       rating,
       ratingLabel: RATING_LABELS[rating],
       notes: $('#sessionNotes').value.trim(),
-      sightDone: finished.steps.some((step) => step.category === '读谱' || /视奏/.test(step.title)) ? 1 : 0,
+      sightDone: practical ? Number(completionPreview.confirmedSteps.includes('sight')) : 0,
+      earDone: practical ? Number(completionPreview.confirmedSteps.includes('ear')) : 0,
+      ...(practical ? { practical, practiceSeconds:completionPreview.practiceSeconds } : {}),
       recording: recordingState.metadata ? publicRecordingMetadata(recordingState.metadata) : null,
       completedAt: now.toISOString()
     };
     const isLesson = isNormalLesson(finished);
-    const passed = !isLesson || masteryPassed(finished.id);
+    const passed = practical ? practical.passed : !isLesson || masteryPassed(finished.id);
     if (isLesson && !passed) {
       entry.type = 'lesson-practice';
       entry.needsReview = true;
-      entry.notes = entry.notes || '掌握检查未通过：先复习错题对应的动作与听感，再重测。';
+      entry.notes = entry.notes || (practical ? '实琴自评尚未达标：' + practical.criteria.filter((_,index)=>!practical.checked[index]).join('；') : '掌握检查未通过：先复习错题对应的动作与听感，再重测。');
       entry.mastery = state.mastery?.[finished.id] || null;
       const masteryMistakes = state.mastery?.[finished.id]?.lastMistakes || [];
-      const reviewFocus = masteryMistakes[0]?.focus || '';
+      const reviewFocus = practical ? practical.criteria.find((_,index)=>!practical.checked[index]) || '' : masteryMistakes[0]?.focus || '';
       const missedSkills = state.mastery?.[finished.id]?.lastMissedSkills || [];
-      APP.addReviewItem(finished.id, finished.title, '掌握检查未通过', 0, { notes: entry.notes, focus: reviewFocus, missedSkills, mistakes: masteryMistakes.slice(0, 3) });
+      APP.addReviewItem(finished.id, finished.title, practical ? '实琴自评待巩固' : '掌握检查未通过', 0, { notes: entry.notes, focus: reviewFocus, missedSkills, mistakes: masteryMistakes.slice(0, 3) });
+      if(practical&&state.activeSession?.id===finished.id){const retryIndex=Math.max(0,finished.steps.findIndex(step=>step.key==='learn'));state.activeSession={...state.activeSession,stepIndex:retryIndex,remaining:finished.steps[retryIndex].minutes*60,practiceSeconds:0,confirmedSteps:[]};}
       state.history = [entry, ...state.history.filter((item) => item.id !== finished.id || item.date !== entry.date)];
       state.history = state.history.slice(0, 400);
       APP.persist();
@@ -2603,8 +2837,8 @@
       APP.updateNav('today');
       $('#completeModal').classList.add('hidden');
       completionPreview = null;
-      APP.showToast('本次练习已记录。再练一轮，通过掌握检查后解锁下一课。');
-      setTimeout(() => openSession(APP.currentSessionData().id), 450);
+      APP.showToast(practical ? '练习已记录。继续未达标的动作，不必重做已经会的题。' : '本次练习已记录。再练一轮，通过掌握检查后解锁下一课。');
+      if(practical){session=null;document.body.style.overflow='';}else setTimeout(() => openSession(APP.currentSessionData().id), 450);
       syncStateToServer();
       return;
     }
@@ -2615,6 +2849,9 @@
     const reviewSourceId = finished.sourceId || finished.id.replace(/-quick$/, '').replace(/-review-.*$/, '');
     if (reviewing) {
       APP.completeReviewItem(reviewSourceId, rating >= 3);
+    } else if (practical?.passed) {
+      if (state.reviews?.[reviewSourceId]) APP.completeReviewItem(reviewSourceId, true);
+      else APP.addReviewItem(reviewSourceId, finished.title, '间隔复习', 2, { focus: finished.passStandard, notes:entry.notes });
     } else if (entry.rating <= 2 || entry.notes) {
       APP.addReviewItem(reviewSourceId, finished.title.replace(/^5 分钟快练：/, ''), entry.rating <= 2 ? '练习感觉很卡' : '留下了具体问题', 1, { notes: entry.notes });
     }
@@ -2654,7 +2891,7 @@
       APP.updateNav('path');
     } else {
       APP.updateNav('today');
-      setTimeout(() => openSession(APP.currentSessionData().id), 500);
+      if(practical){session=null;document.body.style.overflow='';}else setTimeout(() => openSession(APP.currentSessionData().id), 500);
     }
     syncStateToServer();
   }
@@ -4509,18 +4746,7 @@
   }
 
   function closeFreePiano() {
-    closeKeyboardGuide();
-    saveFreePlaySession();
-    stopFreePlay();
-    pianoLandscapeRequested = false;
-    const modal = document.querySelector('#rhythmPianoModal');
-    modal?.classList.remove('piano-force-landscape');
-    try { screen.orientation?.unlock?.(); } catch (error) {}
-    if (pianoFullscreenOwned && document.fullscreenElement) document.exitFullscreen?.().catch?.(() => {});
-    pianoFullscreenOwned = false;
-    document.querySelector('#rhythmFreePlay')?.classList.add('hidden');
-    document.querySelector('#rhythmPianoHome')?.classList.remove('hidden');
-    syncPianoLandscapeState();
+    closeRhythmPiano();
     return false;
   }
 
@@ -5017,7 +5243,7 @@
   }
 
   function playAlongNotesForLesson() {
-    const baseId = String(playAlongLesson?.id || 'w1d1').replace(/-p\d+$/, '');
+    const baseId = String(playAlongLesson?.scoreId || playAlongLesson?.id || 'w1d1').replace(/-p\d+$/, '');
     const config = PLAY_ALONG_LESSON_NOTES[baseId] || PLAY_ALONG_LESSON_NOTES.w1d1;
     return { ...config, id: `lesson-${baseId}`, notes: config.notes.slice() };
   }
@@ -5168,13 +5394,13 @@
       const [week,day] = id.slice(1).split('d');
       if (day === '1') {
         const group = document.createElement('optgroup');
-        group.label = '第 ' + week + ' 周';
+        group.label = '音高片段组 ' + week;
         picker.append(group);
       }
       picker.lastChild.append(new Option(`${week}.${day}　${score.title} · ${score.notes.length} 音`, id));
     }
     picker.addEventListener('change', () => openPlayAlong(null,picker.value));
-    $('#coachEntry').addEventListener('click', () => openPlayAlong(null,null,true));
+    $('#coachEntry')?.addEventListener('click', () => openPlayAlong(null,null,true));
     $('#allScores').addEventListener('click', () => openPlayAlong());
     $('#scoreChange').addEventListener('click', () => openPlayAlong());
     $('#scoreNext').addEventListener('click', () => {
@@ -5192,18 +5418,16 @@
   }
 
   function openPlayAlong(event, selectedId, coach = false) {
-    liteRequest?.abort();
-    liteRequest = null;
     playAlongActive = false;
     stopPlayAlongDemo();
     liteTrial = event?.currentTarget?.id === 'liteTrial';
     const inLesson = !$('#lessonModal').classList.contains('hidden');
-    playAlongLesson = liteTrial ? null : inLesson ? session : APP.currentSessionData();
+    // Auxiliary pitch games are no longer attributed to a real-piano course.
+    playAlongLesson = liteTrial ? null : {id:'pitch-w1d1',scoreId:'w1d1',week:0};
     const canPick = !liteTrial && !inLesson;
-    const currentId = String(playAlongLesson?.id || 'w1d1').replace(/-p\d+$/, '');
-    const id = selectedId || (coach ? suggestedScore() : lastScore || 'w2d2');
+    const id = selectedId || (coach ? suggestedScore() : lastScore || 'w1d1');
     if (canPick && scoreIds.includes(id)) {
-      playAlongLesson = id === currentId ? playAlongLesson : {id, week:Number(id.split('d')[0].slice(1))};
+      playAlongLesson = {id:'pitch-'+id,scoreId:id,week:0};
       lastScore = id;
     }
     playAlongPattern = playAlongNotesForLesson();
@@ -5216,10 +5440,10 @@
     $('#scoreNext').hidden = inLesson;
     $('#scoreNext').textContent = liteTrial ? '试试欢乐颂' : '下一段';
     $('#scoreChange').hidden = !canPick;
-    $('#coachMode').textContent = $('#liteOnline').classList.contains('hidden') ? '知音 Lite · 本地模型' : '知音 Lite · 本地模型 + 在线建议';
-    $('#playAlongTitle').textContent = coach ? '知音为你选段' : canPick ? '选曲跟弹' : '跟着亮起的音弹';
+    $('#coachMode').textContent = '本地音高练习';
+    $('#playAlongTitle').textContent = coach ? '按上次记录推荐片段' : canPick ? '选曲跟弹' : '跟着亮起的音弹';
     $('#playAlongReturn').textContent = liteTrial ? '设置计划' : inLesson ? '回到课程' : '回到首页';
-    $('#playAlongSubtitle').textContent = '先听示范，再按亮键逐音弹。这里只检查音高，结束后知音会根据错音推荐练法。';
+    $('#playAlongSubtitle').textContent = '先听示范，再按亮键逐音弹。这里只检查音高，结束后按错音记录提供重复练习建议；不判断节奏、手型或真实钢琴演奏。';
     playAlongSequence = [...playAlongPattern.notes];
     preloadPianoRange(playAlongSequence, [11, 13]);
     playAlongIndex = 0;
@@ -5245,8 +5469,6 @@
   }
 
   function closePlayAlong() {
-    liteRequest?.abort();
-    liteRequest = null;
     if (liteTrial) {
       liteTrial = false;
       $('#onboardingModal').classList.remove('hidden');
@@ -5259,8 +5481,6 @@
   }
 
   function startPlayAlong(event) {
-    liteRequest?.abort();
-    liteRequest = null;
     liteErrors = [];
     liteDrill = event?.currentTarget?.id === 'liteDrill';
     playAlongSequence = liteDrill ? liteFragment.slice() : playAlongPattern.notes.slice();
@@ -5335,7 +5555,7 @@
       : '每个音都一次弹对了';
     $('#liteTip').textContent = liteDrill ? '回到完整片段，看看能不能一遍弹准。' : '下一轮先念音名再落键，试着少看一次提示。';
     const method = chooseMethod(error?.count || 0, error ? Math.abs(error.note - playAlongSequence[index]) : 0);
-    $('#methodLabel').textContent = '知音推荐 · ' + method + '练习';
+    $('#methodLabel').textContent = '错音练习 · ' + method + '练习';
     if (error) {
       const target = playAlongSequence[index];
       const drill = {
@@ -5346,39 +5566,9 @@
       $('#liteTip').textContent = `最后误按了 ${name(error.note)}。${drill[method]}慢弹 ${liteFragment.map(name).join(' → ')} 两遍。`;
     }
     $('#liteDrill').classList.toggle('hidden', !error);
-    $('#liteAnswer').textContent = '';
-    $('#liteAsk').disabled = false;
     $('#playAlongRetry').textContent = liteDrill ? '回到完整片段' : '再练一次';
     $('#playAlongCard').scrollTop = 0;
-    $('#playAlongTitle').textContent = '知音 Lite · 跟弹复盘';
-  }
-
-  async function requestLiteAdvice() {
-    const index = liteFocusIndex();
-    const error = liteErrors[index];
-    const controller = new AbortController();
-    liteRequest = controller;
-    const timer = setTimeout(() => controller.abort(), 30000);
-    const answer = $('#liteAnswer');
-    $('#liteAsk').disabled = true;
-    answer.textContent = '正在整理练法，可以先继续跟弹…';
-    try {
-      const response = await fetch('/api/lite', {
-        method: 'POST', credentials: 'omit', signal: controller.signal,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes: liteFragment, target: playAlongSequence[index] ?? null,
-          wrong: error?.note ?? null, count: error?.count ?? 0 })
-      });
-      if (!response.ok) throw new Error('unavailable');
-      const { advice } = await response.json();
-      if (controller === liteRequest) answer.textContent = 'AI 建议 · ' + advice;
-      if (controller === liteRequest) answer.scrollIntoView({ block: 'nearest' });
-    } catch {
-      if (controller === liteRequest) answer.textContent = '暂时无法获取 AI 建议，可以继续用上面的练法。';
-    } finally {
-      clearTimeout(timer);
-      if (controller === liteRequest) $('#liteAsk').disabled = false;
-    }
+    $('#playAlongTitle').textContent = '音高练习复盘';
   }
 
   function finishPlayAlong() {
@@ -5718,6 +5908,11 @@
       if (pending?.session) openSession(pending.session);
       else openSession(APP.currentSessionData().id);
     });
+    $('#challengeNav')?.addEventListener('click',()=>APP.updateNav('today'));
+    $('#freePianoNav')?.addEventListener('click',()=>$('#homePianoShortcut').click());
+    $('#openPracticeRecords')?.addEventListener('click',()=>{closeSettings();APP.updateNav('stats');});
+    $('#openLegacyAccount')?.addEventListener('click',()=>{closeSettings();openAccount();});
+    const accountAdmin=$('#openLegacyAccount');if(accountAdmin)accountAdmin.hidden=!window.PIANO_BACKEND_AVAILABLE;
     $('#openAccount')?.addEventListener('click', openAccount);
     $('#profileButton')?.addEventListener('click', openAccount);
     document.querySelector('#accountPlanSettings')?.addEventListener('click', () => { closeAccount(); openSettings(); });
@@ -5749,7 +5944,7 @@
     const modalObserver = new MutationObserver(syncModalFocus);
     $$('.modal-backdrop').forEach((modal) => modalObserver.observe(modal, { attributes: true, attributeFilter: ['class'] }));
     document.addEventListener('focusin', (event) => {
-      if (document.getElementById('tutor').open) return;
+      if (document.getElementById('tutor')?.open) return;
       const modal = modalFocusState.currentModal;
       if (!modal || modal.classList.contains('hidden')) return;
       if (event.target.closest('.modal-backdrop') !== modal) activateModalFocus(modal);
@@ -5778,9 +5973,8 @@
     });
     bindStudioKeys();
     bindScores();
-    $('#liteHome').addEventListener('click', openPlayAlong);
+    $('#liteHome')?.addEventListener('click', openPlayAlong);
     $('#liteDrill').addEventListener('click', startPlayAlong);
-    $('#liteAsk').addEventListener('click', requestLiteAdvice);
     $('#startPlayAlongHome')?.addEventListener('click', openPlayAlong);
     document.querySelectorAll('#onboardingForm .choice-chip').forEach((button) => {
       button.setAttribute('aria-pressed', String(button.classList.contains('active')));
@@ -5822,6 +6016,7 @@
       toggle.setAttribute('aria-pressed', String(dark));
     };
     syncThemeToggle();
+    $('#pathTutor')?.addEventListener('click', () => openSession(APP.currentSessionData()?.id));
     $('#closeLesson').addEventListener('click', closeSession);
     $('#metronomeToggle')?.addEventListener('click', cycleMetronome);
     document.querySelector('#openRecording')?.addEventListener('click', () => {
@@ -5876,14 +6071,23 @@
     document.querySelector('#checkpointRetryWrong')?.addEventListener('click', retryCheckpointMistakes);
     document.querySelector('#checkpointFinish')?.addEventListener('click', () => { closeCheckpoint(); APP.renderAll(); });
     $('#completeStep').addEventListener('click', () => {
+      if (!session) return;
+      if (session.steps[stepIndex]?.key) confirmedSteps.add(session.steps[stepIndex].key);
       if (stepIndex >= session.steps.length - 1) finishSession();
-      else { stepIndex += 1; renderStep(); }
+      else { stepIndex += 1; renderStep(); rememberActiveSession(true); }
+    });
+    $('#lessonSightReveal').addEventListener('click', () => {
+      const names=$('#lessonSightNames');
+      const visible=names.classList.contains('hidden');
+      names.classList.toggle('hidden',!visible);
+      $('#lessonSightReveal').setAttribute('aria-expanded',String(visible));
+      $('#lessonSightReveal').textContent=visible?'收起答案':'查看音名与时值';
     });
     $('#timerToggle').addEventListener('click', () => {
       paused = !paused;
       if (paused) stopMetronome();
       $('#timerToggle').classList.toggle('paused', paused);
-      $('#timerToggle').innerHTML = paused ? '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>';
+      $('#timerToggle').innerHTML = paused ? '<svg viewBox="0 0 24 24"><path d="m7 4 13 8-13 8Z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>';
     });
     $('#finishSession').addEventListener('click', finishSession);
     $('#saveCompletion').addEventListener('click', saveCompletion);
@@ -5959,10 +6163,9 @@
     document.querySelector('#clearAllData')?.addEventListener('click', () => {
       confirmAction({
         title: '清除全部本地数据？',
-        body: '计划、打卡、最佳成绩、在线知音对话与账户同步队列都会从这台设备移除，且无法恢复。',
+        body: '计划、打卡、最佳成绩、旧版对话记录（如有）与账户同步队列都会从这台设备移除，且无法恢复。',
         confirmLabel: '清除全部数据',
         onConfirm: async () => {
-          window.dispatchEvent(new Event('piano:clear-local-data'));
           localStorage.clear();
           await deleteRecordingDatabase();
           location.reload();
@@ -5971,7 +6174,7 @@
       });
     });
     $('#resetPlan')?.addEventListener('click', () => {
-      state.profile = { weeklyMinutes: 240, daysPerWeek: 4, sessionMinutes: 60, level: 'zero', style: 'mixed', goal: '', startWeek: 1, practiceDays: APP.defaultPracticeDays(4), practiceTime: '20:00' };
+      state.profile = { weeklyMinutes: 120, daysPerWeek: 4, sessionMinutes: 30, level: 'zero', style: 'mixed', goal: '', startWeek: 1, practiceDays: APP.defaultPracticeDays(4), practiceTime: '20:00' };
       state.activeSession = null;
       APP.persist();
       APP.renderAll();
@@ -6004,7 +6207,7 @@
       if (!coach) return;
       APP.updateNav('today');
       openSession(coach.sessionId);
-      setTimeout(() => openCheckpoint(), 600);
+      if(!coach.practical)setTimeout(() => openCheckpoint(), 600);
     });
     document.querySelector('#clearHistory')?.addEventListener('click', () => {
       confirmAction({
@@ -6137,13 +6340,14 @@
     if (!lesson) return null;
     const saved = state.activeSession?.id === lesson.id ? state.activeSession.stepIndex : 0;
     const index = active ? stepIndex : Number(saved) || 0;
-    const score = PLAY_ALONG_LESSON_NOTES[lesson.id.replace(/-p\d+$/, '')];
+    const score = lesson.authenticPractice ? null : PLAY_ALONG_LESSON_NOTES[lesson.id.replace(/-p\d+$/, '')];
     return {lesson, index, active: Boolean(active), step:lesson.steps[index], score,
-      pass:APP.sessionPassStandard(lesson), last:state.playAlong?.[lesson.id]?.lastAccuracy};
+      pass:APP.sessionPassStandard(lesson), last:lesson.authenticPractice ? null : state.playAlong?.[lesson.id]?.lastAccuracy};
   };
   APP.tutorNext = () => {
     if (!session || stepIndex >= session.steps.length - 1) return;
     stopMetronome();
+    if(isAuthenticCore(session)&&session.steps[stepIndex]?.key)confirmedSteps.add(session.steps[stepIndex].key);
     stepIndex += 1;
     renderStep();
     rememberActiveSession(true);
@@ -6665,32 +6869,19 @@
   }
 
   async function init() {
-    const qwenOrigin = document.querySelector('meta[name="qwen-api"]')?.content;
-    if (qwenOrigin && location.protocol === 'https:') {
-      window.PIANO_QWEN_URL = qwenOrigin + '/api/tutor/qwen';
-    }
-    if (window.PIANO_QWEN_URL) document.getElementById("aiOpen").hidden = false;
     if (STATIC_HOST) {
       window.PIANO_BACKEND_AVAILABLE = false;
       bindEvents();
       APP.renderAll();
       updateProgressDisplay();
       const page = (location.hash || '#today').replace('#', '');
-      if (['today', 'path', 'library', 'repertoire', 'stats'].includes(page)) APP.updateNav(page);
+      APP.updateNav(page==='stats'?'stats':'today');
       return;
     }
 
     try {
       const health = await fetch('/api/health', { cache: 'no-store' });
       window.PIANO_BACKEND_AVAILABLE = health.ok;
-      if (health.ok) {
-        const capabilities = await health.json();
-        if (capabilities.qwen) {
-          window.PIANO_QWEN_URL = '/api/tutor/qwen';
-          document.getElementById("aiOpen").hidden = false;
-        }
-        if (capabilities.lite) $('#liteOnline').classList.remove('hidden');
-      }
     } catch (error) {
       window.PIANO_BACKEND_AVAILABLE = false;
     }
@@ -6699,7 +6890,7 @@
     APP.renderAll();
     updateProgressDisplay();
     const page = (location.hash || '#today').replace('#', '');
-    if (['today', 'path', 'library', 'repertoire', 'stats'].includes(page)) APP.updateNav(page);
+    APP.updateNav(page==='stats'?'stats':'today');
 
     if (window.PIANO_BACKEND_AVAILABLE) {
       await refresh();

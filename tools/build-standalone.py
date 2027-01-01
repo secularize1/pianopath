@@ -24,12 +24,6 @@ def main() -> None:
     data = (ROOT / "data.js").read_text(encoding="utf-8")
     app = (ROOT / "app.js").read_text(encoding="utf-8")
 
-    for script in ("coach-model.js", "knowledge.js", "tutor.js", "tutor-guide.js", "assets/chat-render.js", "tutor-ui.js", "lake.js"):
-        code = (ROOT / script).read_text(encoding="utf-8")
-        pattern = r'<script src="' + re.escape(script) + r'(?:\?[^"]*)?"' + (' defer' if script == 'lake.js' else '') + r'></script>'
-        html, count = re.subn(pattern, lambda _: '<script>' + code + '</script>', html, count=1)
-        if count != 1:
-            raise SystemExit(f"Standalone script not found: {script}")
     html = html.replace('</head>', '<!-- ' + (ROOT / 'assets/OFL.txt').read_text(encoding='utf8') + ' -->\n</head>')
 
     # The web build derives piano sample paths from a zone manifest. A single-file

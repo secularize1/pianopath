@@ -192,12 +192,11 @@ async function waitForOfflineState(page, expectedCache, { coreReady = false, ful
     assert.equal(await page.locator('#pianoUpdateNotice').isVisible(),false);
     assert.equal(await page.evaluate(()=>window.activePracticeSentinel),'keep current page');
 
-    await page.click('#tutorOpen');
-    await page.fill('#tutorInput','D 大调 vi 级第二转位');
-    await page.press('#tutorInput','Enter');
-    await page.waitForFunction(()=>!document.querySelector('#tutor .typing'));
-    assert.match(await page.innerText('#tutorAnswer'),/F#\s+B\s+D/);
-    await page.click('#tutorClose');
+    assert.equal(await page.locator('#tutor,#tutorOpen').count(),0);
+    await page.click('#startToday');
+    await page.locator('#lessonModal').waitFor({state:'visible'});
+    assert.ok(await page.locator('#stepDetail').innerText());
+    await page.click('#closeLesson');
     for (const [route, title] of pages) {
       await legal.goto(new URL(`${route}?source=offline`, appOrigin).href);
       assert.equal(await legal.locator('h1').innerText({ timeout: 3000 }), title, `wrong offline page: ${route}`);

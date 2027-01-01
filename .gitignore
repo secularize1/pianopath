@@ -32,3 +32,6 @@ api.py.backup-*
 
 *.gguf.part
 *.gguf.lock
+
+# Generated standalone (Pages CI rebuilds it).
+/琴阶PianoPath.html

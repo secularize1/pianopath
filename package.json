@@ -1,12 +1,12 @@
 {
   "name": "pianopath",
-  "version": "2.4.11",
+  "version": "3.0.0",
   "private": true,
-  "description": "每周 4 小时的钢琴学习工作台，国内资源优先，支持 PWA 与本地后端。",
+  "description": "48 关实琴入门闯关与自由弹奏，支持静态网页和离线。",
   "scripts": {
     "start": "python server.py",
     "serve": "python -m http.server 8787",
-    "check": "node --check tutor-ui.js && node tests/tutor.js && node --check app.js && node --check data.js && python -m py_compile server.py && node tests/dom-audit.js && node tests/runtime-audit.js && node tests/content-audit.js",
+    "check": "node --check app.js && node --check data.js && python -m py_compile server.py && node tests/dom-audit.js && node tests/runtime-audit.js && node tests/content-audit.js && node tests/curriculum-audit.js && node tests/online-removal.js --static",
     "build:standalone": "python tools/build-standalone.py",
     "test:content": "node tests/content-audit.js",
     "test:legal": "node tests/legal-pages-smoke.js",
@@ -15,12 +15,11 @@
     "test:offline": "node tests/offline-smoke.js",
     "test:account-ui": "node tests/account-ui-smoke.js",
     "test:api": "python tests/api-integration.py",
-    "test:tutor": "node tests/tutor-smoke.js && node tests/tutor-scroll.js",
-    "test:lite": "python -m unittest discover -s tests -p lite_api.py && node tests/lite-smoke.js",
-    "test": "npm run check && npm run test:keymap && npm run test:e2e && npm run test:review && npm run test:account-ui && npm run test:legal && npm run test:offline && npm run test:audio && npm run test:recording && npm run test:api",
+    "test": "npm run check && npm run test:keymap && npm run test:e2e && npm run test:review && npm run test:account-ui && npm run test:legal && npm run test:offline && npm run test:no-online && npm run test:audio && npm run test:recording && npm run test:api",
     "test:audio": "node tests/audio-smoke.js",
-    "test:recording": "node tests/recording-smoke.js",
-    "test:keymap": "node tests/keymap-smoke.js"
+    "test:recording": "npm run build:standalone && node tests/recording-smoke.js",
+    "test:keymap": "node tests/keymap-smoke.js",
+    "test:no-online": "npm run build:standalone && node tests/online-removal.js"
   },
   "keywords": [
     "piano",

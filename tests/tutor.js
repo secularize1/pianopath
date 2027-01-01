@@ -23,7 +23,7 @@ assert.equal(window.PIANO_KNOWLEDGE.length,70);
 console.log('Tutor rules OK');
 
 require('../tutor-guide');
-const {respond,filterPages,topicFor}=window.PianoGuide;
+const {respond,topicFor}=window.PianoGuide;
 const scale=respond('C大调指法');
 assert.deepEqual(scale.play.notes,[60,62,64,65,67,69,71,72]);
 assert.doesNotMatch(respond('左手呢？',scale).body,/右手/);
@@ -33,6 +33,6 @@ assert.equal(respond('今天练什么？').lesson,true);
 assert.equal(respond('还可以继续练吗',respond('弹琴手指发麻')).risk,true);
 assert.match(respond('最后一个音总是抢拍。',respond('三连音')).body,/节拍器/);
 assert.match(respond('致爱丽丝是谁写的').body,/贝多芬/);
-assert.equal(filterPages(topicFor('欢乐颂'),[{title:'歡樂頌',excerpt:'电视剧'}]).length,0);
-assert.equal(filterPages(topicFor('三连音'),[{title:'連音 (節奏)',excerpt:'只有二連音'}]).length,0);
-assert.equal(filterPages(topicFor('转位'),[{title:'转位',excerpt:'每个三和弦有两个转位。'}]).length,1);
+assert.equal(topicFor('哈农').id,'xin-hanon');
+assert.match(respond('完全未知内容测试123').body,/没找到可靠/);
+assert.equal(window.PianoGuide.filterPages,undefined);

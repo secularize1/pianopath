@@ -793,7 +793,7 @@
         <div class="form-actions"><button type="submit" class="btn btn-primary">保存计划</button></div>
       </form>
       <div class="backend-note" id="backendNote">当前为本地模式：计划与打卡保存在此浏览器。</div>
-      <div class="app-version">琴阶 2.4.10 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
+      <div class="app-version">琴阶 2.4.11 Lite · <span id="storageStatus" aria-live="polite">正在准备离线</span></div>
       <a class="piano-credit" href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noreferrer noopener">钢琴音色：Salamander Grand Piano V3 · CC BY 3.0</a>
       <div class="install-row"><button type="button" class="btn btn-soft install-button hidden" id="installAppModal">安装为桌面应用</button><button type="button" class="text-button" id="clearAllData">清除全部本地数据</button></div>
     </div>
@@ -949,7 +949,7 @@
     <footer>
       <button id="aiLatest" hidden type="button" aria-label="最新消息" data-glyph="arrow"></button>
       <form id="aiForm">
-        <textarea id="aiInput" rows="1" aria-label="给在线知音发消息" placeholder="给 PianoLM 发消息…" required></textarea>
+        <textarea id="aiInput" rows="1" maxlength="32768" aria-label="给在线知音发消息" placeholder="给 PianoLM 发消息…" required></textarea>
         <small id="aiProvider" hidden></small>
         <div class="aiToolbar">
           <div id="aiReasonWrap" hidden>
@@ -963,6 +963,7 @@
           </div>
           <label id="aiWebLabel"><input type="checkbox" id="aiWeb" aria-describedby="aiProvider"><i data-glyph="globe"></i>联网搜索<span id="aiWebHint" hidden>需升级</span></label>
           <small id="aiMode" role="status"></small>
+          <button id="aiReconnect" type="button" hidden>重新连接</button>
           <button id="aiSubmit" type="submit" aria-label="发送" data-glyph="arrow"></button>
         </div>
       </form>
@@ -999,13 +1000,13 @@
   <script src="tutor.js"></script>
   <script src="tutor-guide.js"></script>
   <script src="assets/chat-render.js"></script>
-  <script src="tutor-ui.js?v=recovery12"></script>
+  <script src="tutor-ui.js?v=recovery13"></script>
   <script src="app.js"></script>
   <script src="lake.js" defer></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       const status = document.querySelector('#storageStatus');
-      const expectedCache = 'pianopath-v2.4.10';
+      const expectedCache = 'pianopath-v2.4.11';
       let refreshing = false, updateReady = false;
       const notice = document.querySelector('#pianoUpdateNotice');
       const applyUpdate = document.querySelector('#pianoUpdateApply');

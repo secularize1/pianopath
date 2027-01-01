@@ -9,14 +9,14 @@ const path=require('node:path');
     page.setDefaultTimeout(6000);
     const site='https://secularize1.github.io/pianopath/';
     const requests=[];
-    let modern=true;
+    let modern=true,offline=true;
     await page.route('**/*',route=>{
       const request=route.request(), url=request.url();
       if(url.startsWith('https://api.example.com/')){
         const headers={'Access-Control-Allow-Origin':new URL(site).origin,
           'Access-Control-Allow-Methods':'POST, GET','Access-Control-Allow-Headers':'Content-Type'};
         if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});
-        if(url.endsWith('/health'))return route.fulfill({headers,json:modern?{stream:'ndjson',context:8192,variants:true}:{ok:true}});
+        if(url.endsWith('/health'))return offline?route.fulfill({headers,status:404,contentType:'text/html',body:'endpoint offline (ERR_NGROK_3200)'}):route.fulfill({headers,json:modern?{stream:'ndjson',context:8192,variants:true}:{ok:true}});
         requests.push(request.postDataJSON());
         if(!modern)return route.fulfill({headers,json:{answer:'旧版回答'}});
         if(requests.length===1)return route.fulfill({headers,status:429,json:{}});
@@ -44,7 +44,25 @@ const path=require('node:path');
     await page.click('#tutorClose');
     assert.deepEqual(requests,[]);
     await page.click('#aiOpen');
+    await page.waitForFunction(()=>!document.querySelector('#aiMode').textContent.includes('正在连接'));
+    assert.match(await page.locator('#aiMode').innerText(),/暂未连接/);
+    assert.equal(await page.locator('#aiSubmit').isDisabled(),true);
+    assert.equal(await page.locator('#aiPicker').isDisabled(),true);
+    for(const width of [320,360,390,1440]){
+      await page.setViewportSize({width,height:720});
+      const retry=await page.locator('#aiReconnect').boundingBox();
+      assert.ok(retry&&retry.x>=0&&retry.x+retry.width<=width+1,'reconnect outside viewport '+width);
+    }
+    const draft='网络恢复后继续这个问题';
+    await page.fill('#aiInput',draft);
+    await page.press('#aiInput','Enter');
+    assert.deepEqual(requests,[]);
+    offline=false;
+    await page.click('#aiReconnect');
     await page.getByText(/8192/).first().waitFor();
+    assert.equal(await page.locator('#aiReconnect').isVisible(),false);
+    assert.equal(await page.inputValue('#aiInput'),draft);
+    assert.equal(await page.locator('#aiSubmit').isDisabled(),false);
     assert.equal(await page.getByText('同题对比').count(),0);
     await page.click('#aiPicker');
     await page.getByText(/基于 Qwen3 微调的钢琴专项模型/).first().waitFor();

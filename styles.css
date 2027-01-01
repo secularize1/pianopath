@@ -2761,6 +2761,8 @@ body:has(#aiChat[open]){overflow:hidden}
 :is(#aiReason,#aiWebLabel):focus-within{outline:1px solid var(--mint)}
 #aiThink,#aiWeb{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0;width:100%;height:100%}
 #aiMode{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#aiChat #aiReconnect{flex:none;padding:5px 9px;border-radius:12px;font-size:12px;color:var(--mint);background:transparent;border:1px solid #81dcc55c}
+#aiChat #aiReconnect[hidden]{display:none!important}
 #aiChat #aiSubmit{width:39px;height:39px;border-radius:50%;margin-left:auto;background:var(--mint);color:#0c2a2b;flex:none}
 #aiChat #aiSubmit:hover{background:#c4f3df;color:#0c2a2b}
 #aiChat #aiSubmit svg{width:21px;height:21px;stroke-width:2}

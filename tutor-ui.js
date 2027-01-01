@@ -392,7 +392,7 @@
   const dialog=$('aiChat'), feed=$('aiFeed'), field=$('aiInput'), mode=$('aiMode');
   const send=$('aiSubmit'), key='pianopath.chat.v1';
   const fresh=(preferredModel='piano')=>({name:'',turns:[],preferredModel,preferredReasoning:'light'});
-  let chats=[],chat,probe,info={},editing=null,clearing=false;
+  let chats=[],chat,probe,info={},connectionFailed=false,editing=null,clearing=false;
   // Transient UI and requests stay out of the saved history.
   const sessions=new WeakMap();
   function session(c=chat){
@@ -733,8 +733,9 @@
   }
   function status(){
     if(session().task?.status){mode.textContent=session().task.status;return;}
+    if(probe){mode.textContent='正在连接在线知音…';mode.title=mode.textContent;return;}
+    if(connectionFailed){mode.textContent='在线知音暂未连接';mode.title='暂无法连接服务器，可重试；本地练习仍可使用。';return;}
     if(editing!==null){mode.textContent='将从此处创建新分支，原对话保留 · Esc 取消';return;}
-    if(probe){mode.textContent='正在连接在线知音…';return;}
     if(!available(selected)){mode.textContent=models[selected].name+' 暂不可用，请切换模型';return;}
     if(selected!==chat.preferredModel){mode.textContent='单轮模式 · 暂用 PianoLM';return;}
     const entry=catalog(selected),cap=entry?.maxTokens,ctx=entry?.context||info.context;
@@ -834,13 +835,14 @@
     send.setAttribute('aria-label',send.title);
     field.disabled=$('aiThink').disabled=effortButton.disabled=effortRange.disabled=value;
     if(value)showEffort(false);
-    picker.disabled=value||!!probe;
+    picker.disabled=value||!!probe||connectionFailed;
+    $('aiReconnect').hidden=value||!!probe||!connectionFailed;
     const tools=info.stream==='ndjson'&&info.searchTool===true&&['wiki','brave'].includes(info.search);
-    web.disabled=value||!!probe||!tools;
+    web.disabled=value||!!probe||connectionFailed||!tools;
     $('aiWebLabel').title=tools?'仅本轮允许模型调用搜索工具':'服务器尚未启用搜索工具';
-    $('aiWebHint').hidden=tools||!!probe||value;
+    $('aiWebHint').hidden=tools||!!probe||value||connectionFailed;
     if(!tools&&!probe)resetSearch();
-    send.disabled=!value&&(!!probe||!available(selected));
+    send.disabled=!value&&(!!probe||connectionFailed||!available(selected));
     status();
   }
   function openChat(c){
@@ -990,12 +992,10 @@
   $('aiFull').onclick=()=>{$('aiFull').replaceChildren(glyph(dialog.classList.toggle('windowed')?'expand':'shrink'));};
   $('aiClose').onclick=()=>dialog.close();
   dialog.onclose=()=>{resetSearch();closeMore();dialog.classList.remove('show-side');menu(false);probe?.abort();probe=null;};
-  $('aiOpen').onclick=async()=>{
-    dialog.showModal();
+  async function connect(){
+    if(probe)return;
     const ctl=probe=new AbortController();
-    if(!feed.childElementCount)openChat(chat);
-    controls();scheduleFollow();
-    field.focus({preventScroll:true});
+    controls();
     const timer=setTimeout(()=>ctl.abort(),5000);
     try{
       const health=new URL('/health',new URL(window.PIANO_QWEN_URL,location.href));
@@ -1004,17 +1004,26 @@
         signal:ctl.signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
       if(!res.ok)throw Error('health');
       const data=await res.json();
-      if(probe===ctl)info=data&&typeof data==='object'?data:{};
-    }catch{if(probe===ctl)info={};}
+      if(!data||typeof data!=='object'||Array.isArray(data)||data.ok===false||
+          (data.ok!==true&&data.stream!=='ndjson'))throw Error('health');
+      if(probe===ctl){info=data;connectionFailed=false;}
+    }catch{if(probe===ctl){info={};connectionFailed=true;}}
     finally{
       clearTimeout(timer);
       if(probe===ctl){
         probe=null;
         restoreModel();syncModels();
-        field.maxLength=info.stream==='ndjson'?32768:100;
+        if(!connectionFailed)field.maxLength=info.stream==='ndjson'?32768:100;
         controls();
       }
     }
+  }
+  $('aiReconnect').onclick=()=>{field.focus({preventScroll:true});connect();};
+  $('aiOpen').onclick=()=>{
+    dialog.showModal();
+    if(!feed.childElementCount)openChat(chat);
+    connect();scheduleFollow();
+    field.focus({preventScroll:true});
   };
   field.onkeydown=e=>{
     if(e.key==='Escape'&&editing!==null){
